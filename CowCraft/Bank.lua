@@ -415,6 +415,10 @@ local function BuildPanel()
 		local p, _, r, x, y = panel:GetPoint()
 		ns.db.settings.bankPanel = { p, r, x, y }
 	end)
+	ns.MakeScalable(panel, "bank", function(f)
+		local p, _, r, x, y = f:GetPoint()
+		ns.db.settings.bankPanel = { p, r, x, y }
+	end)
 	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	title:SetPoint("TOPLEFT", 10, -8)
 	title:SetText("CowCraft bank")

@@ -412,3 +412,68 @@ for _, ev in ipairs({ "SKILL_LINES_CHANGED", "TRADE_SKILL_NAME_UPDATE", "PLAYER_
 	"MAIL_CLOSED", "MAIL_SEND_SUCCESS", "AUCTION_HOUSE_CLOSED", "MERCHANT_CLOSED" }) do
 	pcall(CC.RegisterEvent, CC, ev)
 end
+
+-- ---------------------------------------------------------------------------
+-- Resizable panels: a grip in the bottom-right corner scales the whole panel
+-- (layout unchanged). Drag to resize, right-click to reset. Saved per panel.
+-- onMoved(frame) is called when a panel anchored to UIParent had to be re-anchored.
+-- ---------------------------------------------------------------------------
+
+local MIN_SCALE, MAX_SCALE = 0.6, 2
+
+local function SetScaleKeepCorner(f, s, onMoved)
+	local p, rel = f:GetPoint()
+	local old = f:GetScale()
+	local left, top = f:GetLeft(), f:GetTop()
+	f:SetScale(s)
+	-- frames placed on UIParent would drift when their offsets scale: pin the top-left corner
+	if p and (rel == nil or rel == UIParent) and left and top then
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * old / s, top * old / s)
+		if onMoved then onMoved(f) end
+	end
+end
+
+function ns.MakeScalable(f, key, onMoved)
+	ns.db.settings.scale = ns.db.settings.scale or {}
+	local saved = ns.db.settings.scale[key]
+	if saved then f:SetScale(saved) end
+	local grip = CreateFrame("Button", nil, f)
+	grip:SetSize(14, 14)
+	grip:SetPoint("BOTTOMRIGHT", -3, 3)
+	grip:SetFrameLevel(f:GetFrameLevel() + 20)
+	grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+	grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+	grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+	grip:RegisterForClicks("RightButtonUp")
+	local function Done()
+		grip:SetScript("OnUpdate", nil)
+		ns.db.settings.scale[key] = math.abs(f:GetScale() - 1) > 0.01 and f:GetScale() or nil
+	end
+	grip:SetScript("OnMouseDown", function(_, button)
+		if button ~= "LeftButton" then return end
+		local cx = GetCursorPosition() / UIParent:GetEffectiveScale()
+		local s0 = f:GetScale()
+		local w0 = f:GetWidth() * s0 * f:GetParent():GetScale() / UIParent:GetScale()
+		grip:SetScript("OnUpdate", function()
+			local x = GetCursorPosition() / UIParent:GetEffectiveScale()
+			local s = s0 * (w0 + x - cx) / w0
+			s = math.max(MIN_SCALE, math.min(MAX_SCALE, s))
+			if math.abs(s - f:GetScale()) > 0.005 then SetScaleKeepCorner(f, s, onMoved) end
+		end)
+	end)
+	grip:SetScript("OnMouseUp", Done)
+	grip:SetScript("OnHide", Done)
+	grip:SetScript("OnClick", function()
+		SetScaleKeepCorner(f, 1, onMoved)
+		Done()
+	end)
+	grip:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText("Resize")
+		GameTooltip:AddLine("Drag to make this panel bigger or smaller. Right-click to reset.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return grip
+end

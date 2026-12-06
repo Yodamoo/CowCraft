@@ -423,6 +423,7 @@ local function Build()
 	panel.buy:SetScript("OnClick", function() ns.BuyReagents((CurrentProf())) end)
 	panel.buy:SetScript("OnEnter", function(self) ns.ReagentTooltip(self, (CurrentProf())) end)
 	panel.buy:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.MakeScalable(panel, "craft")
 	panel:Hide()
 end
 

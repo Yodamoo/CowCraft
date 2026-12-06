@@ -1,12 +1,16 @@
-# Builds a release when a version tag (like v1.2.0) is pushed:
+# Builds a release when the "## Version:" in CowCraft/CowCraft.toc changes on main
+# (or when run by hand from the Actions tab). Skips versions already released.
 #  - CowCraft-<version>.zip  (the add-on folder, ready for Interface\AddOns)
 #  - CowCraftUpdater.exe     (the Windows updater)
-# The tag must match "## Version:" in CowCraft/CowCraft.toc.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths:
+      - CowCraft/CowCraft.toc
+      - .github/workflows/release.yml
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,36 +21,45 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check the version matches the TOC
+      - name: Read the version from the TOC
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          TOC=$(grep -m1 '^## Version:' CowCraft/CowCraft.toc | awk '{print $3}' | tr -d '\r')
-          echo "tag=$TAG toc=$TOC"
-          test "$TAG" = "$TOC" || { echo "Tag $TAG doesn't match CowCraft.toc version $TOC"; exit 1; }
-          echo "VERSION=$TAG" >> "$GITHUB_ENV"
+          VERSION=$(grep -m1 '^## Version:' CowCraft/CowCraft.toc | awk '{print $3}' | tr -d '\r')
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$VERSION is already released, nothing to do."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Zip the add-on
+        if: steps.ver.outputs.skip != '1'
         run: |
           mkdir -p dist
           zip -r -X "dist/CowCraft-${VERSION}.zip" CowCraft -x '*.backup*' '*.bak' '*/.DS_Store'
 
       - uses: actions/setup-go@v5
+        if: steps.ver.outputs.skip != '1'
         with:
           go-version: "1.22"
 
       - name: Build the updater
+        if: steps.ver.outputs.skip != '1'
         working-directory: updater
         run: GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o ../dist/CowCraftUpdater.exe .
 
       - name: Release notes from CHANGELOG.md
+        if: steps.ver.outputs.skip != '1'
         run: |
           awk -v v="## ${VERSION}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > dist/notes.md
           test -s dist/notes.md || echo "CowCraft ${VERSION}" > dist/notes.md
           cat dist/notes.md
 
       - name: Publish the release
+        if: steps.ver.outputs.skip != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" "dist/CowCraft-${VERSION}.zip" dist/CowCraftUpdater.exe \
+          gh release create "v${VERSION}" --target "$GITHUB_SHA" "dist/CowCraft-${VERSION}.zip" dist/CowCraftUpdater.exe \
             --title "CowCraft ${VERSION}" --notes-file dist/notes.md

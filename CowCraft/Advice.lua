@@ -19,6 +19,24 @@ function ns.PriceSourceName()
 end
 
 local priceCache, demandCache = {}, {}
+
+-- How to sort an auction house search so the cheapest listings come first: stacking goods
+-- (commodities) by unit price, gear and other single items by buyout (as Auctionator does). Sorting
+-- gear by "price" returned listings out of order, so scans saw e.g. 9s 96c for wands selling at 3s 65c.
+local COMMODITY_SORTS = { { sortOrder = 0, reverseSort = false } }   -- Enum.AuctionHouseSortOrder.Price
+local ITEM_SORTS = { { sortOrder = 4, reverseSort = false } }        -- Enum.AuctionHouseSortOrder.Buyout
+function ns.IsCommodity(id)
+	local A = C_AuctionHouse
+	if A and A.GetItemCommodityStatus then
+		local ok, st = pcall(A.GetItemCommodityStatus, id)
+		if ok and st and st ~= 0 then return st == 2 end   -- Enum.ItemCommodityStatus: 1 item, 2 commodity
+	end
+	local stack = select(8, ns.GetItemInfo(id))
+	if stack then return stack > 1 end
+	local classID = select(6, ns.GetItemInfoInstant(id))
+	return not (classID == 2 or classID == 4)   -- weapons and armour are single items
+end
+function ns.AHSorts(id) return ns.IsCommodity(id) and COMMODITY_SORTS or ITEM_SORTS end
 function ns.Price(id)
 	if not id then return nil end
 	local c = priceCache[id]
@@ -27,6 +45,13 @@ function ns.Price(id)
 	local own, age = nil, nil
 	if ns.OwnPrice then own, age = ns.OwnPrice(id) end
 	if own and own > 0 and age < 48 * 3600 then v = own end
+	-- sanity check: a fresh Auctionator price far below our own scan means our scan misread the
+	-- listings (older versions sorted gear searches wrong); trust Auctionator then
+	if v and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
+		local ok, ap = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, id)
+		local okAge, days = pcall(Auctionator.API.v1.GetAuctionAgeByItemID or function() end, ADDON, id)
+		if ok and type(ap) == "number" and ap > 0 and okAge and type(days) == "number" and days <= 1 and v > ap * 2 then v = ap end
+	end
 	if not v and TSM_API and TSM_API.GetCustomPriceValue then
 		local ok, val = pcall(TSM_API.GetCustomPriceValue, ns.db.settings.priceSource, "i:" .. id)
 		if ok and type(val) == "number" and val > 0 then v = val end
@@ -196,7 +221,7 @@ function ns.BuyProf()
 	if pick and mine[pick] then return pick end
 	-- what you're leveling (bank Withdraw buttons), when it's one profession
 	local focus = ns.BankFocus and ns.BankFocus()
-	if focus then
+	if focus and next(focus) then
 		local only
 		for p in pairs(focus) do if only then only = nil break end only = p end
 		if only then return only end
@@ -228,7 +253,8 @@ function ns.BuyFocus()
 	if pick == "all" then return nil end
 	local p = ns.BuyProf()
 	if p then return { [p] = true } end
-	return ns.BankFocus and ns.BankFocus() or nil
+	local f = ns.BankFocus and ns.BankFocus()
+	return f and next(f) and f or nil
 end
 
 function ns.BuyProfLabel()
@@ -845,13 +871,13 @@ function ns.ZoneMapID(zone)
 end
 
 local pins, pinKeys = {}, {}
--- "(x, y)" as a clickable link that pins name's spot in zone
-function ns.PinLink(name, zone, x, y)
+-- "(x, y)" as a clickable link that pins name's spot in zone (map: the game's map id, when known)
+function ns.PinLink(name, zone, x, y, map)
 	if not (x and y) or x < 0 or y < 0 then return "" end   -- -1 = inside a dungeon
 	local key = (name or "") .. "|" .. (zone or "") .. "|" .. x .. "|" .. y
 	local n = pinKeys[key]
 	if not n then
-		table.insert(pins, { name = name, zone = zone, x = x, y = y })
+		table.insert(pins, { name = name, zone = zone, x = x, y = y, map = map })
 		n = #pins
 		pinKeys[key] = n
 	end
@@ -863,7 +889,7 @@ function ns.PinInfo(n) return pins[tonumber(n)] end
 function ns.SetPin(n)
 	local p = pins[tonumber(n)]
 	if not p then return end
-	local map = ns.ZoneMapID(p.zone)
+	local map = p.map or ns.ZoneMapID(p.zone)
 	local where = (p.name and (p.name .. ", ") or "") .. (p.zone or "?") .. " (" .. p.x .. ", " .. p.y .. ")"
 	if not map then return ns.say("couldn't find " .. (p.zone or "that zone") .. " on the map. It's at " .. where .. ".") end
 	local done = false
@@ -880,6 +906,13 @@ function ns.SetPin(n)
 	end
 	if done then ns.say("map pin set: " .. where .. ". Open your map (M) to see it.")
 	else ns.say("couldn't set a map pin there. It's at " .. where .. ".") end
+end
+
+-- a trainer's zone: from the data, or the game's name for its map (Forever-only zones)
+function ns.TrainerZone(t)
+	if t.zone then return t.zone end
+	local info = t.map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(t.map)
+	return info and info.name or "?"
 end
 
 -- trainers that can teach a recipe needing `skill` (Forever trainers stop at their tier), for a faction
@@ -912,7 +945,8 @@ function ns.TrainerText(prof, skill, faction, minCap, max)
 	local parts = {}
 	for i = 1, math.min(max or 2, #list) do
 		local t = list[i]
-		table.insert(parts, t.name .. ", " .. t.zone .. (t.x and (" " .. ns.PinLink(t.name, t.zone, t.x, t.y)) or ""))
+		local zone = ns.TrainerZone(t)
+		table.insert(parts, t.name .. ", " .. zone .. (t.x and (" " .. ns.PinLink(t.name, zone, t.x, t.y, t.map)) or ""))
 	end
 	return ("%s %s-level %s trainer: %s"):format(tier == "Journeyman" and "a" or "an", tier, prof, table.concat(parts, " or "))
 end

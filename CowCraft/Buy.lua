@@ -7,7 +7,6 @@
 local ADDON, ns = ...
 
 local GOOD, BAD, DIM, HEAD = "|cff40ff40", "|cffff5050", "|cffa0a0a0", "|cffffd100"
-local SORTS = { { sortOrder = 0, reverseSort = false } }
 
 local q          -- { list = {{id, qty, cap, price}}, i, state, avail, availCost, unit, total, bought, spent, all }
 local ui
@@ -72,7 +71,7 @@ local function Search()
 	q.state = "search"
 	q.token = (q.token or 0) + 1
 	local t = q.token
-	pcall(A.SendSearchQuery, A.MakeItemKey(it.id), SORTS, true)
+	pcall(A.SendSearchQuery, A.MakeItemKey(it.id), ns.AHSorts(it.id), true)
 	C_Timer.After(6, function()
 		if q and q.token == t and q.state == "search" then q.state = "none" Update() end
 	end)

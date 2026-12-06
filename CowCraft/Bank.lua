@@ -52,15 +52,17 @@ local function Is(only, prof)
 end
 
 -- the professions this character is leveling: the ones whose Withdraw button you used
--- (click a marked button again, or right-click it, to drop it). nil when none are marked.
+-- (click a marked button again, or right-click it, to drop it). nil = never chosen (or cleared with
+-- right-click All): every profession counts. An empty set = you unmarked them all: none counts, so
+-- Deposit banks their mats.
 local function Focus()
 	local c = ns.db.chars[ns.charKey]
 	local f = c and c.bankFocus
-	if not f or not next(f) then return nil end
+	if not f then return nil end
 	local mine, out = {}, {}
 	for _, p in ipairs(ns.MyCraftProfs()) do mine[p] = true end
 	for p in pairs(f) do if mine[p] then out[p] = true end end
-	return next(out) and out or nil
+	return out
 end
 ns.BankFocus = Focus
 
@@ -237,6 +239,8 @@ function ns.BagReasons()
 				local src = ns.HoldSourceText and ns.HoldSourceText(u)
 				why = "held for " .. (u.rec and u.rec.name or "a recipe") .. " (" .. (u.name or "your character") .. " hasn't learned it): Deposit keeps it in the bank till then"
 					.. (src and (". Get the recipe: " .. src) or "")
+			elseif focus and not next(focus) then
+				why = "you're not leveling a profession right now (all unmarked): Deposit puts it in the bank"
 			elseif focus then
 				local names = {}
 				for p in pairs(focus) do table.insert(names, p) end
@@ -545,7 +549,10 @@ local function WithdrawButton(i)
 		elseif button == "RightButton" or (Focus() and Focus()[p]) then
 			-- clicking a marked profession again unmarks it, so Deposit banks its mats
 			SetFocus(p, false)
-			ns.say(p .. " is no longer marked as leveling: Deposit will bank its spare mats.")
+			ns.say(p .. " is no longer marked as leveling.")
+			-- put its mats back: show what Deposit would bank now
+			ns.UpdateBankPanel()
+			ns.DoDeposit()
 		else
 			SetFocus(p, true)
 			ns.DoWithdraw(p)
@@ -588,11 +595,13 @@ local function InfoText(reasons)
 	end
 	local lines = {}
 	local focus = Focus()
-	if focus then
+	if focus and next(focus) then
 		local names = {}
 		for p in pairs(focus) do table.insert(names, p) end
 		table.sort(names)
 		table.insert(lines, "|cff40ff40Leveling: " .. table.concat(names, ", ") .. "|r")
+	elseif focus then
+		table.insert(lines, "|cffa0a0a0Not leveling anything: Deposit banks your profession mats. Right-click All to keep them all again.|r")
 	end
 	for _, g in ipairs(GROUPS) do
 		local list = by[g[1]]

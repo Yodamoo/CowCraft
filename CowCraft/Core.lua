@@ -32,9 +32,11 @@ function ns.AttachTo(f, host)
 	if host then Follow(f) else f:SetFrameStrata("HIGH") end
 end
 
--- Docking: panels move freely, and snap to a corner of their window when dropped near one of its
--- sides. The right side goes past anything sticking out of the window's right edge (the profession
--- window's side tabs). Modes: TR/BR/TL/BL = docked at that corner, "free" = where it was dropped.
+-- Docking: panels move freely, and snap to their window when dropped near one of its sides.
+-- Left/right: the nearest top or bottom corner on that side. The right side goes past anything
+-- sticking out of the window's right edge (the profession window's side tabs).
+-- Top/bottom: above or below the window, stretched to its width (back to normal width elsewhere).
+-- Modes: TR/BR/TL/BL = docked at that corner, T/B = above/below, "free" = where it was dropped.
 local SNAP = 40   -- screen units from a side that count as "near"
 
 -- how far (screen units) the host's children stick out past its right edge
@@ -64,6 +66,7 @@ function ns.DockPanel(f, host, again)
 	local mode = DockMode(f)
 	f.ccDockHost = host
 	f:ClearAllPoints()
+	if f.ccBaseWidth and not (host and (mode == "T" or mode == "B")) then f:SetWidth(f.ccBaseWidth) end
 	if mode == "free" or not host then
 		local pos = ns.db.settings[f.ccPosKey]
 		if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
@@ -78,7 +81,14 @@ function ns.DockPanel(f, host, again)
 		-- the window may lay out its tabs a moment after it shows
 		if not again then C_Timer.After(0.1, function() if f:IsShown() and DockMode(f) == mode then ns.DockPanel(f, host, true) end end) end
 	elseif mode == "TL" then f:SetPoint("TOPRIGHT", host, "TOPLEFT", -4, 0)
-	else f:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", -4, 0) end
+	elseif mode == "BL" then f:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", -4, 0)
+	elseif mode == "T" then
+		f:SetPoint("BOTTOMLEFT", host, "TOPLEFT", 0, 4)
+		f:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", 0, 4)
+	else
+		f:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 0, -4)
+		f:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, -4)
+	end
 end
 
 local function SavePos(f)
@@ -92,6 +102,10 @@ local function SnapMode(f, host)
 	local fs, hs = f:GetEffectiveScale(), host:GetEffectiveScale()
 	local fl, fr, ft, fb = f:GetLeft() * fs, f:GetRight() * fs, f:GetTop() * fs, f:GetBottom() * fs
 	local hl, hr, ht, hb = host:GetLeft() * hs, host:GetRight() * hs, host:GetTop() * hs, host:GetBottom() * hs
+	if fr > hl and fl < hr then   -- overlapping the window's width: above or below it?
+		if math.abs(fb - ht) <= SNAP then return "T" end
+		if math.abs(ft - hb) <= SNAP then return "B" end
+	end
 	if fb > ht + SNAP or ft < hb - SNAP then return "free" end   -- not beside the window
 	local top = math.abs(ft - ht) <= math.abs(fb - hb)
 	if math.abs(fl - (hr + SideTabs(host))) <= SNAP or math.abs(fl - hr) <= SNAP then return top and "TR" or "BR" end
@@ -103,6 +117,7 @@ end
 -- default: dock mode when none is saved
 function ns.MakeDockable(f, key, posKey, default)
 	f.ccDockKey, f.ccPosKey, f.ccDockDefault = key, posKey, default
+	f.ccBaseWidth = f:GetWidth()
 	f:SetMovable(true)
 	f:EnableMouse(true)
 	f:RegisterForDrag("LeftButton")

@@ -12,6 +12,7 @@ local ROWS = 18
 local DIFF_COLOR = { [0] = "|cffff8040", [1] = "|cffffff00", [2] = "|cff40c040", [3] = "|cff808080" }
 
 local function Parent() return ProfessionsFrame or TradeSkillFrame end
+local Fit   -- forward (panel height)
 
 local function CurrentProf()
 	local info = T and T.GetBaseProfessionInfo and T.GetBaseProfessionInfo()
@@ -206,8 +207,8 @@ local function Craft(id, n)
 end
 
 local function MakeRow(i)
-	local r = CreateFrame("Frame", nil, panel)
-	r:SetSize(360, 22)
+	local r = CreateFrame("Frame", nil, panel.content)
+	r:SetHeight(22)
 	r:EnableMouse(true)
 	r.icon = r:CreateTexture(nil, "ARTWORK")
 	r.icon:SetSize(18, 18)
@@ -342,6 +343,27 @@ local function SetHeader(r, text)
 	r.header:Show()
 end
 
+-- panel height: the classic fixed size beside the window; docked above / below it, as tall as the
+-- rows shown, never more than the room on screen (scrolls when that's too small)
+local TOP, FOOT = 30, 54
+Fit = function(p)
+	if not p.scroll then return end
+	local need = (p.nItems or ROWS) * 23
+	local h = TOP + ROWS * 23 + FOOT
+	if ns.PanelWide and ns.PanelWide(p) then
+		h = TOP + need + FOOT
+		local room = ns.PanelRoom(p)
+		p.ccRoom = room
+		if room and h > room then h = math.max(room, TOP + 23 + FOOT) end
+	end
+	p:SetHeight(h)
+	local over = need > h - TOP - FOOT + 1
+	p.scroll.ScrollBar:SetShown(over)
+	p.scroll:SetPoint("BOTTOMRIGHT", over and -30 or -10, FOOT)
+	p.content:SetHeight(math.max(need, 1))
+	if not over then p.scroll:SetVerticalScroll(0) end
+end
+
 function ns.RefreshCraftPanel()
 	if not panel or not panel:IsShown() then return end
 	local prof, skill, skillList, goldList, guideName, capped = Collect()
@@ -383,10 +405,13 @@ function ns.RefreshCraftPanel()
 		local linked = (T.IsTradeSkillLinked and T.IsTradeSkillLinked()) or (T.IsNPCCrafting and T.IsNPCCrafting())
 		panel.buy:SetShown(prof and not linked and ns.HasProf(prof))
 	end
+	panel.nItems = math.min(#items, ROWS)
+	Fit(panel)
 	for i = 1, ROWS do
 		local r = rows[i] or MakeRow(i)
 		r:ClearAllPoints()
-		r:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -30 - (i - 1) * 23)
+		r:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, -(i - 1) * 23)
+		r:SetPoint("TOPRIGHT", panel.content, "TOPRIGHT", 0, -(i - 1) * 23)
 		local e = items[i]
 		if not e then r:Hide()
 		else
@@ -414,7 +439,14 @@ local function Build()
 	guide:SetText("Guide")
 	guide:SetPoint("TOPRIGHT", -8, -6)
 	guide:SetScript("OnClick", function() ns.Toggle("guide", (CurrentProf())) end)
-	ns.MakeDockable(panel, "craft", "craftPanelPos", "TR")
+	panel.scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+	panel.scroll:SetPoint("TOPLEFT", 10, -TOP)
+	panel.scroll:SetPoint("BOTTOMRIGHT", -10, FOOT)
+	panel.content = CreateFrame("Frame", nil, panel.scroll)
+	panel.content:SetSize(360, 1)
+	panel.scroll:SetScrollChild(panel.content)
+	panel.scroll:HookScript("OnSizeChanged", function(_, w) panel.content:SetWidth(w) end)
+	ns.MakeDockable(panel, "craft", "craftPanelPos", "TR", Fit)
 	panel.foot = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	panel.foot:SetPoint("BOTTOMLEFT", 10, 36)
 	panel.buy = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")

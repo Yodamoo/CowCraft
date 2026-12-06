@@ -22,6 +22,15 @@ local function Follow(self)
 	local strata, level = h:GetFrameStrata(), h:GetFrameLevel() + 1
 	if self:GetFrameStrata() ~= strata then self:SetFrameStrata(strata) end
 	if self:GetFrameLevel() ~= level then self:SetFrameLevel(level) end
+	-- docked above/below: re-fit when the window moves and the room on screen changes
+	if self.ccOnDock and ns.PanelWide(self) then
+		local now = GetTime()
+		if not self.ccRoomAt or now - self.ccRoomAt > 0.2 then
+			self.ccRoomAt = now
+			local room = ns.PanelRoom(self)
+			if room and math.abs(room - (self.ccRoom or 0)) > 1 then self.ccOnDock(self) end
+		end
+	end
 end
 function ns.AttachTo(f, host)
 	f.ccHost = host
@@ -35,7 +44,8 @@ end
 -- Docking: panels move freely, and snap to their window when dropped near one of its sides.
 -- Left/right: the nearest top or bottom corner on that side. The right side goes past anything
 -- sticking out of the window's right edge (the profession window's side tabs).
--- Top/bottom: above or below the window, stretched to its width (back to normal width elsewhere).
+-- Top/bottom (panels that support it): above or below the window, stretched to its width (back to
+-- normal width elsewhere), as tall as their contents and the room on screen allow.
 -- Modes: TR/BR/TL/BL = docked at that corner, T/B = above/below, "free" = where it was dropped.
 local SNAP = 40   -- screen units from a side that count as "near"
 
@@ -72,6 +82,7 @@ function ns.DockPanel(f, host, again)
 		if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
 		elseif host then f:SetPoint("TOPLEFT", host, "TOPRIGHT", 4, 0)
 		else f:SetPoint("CENTER") end
+		if f.ccOnDock then f.ccOnDock(f) end
 		return
 	end
 	if mode == "TR" or mode == "BR" then
@@ -80,6 +91,8 @@ function ns.DockPanel(f, host, again)
 		else f:SetPoint("BOTTOMLEFT", host, "BOTTOMRIGHT", x, 0) end
 		-- the window may lay out its tabs a moment after it shows
 		if not again then C_Timer.After(0.1, function() if f:IsShown() and DockMode(f) == mode then ns.DockPanel(f, host, true) end end) end
+		if f.ccOnDock then f.ccOnDock(f) end
+		return
 	elseif mode == "TL" then f:SetPoint("TOPRIGHT", host, "TOPLEFT", -4, 0)
 	elseif mode == "BL" then f:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", -4, 0)
 	elseif mode == "T" then
@@ -89,6 +102,25 @@ function ns.DockPanel(f, host, again)
 		f:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 0, -4)
 		f:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, -4)
 	end
+	if f.ccOnDock then f.ccOnDock(f) end
+end
+
+-- true when docked above or below its window (stretched to the window's width)
+function ns.PanelWide(f)
+	local m = DockMode(f)
+	return f.ccDockHost ~= nil and (m == "T" or m == "B")
+end
+
+-- height (in the panel's own units) there is on screen above / below the window, when docked there
+function ns.PanelRoom(f)
+	local host = f.ccDockHost
+	if not (host and host:GetTop() and UIParent:GetTop()) then return nil end
+	local hs, us, fs = host:GetEffectiveScale(), UIParent:GetEffectiveScale(), f:GetEffectiveScale()
+	local room
+	if DockMode(f) == "T" then room = UIParent:GetTop() * us - host:GetTop() * hs
+	elseif DockMode(f) == "B" then room = host:GetBottom() * hs - UIParent:GetBottom() * us
+	else return nil end
+	return math.max(0, room / fs - 8)
 end
 
 local function SavePos(f)
@@ -102,7 +134,7 @@ local function SnapMode(f, host)
 	local fs, hs = f:GetEffectiveScale(), host:GetEffectiveScale()
 	local fl, fr, ft, fb = f:GetLeft() * fs, f:GetRight() * fs, f:GetTop() * fs, f:GetBottom() * fs
 	local hl, hr, ht, hb = host:GetLeft() * hs, host:GetRight() * hs, host:GetTop() * hs, host:GetBottom() * hs
-	if fr > hl and fl < hr then   -- overlapping the window's width: above or below it?
+	if f.ccWide and fr > hl and fl < hr then   -- overlapping the window's width: above or below it?
 		if math.abs(fb - ht) <= SNAP then return "T" end
 		if math.abs(ft - hb) <= SNAP then return "B" end
 	end
@@ -114,9 +146,12 @@ local function SnapMode(f, host)
 end
 
 -- key: name of this panel's dock setting; posKey: settings field for its free position;
--- default: dock mode when none is saved
-function ns.MakeDockable(f, key, posKey, default)
+-- default: dock mode when none is saved; onDock(f): when set, the panel can also dock above / below
+-- its window and onDock is called after every placement to fit its height (see ns.PanelRoom)
+function ns.MakeDockable(f, key, posKey, default, onDock)
 	f.ccDockKey, f.ccPosKey, f.ccDockDefault = key, posKey, default
+	f.ccWide, f.ccOnDock = onDock ~= nil, onDock
+	f:SetClampedToScreen(true)
 	f.ccBaseWidth = f:GetWidth()
 	f:SetMovable(true)
 	f:EnableMouse(true)

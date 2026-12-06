@@ -306,6 +306,7 @@ end
 
 function ns.CancelScan() if scan then Finish("scan cancelled:") end end
 function ns.ScanRunning() return scan ~= nil end
+function ns.AHOpen() return ahOpen end
 
 -- seconds per item, measured from past scans (default ~0.6s)
 local function PerItem()

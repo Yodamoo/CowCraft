@@ -799,9 +799,9 @@ local function ViewSell()
 	skipping = false
 	if #B.ah > 0 and Section("ah", "Sell on the AH", #B.ah, false, "Not needed for leveling and worth more on the AH than at a vendor.") then
 		for _, s in ipairs(B.ah) do
-			local tip = { ("About %s each, %s total."):format(ns.Money(s.raw), ns.Money(s.value)) }
+			local tip = { ("Listed at about %s each. After the 5%% AH cut and the deposit risk you keep about %s (%s total)."):format(ns.Money(s.raw), ns.Money(math.floor(s.net or s.raw)), ns.Money(s.value)) }
 			if s.demand then table.insert(tip, ns.DemandText(s.demand)) end
-			Base(s, "sell", ("~%s each, %s total%s"):format(ns.Money(s.raw), ns.Money(s.value),
+			Base(s, "sell", ("~%s each, ~%s after AH cut%s"):format(ns.Money(s.raw), ns.Money(math.floor(s.value)),
 				s.demand and s.demand.slow and (BAD .. "  slow seller|r") or ""), tip)
 		end
 	end

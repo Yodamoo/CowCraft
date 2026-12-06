@@ -117,7 +117,7 @@ local function Collect()
 			if ri.relativeDifficulty and ri.relativeDifficulty <= 1 then table.insert(skillList, e) end
 			if ok and sch and sch.outputItemID then
 				local bind = select(14, ns.GetItemInfo(sch.outputItemID))
-				local value = ns.Price(sch.outputItemID)
+				local value = ns.NetSale(sch.outputItemID, ns.Price(sch.outputItemID))  -- after AH cut and deposit risk
 				local cost = MatCost(sch)
 				if value and cost and bind ~= 1 then
 					local made = ((sch.quantityMin or 1) + (sch.quantityMax or sch.quantityMin or 1)) / 2

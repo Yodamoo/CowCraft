@@ -128,6 +128,41 @@ function ns.VendorPrice(id)
 	return sell and sell > 0 and sell or nil
 end
 
+-- What a sale actually puts in your pocket: the AH keeps a 5% cut, and the deposit is lost when an
+-- auction expires (you get it back when it sells), so it costs deposit x (chance it doesn't sell).
+ns.AH_CUT = 0.05
+local DEP_EST = { 0.025, 0.10, 0.30 }   -- rough deposit / vendor price for 2h, 8h, 24h until we learn the real one
+function ns.DepositPer(id)
+	local dur = (ns.db and ns.db.settings.postDuration) or 3
+	local known = ns.db and ns.db.deposit and ns.db.deposit[id]
+	if known and known[dur] then return known[dur] end
+	local A = C_AuctionHouse
+	if A and A.CalculateCommodityDeposit and ns.AHOpen and ns.AHOpen() then
+		local ok, v = pcall(A.CalculateCommodityDeposit, id, dur, 100)
+		if ok and type(v) == "number" and v > 0 then
+			ns.db.deposit = ns.db.deposit or {}
+			ns.db.deposit[id] = ns.db.deposit[id] or {}
+			ns.db.deposit[id][dur] = v / 100
+			return v / 100
+		end
+	end
+	return (ns.VendorPrice(id) or 0) * (DEP_EST[dur] or 0.3)
+end
+
+-- chance a posted auction sells: your own rate, else the region's, else a coin flip
+function ns.SellChance(id)
+	local d = ns.Demand(id)
+	local c = d and (d.mine or d.rate)
+	if not c then return 0.5 end
+	return math.min(math.max(c, 0.05), 1)
+end
+
+-- net copper per item from selling at `price` on the AH
+function ns.NetSale(id, price)
+	if not price then return nil end
+	return price * (1 - ns.AH_CUT) - ns.DepositPer(id) * (1 - ns.SellChance(id))
+end
+
 -- what a vendor charges: the real price once you've visited a vendor that sells it, otherwise the
 -- usual 4x the item's sell price
 function ns.VendorBuyPrice(id)
@@ -169,7 +204,7 @@ function ns.GoldCrafts(key)
 	for prof, r in pairs(c and c.recipes or {}) do
 		for rid, rec in pairs(r.list or {}) do
 			if not rec.unlearned and rec.out and rec.mats and #rec.mats > 0 and not IsBoP(rec.out) then
-				local value = ns.Price(rec.out)
+				local value = ns.NetSale(rec.out, ns.Price(rec.out))
 				local cost = ns.RecipeMatCost(rec.mats)
 				if value and cost then
 					local made = rec.made or 1
@@ -360,13 +395,14 @@ ns.VENDOR_REAGENTS = {
 -- the other mats of a recipe then cost what they're worth to you (or more if they're held for
 -- something better), and you can only craft as many as your spare other mats allow.
 local function SellAdvice(id, count, recipeUses, ctx)
-	local raw = ns.Price(id)
+	local gross = ns.Price(id)
+	local raw = gross and ns.NetSale(id, gross)   -- after the AH cut and deposit risk
 	local vendor = ns.VendorPrice(id)
 	local best, future, slowBest
 	for _, u in ipairs(recipeUses[id] or {}) do
 		local rec = u.rec
 		if rec.out and not IsBoP(rec.out) then
-			local outValue = ns.Price(rec.out)
+			local outValue = ns.NetSale(rec.out, ns.Price(rec.out))
 			if outValue then
 				local cost, unknown = 0, false
 				local maxCrafts = math.floor(count / u.qty)
@@ -410,7 +446,7 @@ local function SellAdvice(id, count, recipeUses, ctx)
 			end
 		end
 	end
-	local a = { id = id, count = count, raw = raw, vendor = vendor, demand = ns.Demand(id) }
+	local a = { id = id, count = count, raw = gross, net = raw, vendor = vendor, demand = ns.Demand(id) }
 	-- a craft that would pay more but whose product doesn't sell (or you already have plenty of)
 	if slowBest and slowBest.perUnit > (best and best.perUnit or 0) and slowBest.perUnit > (raw or vendor or 0) * 1.15 then a.slowCraft = slowBest end
 	if ns.VENDOR_REAGENTS[id] then

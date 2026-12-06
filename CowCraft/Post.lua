@@ -111,10 +111,15 @@ end
 
 local Update
 
+-- floor: a share of the usual price, and never so low that after the AH cut and the deposit you'd
+-- get less than a vendor pays
 local function Floor(id)
 	local usual = ns.Price(id)
 	local vendor = ns.VendorPrice and ns.VendorPrice(id) or 0
-	local f = math.max(vendor or 0, usual and math.floor(usual * (S().floorPct or 70) / 100) or 0)
+	local dep = ns.DepositPer and ns.DepositPer(id) or 0
+	local chance = ns.SellChance and ns.SellChance(id) or 0.5
+	local vendorFloor = math.ceil(((vendor or 0) + dep * (1 - chance)) / (1 - (ns.AH_CUT or 0.05)))
+	local f = math.max(vendorFloor, usual and math.floor(usual * (S().floorPct or 70) / 100) or 0)
 	return f > 0 and f or nil, usual
 end
 
@@ -427,6 +432,10 @@ Update = function()
 		txt, label, enabled = DIM .. "checking the competition...|r", "Looking...", false
 	elseif s == "ready" then
 		txt = p.low and ("Cheapest other seller: " .. ns.Money(p.low) .. ". You undercut by 1c.") or (DIM .. "Nobody else is selling it: a bit over the usual price.|r")
+		local dep = ns.DepositPer and ns.DepositPer(it.id)
+		if dep and p.price then
+			txt = txt .. "\n" .. DIM .. ("Deposit ~%s, you'd get ~%s after the 5%% cut."):format(ns.Money(math.floor(dep * it.qty + 0.5)), ns.Money(math.floor(p.price * it.qty * 0.95))) .. "|r"
+		end
 		label = ("Post %d at %s"):format(it.qty, each)
 	elseif s == "low" then
 		txt = BAD .. ("Cheapest is %s, under your floor %s."):format(ns.Money(p.low or 0), ns.Money(p.floor or 0)) .. "|r Skip and wait, or post at the floor."

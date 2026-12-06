@@ -174,6 +174,50 @@ function ns.ToolKeep(id, key)
 	return n
 end
 
+-- which profession "buy" and "withdraw" are for: nil = all of this character's crafting professions.
+-- An explicit pick (the "For:" button) wins; otherwise the profession window you opened last.
+function ns.MyCraftProfs()
+	local c = ns.db.chars[ns.charKey]
+	local out = {}
+	for prof in pairs(c and c.profs or {}) do
+		local p = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
+		if ns.CRAFT_GUIDES[p] then table.insert(out, p) end
+	end
+	table.sort(out)
+	return out
+end
+
+function ns.BuyProf()
+	local st = ns.db.settings
+	local pick = st.buyProf and st.buyProf[ns.charKey]
+	if pick == "all" then return nil end
+	local mine = {}
+	for _, p in ipairs(ns.MyCraftProfs()) do mine[p] = true end
+	if pick and mine[pick] then return pick end
+	local last = st.lastProf and st.lastProf[ns.charKey]
+	if last and mine[last] then return last end
+	return nil
+end
+
+function ns.CycleBuyProf()
+	local list = ns.MyCraftProfs()
+	local cur = ns.BuyProf()
+	local nxt = "all"
+	if not cur then nxt = list[1] or "all"
+	else
+		for i, p in ipairs(list) do if p == cur then nxt = list[i + 1] or "all" end end
+	end
+	ns.db.settings.buyProf = ns.db.settings.buyProf or {}
+	ns.db.settings.buyProf[ns.charKey] = nxt
+	return ns.BuyProf()
+end
+
+function ns.BuyProfLabel()
+	local p = ns.BuyProf()
+	if p then return p end
+	return #ns.MyCraftProfs() > 1 and "all professions" or (ns.MyCraftProfs()[1] or "all professions")
+end
+
 ns.AH_CUT = 0.05
 local DEP_EST = { 0.025, 0.10, 0.30 }   -- rough deposit / vendor price for 2h, 8h, 24h until we learn the real one
 function ns.DepositPer(id)

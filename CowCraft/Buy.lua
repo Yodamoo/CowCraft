@@ -17,12 +17,14 @@ local function Cur() return q and q.list[q.i] end
 
 -- missing mats for every crafting profession of this character: this step, or the route to 300.
 -- The same item for two professions counts once, at the larger amount (never buys too much).
-function ns.AHBuyList(all)
+function ns.AHBuyList(all, only)
+	if only == nil then only = ns.BuyProf() end
+	if only == false then only = nil end
 	local c = ns.db.chars[ns.charKey]
 	local by, order = {}, {}
 	for prof in pairs(c and c.profs or {}) do
 		local p = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
-		if ns.CRAFT_GUIDES[p] then
+		if ns.CRAFT_GUIDES[p] and (not only or only == p) then
 			local pr = c.profs[prof]
 			local capped = pr.max and pr.max < 300 and pr.skill >= pr.max
 			if not capped then
@@ -172,7 +174,7 @@ function ns.StartBuying(all)
 		end
 	end
 	if #list > 14 then table.insert(lines, "and " .. (#list - 14) .. " more") end
-	ns.Confirm(("CowCraft: shop for %s?\n\n%s\n\nAbout %s total%s. Nothing is bought until you click Confirm on each item, and never above the max price unless you click Buy anyway."):format(
+	ns.Confirm(("CowCraft: shop for %s (" .. ns.BuyProfLabel() .. ")?\n\n%s\n\nAbout %s total%s. Nothing is bought until you click Confirm on each item, and never above the max price unless you click Buy anyway."):format(
 		all and "the route to 300" or "your current steps", table.concat(lines, "\n"), ns.Money(total), unknown > 0 and (" + " .. unknown .. " without a price") or ""),
 		function()
 			q = { list = list, i = 0, bought = 0, spent = 0, all = all }
@@ -221,6 +223,11 @@ local function Build(panel)
 	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	title:SetPoint("TOPLEFT", 10, top - 8)
 	title:SetText("Buy missing mats")
+	ui.prof = Btn(panel, "For: all", 150,
+		"Which profession to buy for. Click to switch between your professions and all of them. Bank Withdraw and the vendor reagent button use the same choice.",
+		function() ns.CycleBuyProf() Update() if ns.UpdateBankPanel then ns.UpdateBankPanel() end end)
+	ui.prof:SetHeight(20)
+	ui.prof:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -10, top - 4)
 	ui.info = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	ui.info:SetPoint("TOPLEFT", 10, top - 26)
 	ui.info:SetWidth(280)
@@ -258,12 +265,14 @@ end
 Update = function()
 	if not ui then return end
 	ui.cap:SetText(DIM .. "Max price: " .. (ns.db.settings.capPct or 150) .. "% of the usual price (/cc cap 150).|r")
+	ui.prof:SetText("For: " .. ns.BuyProfLabel())
+	ui.prof:SetShown(#ns.MyCraftProfs() > 1 and not q)
 	if not q then
 		ui.go:Hide() ui.skip:Hide() ui.stop:Hide()
 		ui.step:Show() ui.route:Show()
 		local ok, now = pcall(ns.AHBuyList, false)
 		local ok2, all = pcall(ns.AHBuyList, true)
-		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your current steps|r" .. (ok2 and (", " .. #all .. " for the route to 300") or "") .. ".")
+		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your " .. (ns.BuyProf() and (ns.BuyProf() .. " ") or "") .. "current steps|r" .. (ok2 and (", " .. #all .. " for the route to 300") or "") .. ".")
 			or (GOOD .. "You have the mats for your current steps.|r" .. ((ok2 and #all > 0) and (" " .. #all .. " missing for the route to 300.") or "")))
 		return
 	end

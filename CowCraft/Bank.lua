@@ -43,13 +43,14 @@ local function Stacks(bags)
 end
 
 -- what this character needs right now (current guide step of each of its professions)
-local function NeedNow()
+local function Canon(p) return ns.CanonicalProf and ns.CanonicalProf(p) or p end
+local function NeedNow(only)
 	local a = ns.Analyze()
 	local need = {}
 	for id, n in pairs(a.need) do
 		for _, u in ipairs(n.uses) do
 			-- leave mats for recipes you haven't learned yet in the bank (false = known unlearned; nil = recipes not read yet)
-			if u.now and u.key == ns.charKey and ns.KnowsRecipe(u.key, u.prof, u.step) ~= false then need[id] = (need[id] or 0) + u.amount end
+			if u.now and u.key == ns.charKey and (not only or Canon(u.prof) == only) and ns.KnowsRecipe(u.key, u.prof, u.step) ~= false then need[id] = (need[id] or 0) + u.amount end
 		end
 	end
 	return need, a
@@ -57,10 +58,10 @@ end
 
 
 -- mats for the "craft this to sell" tips that this character can craft itself
-local function CraftNeed(a)
+local function CraftNeed(a, only)
 	local need, seen = {}, {}
 	for _, s in ipairs(a.surplus) do
-		if s.kind == "craft" and s.craft and s.craft.use.key == ns.charKey and (s.craft.crafts or 0) > 0 then
+		if s.kind == "craft" and s.craft and s.craft.use.key == ns.charKey and (s.craft.crafts or 0) > 0 and (not only or Canon(s.craft.use.prof) == only) then
 			-- two tips can point at the same recipe (one per mat): count that recipe once
 			local rid = s.craft.use.rid
 			if not seen[rid] or s.craft.crafts > seen[rid].crafts then seen[rid] = { mats = s.craft.use.rec.mats or {}, crafts = s.craft.crafts } end
@@ -75,10 +76,11 @@ end
 -- mats for the "Skill up" recipes this character knows (orange / yellow, not the guide step itself):
 -- enough crafts to cover the skill points left to its cap, best recipes first (1 craft per point
 -- for orange, 2 for yellow), only recipes you have the mats for somewhere.
-local function SkillNeed()
+local function SkillNeed(only)
 	local c = ns.db.chars[ns.charKey]
 	local need, why = {}, {}
 	for prof, p in pairs(c and c.profs or {}) do
+		if only and Canon(prof) ~= only then p = { skill = 300, max = 300 } end
 		local capped = p.max and p.max < 300 and p.skill >= p.max
 		local live = (not capped) and p.skill < 300 and ns.LiveRecipes(ns.charKey, prof)
 		if live and #live > 0 then
@@ -112,7 +114,7 @@ end
 -- mats for the crafting panel's "Make gold" recipes (same rule as the panel: ns.GoldCrafts), as many
 -- crafts as about 3 days of sales (20 when there's no sale data) and this character's own mats allow.
 -- Recipes that would use a held mat (worth more later) are left out.
-local function GoldNeed(a)
+local function GoldNeed(a, only)
 	local c = ns.db.chars[ns.charKey]
 	local need = {}
 	if not (c and ns.GoldCrafts) then return need end
@@ -121,7 +123,7 @@ local function GoldNeed(a)
 	for id, n in pairs(ns.db.settings.hold or {}) do held[id] = true end
 	local used = {}
 	for _, g in ipairs(ns.GoldCrafts(ns.charKey)) do
-		local ok, crafts = true, g.cap or 20
+		local ok, crafts = not only or Canon(g.prof) == only, g.cap or 20
 		for _, m in ipairs(g.rec.mats) do
 			if held[m[1]] then ok = false end
 			if not ns.VENDOR_REAGENTS[m[1]] then
@@ -243,12 +245,13 @@ function ns.VendorSellList()
 end
 
 function ns.PlanWithdraw()
-	local need, a = NeedNow()
+	local only = ns.BuyProf and ns.BuyProf()
+	local need, a = NeedNow(only)
 	local spare = SellSpare(a)
-	local craft = CraftNeed(a)
-	for id, n in pairs(SkillNeed()) do need[id] = (need[id] or 0) + n end
+	local craft = CraftNeed(a, only)
+	for id, n in pairs((SkillNeed(only))) do need[id] = (need[id] or 0) + n end
 	-- "Make gold" crafts: the larger of this and the craft-to-sell tips (they often overlap)
-	for id, n in pairs(GoldNeed(a)) do
+	for id, n in pairs(GoldNeed(a, only)) do
 		local cur = (need[id] or 0) + (craft[id] or 0)
 		if n > cur then craft[id] = (craft[id] or 0) + (n - cur) end
 	end
@@ -422,9 +425,15 @@ local function BuildPanel()
 		ns.DoDeposit)
 	d:SetPoint("BOTTOMLEFT", 10, 8)
 	local w = Button(panel, "Withdraw needed + AH", 190,
-		"Takes out what this character needs for its current steps, the mats for crafts CowCraft suggests selling, and spare mats marked to sell on the AH (never held ones). You'll see the list first.",
+		"Takes out what this character needs for its current steps, the mats for crafts CowCraft suggests selling, and spare mats marked to sell on the AH (never held ones). You'll see the list first.\n\nRight-click to switch between one profession and all of them (same choice as the auction house buy list).",
 		ns.DoWithdraw)
 	w:SetPoint("BOTTOMRIGHT", -10, 8)
+	w:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	w:SetScript("OnClick", function(_, button)
+		if button == "RightButton" then ns.CycleBuyProf() if ns.UpdateBankPanel then ns.UpdateBankPanel() end return end
+		ns.DoWithdraw()
+	end)
+	panel.wbtn = w
 	-- "why is this still in my bags?"
 	local why = CreateFrame("Button", nil, panel)
 	why:SetPoint("TOPLEFT", 10, -26)
@@ -462,6 +471,7 @@ local function UpdateStatus()
 	if not panel or not panel:IsShown() then return end
 	local ok1, dep = pcall(ns.PlanDeposit)
 	local ok2, wd = pcall(ns.PlanWithdraw)
+	if panel.wbtn then panel.wbtn:SetText(ns.BuyProf and ns.BuyProf() and ("Withdraw: " .. ns.BuyProf()) or "Withdraw needed + AH") end
 	panel.status:SetText(("|cffa0a0a0to deposit: %s  to withdraw: %s|r"):format(ok1 and #dep or "?", ok2 and #wd or "?"))
 	local ok3, reasons = pcall(ns.BagReasons)
 	if ok3 and panel.why then

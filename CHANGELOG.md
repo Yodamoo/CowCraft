@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6
+- Pick which profession to shop for: the "For:" button in the AH buy section switches between your professions and all of them. It starts on the profession window you opened last.
+- The same choice applies to the vendor reagent button and to bank Withdraw (right-click Withdraw to switch).
+
 ## 1.0.5
 - Skill-up mats only stay in your bags when this character has all the other mats for that recipe in its own bags or bank (alts' mats no longer count), so mats held for a recipe you haven't learned now go to the bank.
 - Bank panel hover and `/cc why` name the recipe a held mat is waiting for and where to get it, and list what Deposit will bank.

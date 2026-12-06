@@ -350,6 +350,10 @@ function ns.RefreshCraftPanel()
 		table.insert(items, { header = "Open one of your professions." })
 	else
 		panel.title:SetText("CowCraft: " .. prof .. " " .. skill)
+		if ns.HasProf(prof) then
+			ns.db.settings.lastProf = ns.db.settings.lastProf or {}
+			ns.db.settings.lastProf[ns.charKey] = prof
+		end
 		table.insert(items, { header = "Skill up" })
 		if capped then
 			local need, rank = ns.RankLevel(prof, capped)
@@ -692,12 +696,13 @@ local function MerchantButton()
 		mbtn:SetText("CowCraft: reagents")
 		mbtn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -30, -28)
 		mbtn:SetFrameStrata("HIGH")
-		mbtn:SetScript("OnClick", function() ns.BuyReagents(nil) end)
-		mbtn:SetScript("OnEnter", function(self) ns.ReagentTooltip(self, nil) end)
+		mbtn:SetScript("OnClick", function() ns.BuyReagents(ns.BuyProf()) end)
+		mbtn:SetScript("OnEnter", function(self) ns.ReagentTooltip(self, ns.BuyProf()) end)
 		mbtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	end
 	-- only when this vendor sells something your own professions need
-	local plan = ns.PlanReagents(nil)
+	local plan = ns.PlanReagents(ns.BuyProf())
+	mbtn:SetText(ns.BuyProf() and ("CowCraft: " .. ns.BuyProf():sub(1, 9)) or "CowCraft: reagents")
 	mbtn:SetShown(#plan > 0)
 	ns.VendorSellButton()
 end

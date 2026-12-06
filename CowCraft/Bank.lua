@@ -77,7 +77,7 @@ end
 -- for orange, 2 for yellow), only recipes you have the mats for somewhere.
 local function SkillNeed()
 	local c = ns.db.chars[ns.charKey]
-	local need = {}
+	local need, why = {}, {}
 	for prof, p in pairs(c and c.profs or {}) do
 		local capped = p.max and p.max < 300 and p.skill >= p.max
 		local live = (not capped) and p.skill < 300 and ns.LiveRecipes(ns.charKey, prof)
@@ -88,16 +88,25 @@ local function SkillNeed()
 			local points = (p.max or 300) - p.skill
 			for _, e in ipairs(live) do
 				if points <= 0 then break end
-				if e.can > 0 and e.rec.name ~= stepName then
+				-- how many this character can make from its OWN bags + bank (alts' mats don't count;
+				-- vendor reagents are assumed bought)
+				local can = math.huge
+				for _, m in ipairs(e.rec.mats) do
+					if not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[m[1]]) then
+						can = math.min(can, math.floor(((c.bags[m[1]] or 0) + (c.bank[m[1]] or 0)) / m[2]))
+					end
+				end
+				if can == math.huge then can = 0 end
+				if can > 0 and e.rec.name ~= stepName then
 					local per = (e.rec.diff == 0) and 1 or 2
-					local crafts = math.min(e.can, points * per)
-					for _, m in ipairs(e.rec.mats) do need[m[1]] = (need[m[1]] or 0) + m[2] * crafts end
+					local crafts = math.min(can, points * per)
+					for _, m in ipairs(e.rec.mats) do need[m[1]] = (need[m[1]] or 0) + m[2] * crafts why[m[1]] = why[m[1]] or e.rec.name end
 					points = points - math.ceil(crafts / per)
 				end
 			end
 		end
 	end
-	return need
+	return need, why
 end
 
 -- mats for the crafting panel's "Make gold" recipes (same rule as the panel: ns.GoldCrafts), as many
@@ -173,7 +182,8 @@ ns.NeedNow, ns.CraftNeed, ns.SkillNeed = NeedNow, CraftNeed, SkillNeed
 function ns.BagReasons()
 	local a = ns.Analyze()
 	local now = NeedNow()
-	local skill, craft, gold = SkillNeed(), CraftNeed(a), GoldNeed(a)
+	local skill, skillWhy = SkillNeed()
+	local craft, gold = CraftNeed(a), GoldNeed(a)
 	local kind = {}
 	for _, s in ipairs(a.surplus) do kind[s.id] = s end
 	local hold = ns.db.settings.hold or {}
@@ -187,10 +197,20 @@ function ns.BagReasons()
 		if ns.ToolKeep(id) then why, tag = "profession tool, always kept", "keep"
 		elseif not ns.IsMaterialItem(id) then why = nil
 		elseif hold[id] then why, tag = "on your hold list (/cc unhold or right-click it on the Sell tab)", "hold"
-		elseif deposit[id] and deposit[id] >= n then why, tag = "not needed now: Deposit puts it in the bank", "bank"
+		elseif deposit[id] and deposit[id] >= n then
+			local s = kind[id]
+			if s and s.kind == "hold" and s.future and s.future.use then
+				local u = s.future.use
+				local src = ns.HoldSourceText and ns.HoldSourceText(u)
+				why = "held for " .. (u.rec and u.rec.name or "a recipe") .. " (" .. (u.name or "your character") .. " hasn't learned it): Deposit keeps it in the bank till then"
+					.. (src and (". Get the recipe: " .. src) or "")
+			else
+				why = "not needed now: Deposit puts it in the bank"
+			end
+			tag = "bank"
 		elseif not a.relevant(id) then why, tag = "not for this character's professions: CowCraft leaves it to you (mail it to the alt that uses it)", "mail"
 		elseif now[id] then why, tag = "needed for your current guide step", "now"
-		elseif skill[id] then why, tag = "for a skill-up recipe you know (orange/yellow)", "craft"
+		elseif skill[id] then why, tag = "for " .. (skillWhy[id] or "a skill-up recipe") .. ", a skill-up you can make now", "craft"
 		elseif craft[id] then why, tag = "craft it into something worth more (Sell tab tip)", "craft"
 		elseif gold[id] then why, tag = "for a 'Make gold' craft in the crafting panel", "craft"
 		elseif kind[id] and kind[id].kind == "vendor" then why, tag = "spare: sell it to a vendor (the AH pays less)", "vendor"
@@ -416,15 +436,22 @@ local function BuildPanel()
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText("Why these mats stay in your bags")
 		local list = ns.BagReasons()
-		local n = 0
+		local n, nb = 0, 0
 		for _, r in ipairs(list) do
 			if r.tag ~= "bank" then
 				n = n + 1
-				if n <= 30 then GameTooltip:AddDoubleLine(ns.ItemName(r.id) .. " x" .. r.count, r.why, 1, 1, 1, 1, 0.82, 0.5) end
+				if n <= 25 then GameTooltip:AddLine(ns.ItemName(r.id) .. " x" .. r.count .. ": |cffffd080" .. r.why .. "|r", 1, 1, 1, true) end
 			end
 		end
 		if n == 0 then GameTooltip:AddLine("Nothing: every material in your bags goes to the bank.", 1, 1, 1, true) end
-		if n > 30 then GameTooltip:AddLine("and " .. (n - 30) .. " more (/cc why <item>)", 0.7, 0.7, 0.7) end
+		if n > 25 then GameTooltip:AddLine("and " .. (n - 25) .. " more (/cc why)", 0.7, 0.7, 0.7) end
+		for _, r in ipairs(list) do
+			if r.tag == "bank" then
+				if nb == 0 then GameTooltip:AddLine(" ") GameTooltip:AddLine("Going to the bank (Deposit):", 1, 0.82, 0) end
+				nb = nb + 1
+				if nb <= 15 then GameTooltip:AddLine(ns.ItemName(r.id) .. " x" .. r.count .. ": |cffa0a0a0" .. r.why .. "|r", 1, 1, 1, true) end
+			end
+		end
 		GameTooltip:Show()
 	end)
 	why:SetScript("OnLeave", function() GameTooltip:Hide() end)

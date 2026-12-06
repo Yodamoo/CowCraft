@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+- Skill-up mats only stay in your bags when this character has all the other mats for that recipe in its own bags or bank (alts' mats no longer count), so mats held for a recipe you haven't learned now go to the bank.
+- Bank panel hover and `/cc why` name the recipe a held mat is waiting for and where to get it, and list what Deposit will bank.
+
 ## 1.0.4
 - Recipes that vendors sell in limited stock now say "Limited stock, may be sold out: check the AH first" with the AH price, wherever the guide or a hold tip tells you where to buy them.
 - CowCraft also learns which recipes are limited when you open a vendor.

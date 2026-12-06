@@ -418,7 +418,9 @@ function ns.RecipeSourceText(prof, rid, key, long)
 end
 
 -- where to get an unlearned recipe that a "Hold it" tip waits for
-local function HoldSourceText(u)
+local HoldSourceText
+function ns.HoldSourceText(u) return HoldSourceText(u) end
+HoldSourceText = function(u)
 	local g = ns.CRAFT_GUIDES[u.prof]
 	if g then
 		for _, s in ipairs(g.steps) do
@@ -1427,7 +1429,7 @@ local function AddTooltip(tt, id)
 	for _, s in ipairs(a.surplus) do
 		if s.id == id then
 			local txt
-			if s.kind == "hold" then txt = "Hold: worth more as " .. ns.ItemName(s.future.use.rec.out) .. " once " .. s.future.use.name .. " learns it"
+			if s.kind == "hold" then txt = "Hold: worth more as " .. ns.ItemName(s.future.use.rec.out) .. " once " .. s.future.use.name .. " learns it (bank it till then)"
 			elseif s.kind == "craft" then txt = "Best use: craft " .. ns.ItemName(s.craft.use.rec.out) .. " (" .. s.craft.use.name .. ")"
 			elseif s.kind == "ah" then txt = "Spare: sell on AH ~" .. ns.Money(s.raw) .. " each"
 			elseif s.kind == "keep" then txt = "Spare: vendor-bought reagent, keep or vendor"

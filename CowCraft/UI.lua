@@ -288,6 +288,20 @@ local function ViewOverview()
 	end
 end
 
+-- recipes vendors sell in limited stock (Wowhead "stock" column, plus what CowCraft saw at vendors)
+function ns.IsLimited(id)
+	local seen = ns.db and ns.db.limited and ns.db.limited[id]
+	if seen ~= nil then return seen end
+	return ns.LIMITED and ns.LIMITED[id] or false
+end
+
+-- short warning for a limited-stock recipe, with the AH price when there is one
+function ns.LimitedNote(id)
+	if not id or not ns.IsLimited(id) then return "" end
+	local p = ns.Price(id)
+	return " |cffff9933Limited stock, may be sold out: check the AH first" .. (p and (" (~" .. ns.Money(p) .. ")") or "") .. ".|r"
+end
+
 -- where to get a guide step's recipe, as text (picks vendors for this character's faction)
 local function SourceText(key, prof, s, long)
 	if s.learn == "Known" then return "known from the start" end
@@ -315,7 +329,9 @@ local function SourceText(key, prof, s, long)
 	end
 	local txt = "buy " .. (item and (long and ns.ItemLink(item) or ns.ItemName(item)) or "the recipe")
 	txt = txt .. (#vend > 0 and (" from " .. table.concat(vend, " or ")) or (" (" .. s.learn .. ")"))
-	if long and item then
+	if item and ns.IsLimited(item) and #vend > 0 then
+		txt = txt .. ns.LimitedNote(item)
+	elseif long and item then
 		local p = ns.Price(item)
 		if p then txt = txt .. DIM .. "  or on the AH ~" .. ns.Money(p) .. "|r" end
 	end
@@ -395,7 +411,8 @@ function ns.RecipeSourceText(prof, rid, key, long)
 	end
 	if item ~= 0 then
 		local p = ns.Price(item)
-		txt = "get " .. (long and ns.ItemLink(item) or ns.ItemName(item)) .. ": " .. txt .. (p and (DIM .. "  or AH ~" .. ns.Money(p) .. "|r") or "")
+		local lim = e and e.v and ns.IsLimited(item)
+		txt = "get " .. (long and ns.ItemLink(item) or ns.ItemName(item)) .. ": " .. txt .. (lim and ns.LimitedNote(item) or (p and (DIM .. "  or AH ~" .. ns.Money(p) .. "|r") or ""))
 	end
 	return txt .. " (needs " .. skill .. ")"
 end
@@ -411,6 +428,7 @@ local function HoldSourceText(u)
 	for name, id in pairs(ns.RECIPE_ITEMS) do
 		if name:match("^[^:]+: (.+)$") == u.rec.name then
 			local p = ns.Price(id)
+			if ns.IsLimited(id) then return "buy " .. ns.ItemLink(id) .. ns.LimitedNote(id) end
 			return "buy " .. ns.ItemLink(id) .. (p and (DIM .. "  (AH ~" .. ns.Money(p) .. ")|r") or "")
 		end
 	end

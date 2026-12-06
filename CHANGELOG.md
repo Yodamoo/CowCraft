@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+- Recipes that vendors sell in limited stock now say "Limited stock, may be sold out: check the AH first" with the AH price, wherever the guide or a hold tip tells you where to buy them.
+- CowCraft also learns which recipes are limited when you open a vendor.
+
 ## 1.0.3
 - Bank panel shows what stays in your bags and why (hover it), and `/cc why [item]` explains any material.
 - New 'CowCraft: sell spare' button at vendors: sells spare mats that pay more at a vendor than on the AH (shows the list first; never tools, held items or anything you need).

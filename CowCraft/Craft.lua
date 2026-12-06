@@ -771,6 +771,22 @@ end)
 -- remember what vendors charge for reagents (copper per item), so craft profit uses the real price
 function ns.LearnVendorPrices()
 	if not GetMerchantNumItems then return end
+	-- remember which recipes this vendor sells in limited stock (numAvailable >= 0; -1 = unlimited)
+	ns.db.limited = ns.db.limited or {}
+	for i = 1, GetMerchantNumItems() do
+		local id = GetMerchantItemID and GetMerchantItemID(i)
+		local classID = id and select(6, ns.GetItemInfoInstant(id))
+		if classID == 9 then -- Recipe
+			local avail
+			if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+				local info = C_MerchantFrame.GetItemInfo(i)
+				avail = info and info.numAvailable
+			elseif GetMerchantItemInfo then
+				avail = select(5, GetMerchantItemInfo(i))
+			end
+			if avail then ns.db.limited[id] = avail >= 0 end
+		end
+	end
 	ns.db.vendorBuy = ns.db.vendorBuy or {}
 	for i = 1, GetMerchantNumItems() do
 		local id = GetMerchantItemID and GetMerchantItemID(i)

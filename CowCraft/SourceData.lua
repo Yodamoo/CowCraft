@@ -52,3 +52,12 @@ ns.RECIPE_ITEMS = {
 }
 
 for name, id in pairs(ns.RECIPE_ITEMS) do ns.ITEM_NAMES[id] = ns.ITEM_NAMES[id] or name end
+
+-- recipes their vendors sell in limited stock (Wowhead WoW: Forever "stock" column, 2026-12-06).
+-- true = limited (may be sold out), false = always in stock. Missing = not checked yet: CowCraft
+-- also learns this when you open a vendor (ns.db.limited).
+ns.LIMITED = {
+	[13477] = true, [11039] = true, [11101] = true, [14635] = true, [15725] = true, [16042] = true,
+	[16047] = true, [16217] = true, [16224] = true, [16243] = true,
+	[9303] = false, [8030] = false, [12819] = false, [20754] = false, [251468] = false,
+}

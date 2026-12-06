@@ -36,10 +36,22 @@ function ns.OwnPrice(id)
 	return p.m, time() - (p.t or 0), p
 end
 
--- true when our own scan priced this item in the last 2 days
+-- Auctionator's price age in days (0 = today), only when it is the price source in use (no TSM)
+local function AuctionatorAge(id)
+	if TSM_API and TSM_API.GetCustomPriceValue then return nil end
+	local api = Auctionator and Auctionator.API and Auctionator.API.v1
+	if not (api and api.GetAuctionAgeByItemID) then return nil end
+	local ok, days = pcall(api.GetAuctionAgeByItemID, ADDON, id)
+	if ok and type(days) == "number" then return days end
+end
+ns.AuctionatorAge = AuctionatorAge
+
+-- true when our own scan priced this item in the last 2 days, or (without TSM) Auctionator did
 function ns.PriceFresh(id)
 	local _, age = ns.OwnPrice(id)
-	return age ~= nil and age < 48 * 3600
+	if age ~= nil and age < 48 * 3600 then return true end
+	local days = AuctionatorAge(id)
+	return days ~= nil and days <= 1
 end
 
 -- ---------------------------------------------------------------------------

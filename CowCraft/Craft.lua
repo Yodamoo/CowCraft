@@ -289,6 +289,9 @@ end
 
 local function PriceLine(id)
 	local _, age = ns.OwnPrice and ns.OwnPrice(id)
+	if age and age < 48 * 3600 then return "scanned " .. AgeText(age) end
+	local days = ns.AuctionatorAge and ns.AuctionatorAge(id)
+	if days then return "from Auctionator, " .. (days == 0 and "today" or days == 1 and "yesterday" or (days .. " days ago")) end
 	if age then return "scanned " .. AgeText(age) end
 	return ns.PriceSourceName and ns.PriceSourceName() and ("from " .. ns.PriceSourceName()) or "no price yet"
 end

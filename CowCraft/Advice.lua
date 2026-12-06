@@ -130,6 +130,50 @@ end
 
 -- What a sale actually puts in your pocket: the AH keeps a 5% cut, and the deposit is lost when an
 -- auction expires (you get it back when it sells), so it costs deposit x (chance it doesn't sell).
+-- profession tools: keep one per profession you have (only extra copies may be sold or banked)
+ns.TOOLS = {
+	[5956] = "Blacksmithing",                          -- Blacksmith Hammer
+	[6219] = "Engineering", [10498] = "Engineering",   -- Arclight Spanner, Gyromatic Micro-Adjustor
+	[2901] = "Mining",                                 -- Mining Pick
+	[7005] = "Skinning", [12709] = "Skinning",         -- Skinning Knife, Finkle's Skinner
+	[6218] = "Enchanting", [6339] = "Enchanting", [11130] = "Enchanting", [11145] = "Enchanting", [16207] = "Enchanting", -- Runed rods
+	[9149] = "Alchemy",                                -- Philosopher's Stone
+	[4471] = "Cooking",                                -- Flint and Tinder
+	[20815] = "Jewelcrafting",                         -- Jeweler's Kit
+	[6256] = "Fishing", [6365] = "Fishing", [6366] = "Fishing", [6367] = "Fishing", [12225] = "Fishing",
+	[19022] = "Fishing", [19970] = "Fishing",          -- fishing poles
+	[40772] = "*",                                     -- Gnomish Army Knife (counts as several tools)
+}
+
+local function HasProf(c, prof)
+	for p in pairs(c and c.profs or {}) do
+		local cp = ns.CanonicalProf and ns.CanonicalProf(p) or p
+		if prof == "*" or cp == prof or p == prof then return true end
+	end
+	return false
+end
+
+-- how many of this item to keep because it's a profession tool: nil when it isn't a tool.
+-- One copy per character, on characters that have the profession (key: whose stock this is;
+-- nil = all your characters together).
+function ns.ToolKeep(id, key)
+	local prof = ns.TOOLS[id]
+	if not prof then
+		local name = ns.db and ns.db.toolNames and ns.GetItemInfo(id)
+		prof = name and ns.db.toolNames[name]
+		if not prof then return nil end
+	end
+	local n = 0
+	for k, c in pairs(ns.db and ns.db.chars or {}) do
+		if (key == nil or k == key) and HasProf(c, prof) then n = n + 1 end
+	end
+	if key ~= nil and n == 0 then
+		-- this character doesn't use it: keep it anyway if an alt with that profession could
+		for _, c in pairs(ns.db.chars or {}) do if HasProf(c, prof) then return 1 end end
+	end
+	return n
+end
+
 ns.AH_CUT = 0.05
 local DEP_EST = { 0.025, 0.10, 0.30 }   -- rough deposit / vendor price for 2h, 8h, 24h until we learn the real one
 function ns.DepositPer(id)
@@ -566,6 +610,7 @@ function ns.Analyze()
 			-- items you put on hold (for crafts he plans to learn) never go to the sell list
 			local hold = ns.db.settings.hold and ns.db.settings.hold[id]
 			local keep = hold and (hold == 0 and math.huge or hold) or 0
+			keep = math.max(keep, ns.ToolKeep(id) or 0)
 			if n then table.insert(useful, { id = id, have = have, where = where, need = n }) end
 			local extra = have - (n and n.total or 0) - keep
 			if extra > 0 then

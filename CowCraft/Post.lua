@@ -80,6 +80,13 @@ function ns.PostList()
 			if hold[id] == 0 then return end
 			want = math.min(want, bags[id].n - hold[id])
 		end
+		-- profession tools: never the last one (bank copies count)
+		local tk = ns.ToolKeep(id, ns.charKey)
+		if tk and tk > 0 then
+			local c = ns.db.chars[ns.charKey]
+			local own = bags[id].n + (c and c.bank and c.bank[id] or 0)
+			want = math.min(want, own - tk)
+		end
 		local qty = math.min(want, bags[id].n)
 		if qty > 0 then
 			seen[id] = true

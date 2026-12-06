@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+- Profession tools (Arclight Spanner, Blacksmith Hammer, Mining Pick, Skinning Knife, enchanting rods, fishing poles, Philosopher's Stone, Flint and Tinder...) are never suggested for selling, posting or banking. If you have extra copies, only the extras can be sold.
+- Sell tab: right-click an item to keep it (never suggest selling it); right-click it in 'Your hold list' to undo.
+
 ## 1.0.1
 - New updater: a proper window instead of a command prompt, with an Install/Update button, progress bar, what's new and your WoW folder.
 - Updater can stay in the system tray, check for updates every 6 hours, install them automatically if you want, and start with Windows (all optional, off by default).

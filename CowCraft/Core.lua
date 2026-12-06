@@ -179,6 +179,18 @@ function ns.ScanRecipes()
 					end
 				end
 			end
+			-- tools the recipe asks for ("Requires: Arclight Spanner"), so they're never sold
+			if T.GetRecipeRequirements then
+				local okR, reqs = pcall(T.GetRecipeRequirements, id)
+				if okR and type(reqs) == "table" then
+					ns.db.toolNames = ns.db.toolNames or {}
+					for _, q in ipairs(reqs) do
+						if q.name and q.name ~= "" and not q.name:find("Anvil") and not q.name:find("Forge") then
+							ns.db.toolNames[q.name] = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
+						end
+					end
+				end
+			end
 			out[id] = rec
 			n = n + 1
 		end

@@ -833,7 +833,7 @@ local function ViewSell()
 	local holds = ns.db.settings.hold or {}
 	local nh = 0
 	for _ in pairs(holds) do nh = nh + 1 end
-	if nh > 0 and Section("holdlist", "Your hold list", nh, true, "Never suggested for selling. /cc unhold <item> releases one.") then
+	if nh > 0 and Section("holdlist", "Your hold list", nh, true, "Never suggested for selling. Right-click one (or /cc unhold <item>) to release it.") then
 		for id, n in pairs(holds) do
 			Row({ icon = ItemIcon(id), item = id, tag = "hold", text = ns.ItemLink(id), sub = n == 0 and "keeping all of it" or ("keeping " .. n) })
 		end
@@ -1012,12 +1012,34 @@ local function ShowRowTip(r)
 		if e.sub and e.sub ~= "" then GameTooltip:AddLine(e.sub, 0.8, 0.8, 0.8, true) end
 		GameTooltip:AddLine(" ")
 		for _, t in ipairs(e.tip) do GameTooltip:AddLine(t, 1, 0.82, 0.5, true) end
+		ns.KeepHint(e)
 		GameTooltip:Show()
 	elseif e.t == "row" and e.item then
 		GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
 		GameTooltip:SetHyperlink("item:" .. e.item)
+		ns.KeepHint(e)
 		GameTooltip:Show()
 	end
+end
+
+-- Sell tab: right-click an item row to keep it (never suggested for selling), again to release it
+function ns.KeepHint(e)
+	if state.tab ~= "sell" or not e.item then return end
+	local held = ns.db.settings.hold and ns.db.settings.hold[e.item]
+	GameTooltip:AddLine(held and "Right-click: stop keeping it (it can show up to sell again)" or "Right-click: keep it, never suggest selling it", 0.4, 0.8, 1, true)
+end
+
+local function ToggleKeep(id)
+	ns.db.settings.hold = ns.db.settings.hold or {}
+	if ns.db.settings.hold[id] then
+		ns.db.settings.hold[id] = nil
+		ns.say(ns.ItemLink(id) .. " is no longer kept: it can show up to sell again.")
+	else
+		ns.db.settings.hold[id] = 0
+		ns.say(ns.ItemLink(id) .. ": keeping all of it. It won't be suggested for selling, posting or banking as spare. Right-click it in 'Your hold list' to undo.")
+	end
+	GameTooltip:Hide()
+	ns.Changed()
 end
 
 local OnLink -- set below
@@ -1058,9 +1080,14 @@ local function GetRow(i)
 	end)
 	r:SetScript("OnEnter", ShowRowTip)
 	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	r:SetScript("OnClick", function(self)
+	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	r:SetScript("OnClick", function(self, button)
 		local e = self.e
 		if not e then return end
+		if button == "RightButton" then
+			if state.tab == "sell" and e.t == "row" and e.item then ToggleKeep(e.item) end
+			return
+		end
 		if e.t == "sec" then
 			local st = ns.db.settings
 			st.collapsed = st.collapsed or {}

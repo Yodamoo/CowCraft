@@ -11,11 +11,7 @@ local ADDON, ns = ...
 local MOVE_DELAY = 0.25
 
 -- profession tools: never moved
-local TOOLS = {
-	[2901] = true, [7005] = true, [5956] = true, [6219] = true, [10498] = true, [6256] = true, [6365] = true,
-	[6366] = true, [6367] = true, [12225] = true, [19022] = true, [19970] = true, [9149] = true, [20815] = true,
-	[6218] = true, [6339] = true, [11130] = true, [11145] = true, [16207] = true, [12709] = true,
-}
+local TOOLS = setmetatable({}, { __index = function(_, id) return ns.ToolKeep(id) ~= nil end })
 
 local SELL_KINDS = { ah = true, vendor = true, vendor_or_ah = true, noprice = true }
 

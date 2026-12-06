@@ -130,7 +130,10 @@ local function Collect()
 						local g2 = { id = id, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = e.can, bank = e.bank, profit = profit,
 							noVendor = e.noVendor, lacking = e.lacking, out = e.out, bankMat = e.bankMat, bankN = e.bankN,
 							cap = d and d.cap and math.max(math.floor(d.cap / made), 1), meh = d and d.meh,
-							value = value, cost = cost, made = made, demand = d }
+							value = value, cost = cost, made = made, demand = d,
+							risk = ns.PriceRisk(sch.outputItemID, cost / made) }
+						-- risky price: make a couple to test the market, not a stack
+						if g2.risk then g2.cap = math.min(g2.cap or 2, 2) end
 						table.insert(goldList, g2)
 					end
 				end
@@ -186,6 +189,7 @@ local function Collect()
 	goldList = live
 	table.sort(goldList, function(a, b)
 		if (a.tip or false) ~= (b.tip or false) then return a.tip end
+		if (a.risk ~= nil) ~= (b.risk ~= nil) then return b.risk ~= nil end   -- risky prices last
 		return a.profit > b.profit
 	end)
 	-- at the rank cap nothing gives skill until the next rank is learned
@@ -241,7 +245,7 @@ local function SetRow(r, e)
 	local inBank = e.can == 0 and (e.bank or 0) > 0
 	local needVendor = e.can == 0 and (e.bank or 0) == 0 and (e.noVendor or 0) > 0 and e.lacking and #e.lacking > 0
 	local fresh = not e.out or not ns.PriceFresh or ns.PriceFresh(e.out)
-	local extra = e.profit and (" |cff40ff40+" .. ns.Money(e.profit) .. "|r" .. (e.meh and " |cffffff00slow|r" or "")
+	local extra = e.profit and (" |cff40ff40+" .. ns.Money(e.profit) .. "|r" .. (e.meh and " |cffffff00slow|r" or "") .. (e.risk and " |cffff9933risky price|r" or "")
 		.. (e.tip and " |cff9fd7ff(uses spare " .. ns.ItemName(e.tipMat) .. ")|r" or "")) or ""
 	local allN = e.cap and math.min(e.can, e.cap) or e.can
 	local star = e.guide and "|cff9fd7ff* |r" or ""
@@ -287,7 +291,8 @@ local function AgeText(sec)
 end
 
 local function PriceLine(id)
-	local _, age = ns.OwnPrice and ns.OwnPrice(id)
+	local _, age
+	if ns.OwnPrice then _, age = ns.OwnPrice(id) end
 	if age and age < 48 * 3600 then return "scanned " .. AgeText(age) end
 	local days = ns.AuctionatorAge and ns.AuctionatorAge(id)
 	if days then return "from Auctionator, " .. (days == 0 and "today" or days == 1 and "yesterday" or (days .. " days ago")) end
@@ -326,6 +331,12 @@ function ns.CraftRowTip(self, e, inBank, needVendor, fresh)
 			GameTooltip:AddDoubleLine("Mats per craft" .. each .. " (vendor reagents at vendor price)", ns.Money(math.floor(e.cost + 0.5)), W, W, W, W, W, W)
 		end
 		GameTooltip:AddDoubleLine("Profit per craft", ns.Money(math.floor(e.profit + 0.5)), 0.25, 1, 0.25, 0.25, 1, 0.25)
+		if e.risk then
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddLine("Risky price: it may not sell for this", 1, 0.6, 0.2)
+			for _, w in ipairs(e.risk) do GameTooltip:AddLine("- " .. w, 1, 0.8, 0.55, true) end
+			GameTooltip:AddLine("Make one or two and see if they sell before making more (the button stops at 2).", 0.8, 0.8, 0.8, true)
+		end
 		if e.demand or e.out then
 			GameTooltip:AddLine("Demand: " .. ns.DemandText(e.demand or (e.out and ns.Demand(e.out))) .. (e.meh and " (slow seller)" or ""), 0.8, 0.8, 0.8, true)
 		end

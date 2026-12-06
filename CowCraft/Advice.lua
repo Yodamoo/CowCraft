@@ -306,6 +306,47 @@ function ns.RecipeMatCost(mats)
 	return cost
 end
 
+-- Is this item's price likely an asking price nobody pays? Without TSM's sale data, CowCraft
+-- looks for the usual signs: gear listed far above its vendor value (crafted gear rarely sells
+-- that high), only a listing or two (one seller's price), a sudden jump over recent scans, nothing
+-- selling between scans, or a profit far above the mats' cost. Returns a list of reasons, or nil.
+local RISK_VENDOR_X, RISK_JUMP_X, RISK_PROFIT_X = 8, 2, 5
+function ns.PriceRisk(id, cost)
+	local price = id and ns.Price(id)
+	if not price then return nil end
+	local why = {}
+	local classID = select(6, ns.GetItemInfoInstant(id))
+	local vendor = ns.VendorPrice(id)
+	if (classID == 2 or classID == 4) and vendor and price >= vendor * RISK_VENDOR_X then
+		table.insert(why, ("listed at %dx its vendor price: crafted gear rarely sells that high"):format(math.floor(price / vendor + 0.5)))
+	end
+	local _, age, own
+	if ns.OwnPrice then _, age, own = ns.OwnPrice(id) end
+	if own and age and age < 48 * 3600 then
+		if own.n and own.n > 0 and own.n <= 2 then
+			table.insert(why, own.n == 1 and "only 1 auction up: the price is one seller's asking price" or "only 2 auctions up: the price is what a couple of sellers ask")
+		end
+		local h = own.h
+		if h and #h >= 4 and own.min then
+			local past = {}
+			for i = 1, #h - 1 do if (h[i][3] or 0) > 0 then table.insert(past, h[i][3]) end end
+			table.sort(past)
+			local med = past[math.ceil(#past / 2)]
+			if med and own.min >= med * RISK_JUMP_X then
+				table.insert(why, ("jumped to %dx its usual price in your recent scans (usually %s)"):format(math.floor(own.min / med + 0.5), ns.Money(med)))
+			end
+		end
+	end
+	local d = ns.Demand(id)
+	if d and d.local_ and d.perDay == 0 and (d.listed or 0) > 0 then
+		table.insert(why, "none of the listings sold between your scans")
+	end
+	if cost and cost > 0 and price >= cost * RISK_PROFIT_X then
+		table.insert(why, ("sells for %dx the mats' cost: that's usually an asking price, not a selling price"):format(math.floor(price / cost + 0.5)))
+	end
+	return #why > 0 and why or nil
+end
+
 function ns.GoodProfit(profit, cost)
 	return profit and cost and profit >= 10 and profit >= cost * 0.10 or false
 end
@@ -326,14 +367,20 @@ function ns.GoldCrafts(key)
 					local d = ns.Demand(rec.out)
 					local dead = d and (d.slow or (d.cap and d.cap <= 0))
 					if ns.GoodProfit(profit, cost) and not dead then
-						table.insert(out, { rid = rid, rec = rec, prof = prof, profit = profit, made = made,
-							cap = d and d.cap and math.max(math.floor(d.cap / made), 1) or nil })
+						local risk = ns.PriceRisk(rec.out, cost / made)
+						local cap = d and d.cap and math.max(math.floor(d.cap / made), 1) or nil
+						-- risky price: only a couple, to test the market
+						if risk then cap = math.min(cap or 2, 2) end
+						table.insert(out, { rid = rid, rec = rec, prof = prof, profit = profit, made = made, cap = cap, risk = risk })
 					end
 				end
 			end
 		end
 	end
-	table.sort(out, function(a, b) return a.profit > b.profit end)
+	table.sort(out, function(a, b)
+		if (a.risk ~= nil) ~= (b.risk ~= nil) then return b.risk ~= nil end
+		return a.profit > b.profit
+	end)
 	return out
 end
 

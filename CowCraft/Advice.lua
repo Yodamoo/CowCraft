@@ -19,6 +19,24 @@ function ns.PriceSourceName()
 end
 
 local priceCache, demandCache = {}, {}
+
+-- How to sort an auction house search so the cheapest listings come first: stacking goods
+-- (commodities) by unit price, gear and other single items by buyout (as Auctionator does). Sorting
+-- gear by "price" returned listings out of order, so scans saw e.g. 9s 96c for wands selling at 3s 65c.
+local COMMODITY_SORTS = { { sortOrder = 0, reverseSort = false } }   -- Enum.AuctionHouseSortOrder.Price
+local ITEM_SORTS = { { sortOrder = 4, reverseSort = false } }        -- Enum.AuctionHouseSortOrder.Buyout
+function ns.IsCommodity(id)
+	local A = C_AuctionHouse
+	if A and A.GetItemCommodityStatus then
+		local ok, st = pcall(A.GetItemCommodityStatus, id)
+		if ok and st and st ~= 0 then return st == 2 end   -- Enum.ItemCommodityStatus: 1 item, 2 commodity
+	end
+	local stack = select(8, ns.GetItemInfo(id))
+	if stack then return stack > 1 end
+	local classID = select(6, ns.GetItemInfoInstant(id))
+	return not (classID == 2 or classID == 4)   -- weapons and armour are single items
+end
+function ns.AHSorts(id) return ns.IsCommodity(id) and COMMODITY_SORTS or ITEM_SORTS end
 function ns.Price(id)
 	if not id then return nil end
 	local c = priceCache[id]
@@ -27,6 +45,13 @@ function ns.Price(id)
 	local own, age = nil, nil
 	if ns.OwnPrice then own, age = ns.OwnPrice(id) end
 	if own and own > 0 and age < 48 * 3600 then v = own end
+	-- sanity check: a fresh Auctionator price far below our own scan means our scan misread the
+	-- listings (older versions sorted gear searches wrong); trust Auctionator then
+	if v and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
+		local ok, ap = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, id)
+		local okAge, days = pcall(Auctionator.API.v1.GetAuctionAgeByItemID or function() end, ADDON, id)
+		if ok and type(ap) == "number" and ap > 0 and okAge and type(days) == "number" and days <= 1 and v > ap * 2 then v = ap end
+	end
 	if not v and TSM_API and TSM_API.GetCustomPriceValue then
 		local ok, val = pcall(TSM_API.GetCustomPriceValue, ns.db.settings.priceSource, "i:" .. id)
 		if ok and type(val) == "number" and val > 0 then v = val end

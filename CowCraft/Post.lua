@@ -10,7 +10,6 @@
 local ADDON, ns = ...
 
 local GOOD, BAD, DIM = "|cff40ff40", "|cffff5050", "|cffa0a0a0"
-local SORTS = { { sortOrder = 0, reverseSort = false } }
 local DUR_HOURS = { 2, 8, 24 } -- Forever auction durations
 
 local p          -- posting queue: { list = {{id, qty}}, i, state, price, low, floor, posted, value }
@@ -146,7 +145,7 @@ local function Search()
 	p.state = "search"
 	p.token = (p.token or 0) + 1
 	local t = p.token
-	pcall(A.SendSearchQuery, A.MakeItemKey(it.id), SORTS, true)
+	pcall(A.SendSearchQuery, A.MakeItemKey(it.id), ns.AHSorts(it.id), true)
 	C_Timer.After(6, function()
 		-- no answer: price it from what we know
 		if p and p.token == t and p.state == "search" then p.low = nil p.state = "priced" p.Price() Update() end

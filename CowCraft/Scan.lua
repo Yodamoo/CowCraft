@@ -213,7 +213,6 @@ end
 
 local Next
 
-local SORTS = { { sortOrder = 0, reverseSort = false } } -- Enum.AuctionHouseSortOrder.Price = 0
 local function Send()
 	if not scan then return end
 	local A = AH()
@@ -226,7 +225,7 @@ local function Send()
 	scan.token = scan.token + 1
 	local t = scan.token
 	scan.sentAt = GetTime()
-	local ok = pcall(A.SendSearchQuery, A.MakeItemKey(id), SORTS, true)
+	local ok = pcall(A.SendSearchQuery, A.MakeItemKey(id), ns.AHSorts(id), true)
 	if not ok then scan.skipped = scan.skipped + 1 return Next() end
 	C_Timer.After(6, function()
 		if scan and scan.token == t and scan.waiting then
@@ -268,6 +267,8 @@ end
 local function OnItem(itemKey)
 	if not scan or not scan.waiting or not itemKey or itemKey.itemID ~= scan.cur then return end
 	local A = AH()
+	-- the first update can arrive before any listings are loaded: wait for the next one
+	if A.HasFullItemSearchResults and not A.HasFullItemSearchResults(itemKey) and (A.GetNumItemSearchResults(itemKey) or 0) == 0 then return end
 	local rows = {}
 	local n = A.GetNumItemSearchResults(itemKey) or 0
 	for i = 1, n do

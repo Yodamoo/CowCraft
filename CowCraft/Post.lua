@@ -284,20 +284,27 @@ function ns.StartPosting()
 	if #list == 0 then
 		return ns.say("nothing to post from your bags. Spare mats in the bank? Use Withdraw at the bank first.")
 	end
-	local lines, total = {}, 0
-	for i, it in ipairs(list) do
+	local rows, total = {}, 0
+	for _, it in ipairs(list) do
 		local pr = ns.Price(it.id)
 		if pr then total = total + pr * it.qty end
-		if i <= 14 then table.insert(lines, ("%s x%d%s"):format(ns.ItemName(it.id), it.qty, pr and ("  ~" .. ns.Money(pr) .. " each") or "")) end
+		table.insert(rows, { id = it.id, cells = { ns.ItemCell(it.id), "x" .. it.qty, pr and ns.Money(pr) or "|cffa0a0a0?|r", pr and ns.Money(pr * it.qty) or "|cffa0a0a0?|r" } })
 	end
-	if #list > 14 then table.insert(lines, "and " .. (#list - 14) .. " more") end
-	ns.Confirm(("CowCraft: post these from your bags?\n\n%s\n\nAbout %s in all. Each one is looked up first and posted only when you click Post: 1c under the cheapest other seller, never under %d%% of the usual price or the vendor price. %dh auctions."):format(
-		table.concat(lines, "\n"), ns.Money(total), S().floorPct or 70, DUR_HOURS[Duration()] or 24),
-		function()
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Misc_Note_02",
+		title = "Post your sell list",
+		sub = #list .. " item" .. (#list == 1 and "" or "s") .. " from your bags, " .. (DUR_HOURS[Duration()] or 24) .. "h auctions.",
+		cols = { { "Item", 200 }, { "Amount", 60, "RIGHT" }, { "Usual each", 95, "RIGHT" }, { "About", 95, "RIGHT" } },
+		rows = rows,
+		foot = "About " .. ns.Money(total) .. " in all.",
+		note = ("Each one is looked up first and posted only when you click Post: 1c under the cheapest other seller, never under %d%% of the usual price or the vendor price."):format(S().floorPct or 70),
+		accept = "Start posting",
+		onAccept = function()
 			p = { list = list, i = 0, posted = 0, value = 0 }
 			p.Price = Price
 			Advance()
-		end)
+		end,
+	})
 end
 
 function ns.StopPosting()

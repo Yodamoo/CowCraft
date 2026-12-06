@@ -69,6 +69,8 @@ local function SetFocus(prof, on)
 	if not c then return end
 	c.bankFocus = c.bankFocus or {}
 	c.bankFocus[prof] = on or nil
+	-- a new choice here is what "Buy missing mats" at the auction house uses next
+	if ns.db.settings.buyProf then ns.db.settings.buyProf[ns.charKey] = nil end
 end
 local function NeedNow(only)
 	local a = ns.Analyze()
@@ -314,20 +316,6 @@ function ns.PlanWithdraw(prof)
 	return moves
 end
 
-local function Summary(moves)
-	local per, order = {}, {}
-	for _, m in ipairs(moves) do
-		if not per[m.id] then per[m.id] = 0 table.insert(order, m.id) end
-		per[m.id] = per[m.id] + m.count
-	end
-	local parts = {}
-	for i, id in ipairs(order) do
-		if i > 12 then table.insert(parts, "and " .. (#order - 12) .. " more") break end
-		table.insert(parts, ns.ItemName(id) .. " x" .. per[id])
-	end
-	return table.concat(parts, ", "), order, per
-end
-
 -- run the queue: one stack at a time, re-checking every slot before touching it
 local running
 local function Run(moves, label)
@@ -390,25 +378,56 @@ function ns.Confirm(text, fn)
 	StaticPopup_Show("COWCRAFT_CONFIRM", text, nil, { fn = fn })
 end
 
+-- one row per item: total count moved, and (withdraw) why
+local WHY = { level = "|cff40ff40for leveling|r", craft = "|cff9fd7ffto craft|r", sell = "|cffffd100to sell|r" }
+local function Rows(moves, withWhy)
+	local per, why, order = {}, {}, {}
+	for _, m in ipairs(moves) do
+		if not per[m.id] then per[m.id] = 0 table.insert(order, m.id) end
+		per[m.id] = per[m.id] + m.count
+		why[m.id] = why[m.id] or m.why
+	end
+	local rows = {}
+	for _, id in ipairs(order) do
+		local cells = { ns.ItemCell(id), "x" .. per[id] }
+		if withWhy then cells[3] = WHY[why[id]] or "" end
+		table.insert(rows, { id = id, cells = cells })
+	end
+	return rows
+end
+
 function ns.DoDeposit()
 	local moves = ns.PlanDeposit()
 	if #moves == 0 then ns.say("nothing to deposit: your bags only hold what you need now (or things to sell).") return end
-	local text = Summary(moves)
-	ns.Confirm(("CowCraft: deposit %d stacks into your bank?\n\n%s\n\n(Mats for your current steps and things to sell stay in your bags.)"):format(#moves, text),
-		function() Run(moves, "Deposit") end)
+	local focus = Focus()
+	local names = {}
+	for p in pairs(focus or {}) do table.insert(names, p) end
+	table.sort(names)
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Box_02",
+		title = "Deposit spare mats",
+		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " go into your bank" .. (#names > 0 and (", keeping what " .. table.concat(names, " and ") .. " needs.") or "."),
+		cols = { { "Item", 260 }, { "Amount", 80, "RIGHT" } },
+		rows = Rows(moves),
+		note = "Mats for your current steps and things to sell stay in your bags. Whole stacks only; nothing is sold or deleted.",
+		accept = "Deposit",
+		onAccept = function() Run(moves, "Deposit") end,
+	})
 end
 
 function ns.DoWithdraw(prof)
 	local moves = ns.PlanWithdraw(prof)
 	if #moves == 0 then ns.say("nothing to withdraw: you already carry what you need, and nothing in the bank is marked to sell.") return end
-	local lev, sell, craft = {}, {}, {}
-	for _, m in ipairs(moves) do table.insert(m.why == "level" and lev or (m.why == "craft" and craft or sell), m) end
-	local t1, t2, t3 = Summary(lev), Summary(sell), Summary(craft)
-	ns.Confirm(("CowCraft: withdraw %d stacks?\n\n%s%s%s"):format(#moves,
-		#lev > 0 and ("For leveling now: " .. t1 .. "\n\n") or "",
-		#craft > 0 and ("To craft and sell: " .. t3 .. "\n\n") or "",
-		#sell > 0 and ("To sell on the AH: " .. t2) or ""),
-		function() Run(moves, "Withdraw") end)
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue",
+		title = "Withdraw for " .. ((not prof or prof == "all") and "all professions" or prof),
+		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " come out of your bank.",
+		cols = { { "Item", 220 }, { "Amount", 70, "RIGHT" }, { "Why", 100, "RIGHT" } },
+		rows = Rows(moves, true),
+		note = "For leveling: your current steps and skill-ups. To craft: crafts CowCraft suggests selling. To sell: spare mats marked for the AH.",
+		accept = "Withdraw",
+		onAccept = function() Run(moves, "Withdraw") end,
+	})
 end
 
 -- ---------------------------------------------------------------------------
@@ -520,6 +539,7 @@ local function WithdrawButton(i)
 			if button == "RightButton" then
 				local c = ns.db.chars[ns.charKey]
 				if c then c.bankFocus = nil end
+				if ns.db.settings.buyProf then ns.db.settings.buyProf[ns.charKey] = nil end
 				ns.say("cleared: Deposit keeps mats for all your professions again.")
 			else ns.DoWithdraw("all") end
 		elseif button == "RightButton" or (Focus() and Focus()[p]) then

@@ -194,6 +194,14 @@ function ns.BuyProf()
 	local mine = {}
 	for _, p in ipairs(ns.MyCraftProfs()) do mine[p] = true end
 	if pick and mine[pick] then return pick end
+	-- what you're leveling (bank Withdraw buttons), when it's one profession
+	local focus = ns.BankFocus and ns.BankFocus()
+	if focus then
+		local only
+		for p in pairs(focus) do if only then only = nil break end only = p end
+		if only then return only end
+		return nil
+	end
 	local last = st.lastProf and st.lastProf[ns.charKey]
 	if last and mine[last] then return last end
 	return nil
@@ -212,7 +220,25 @@ function ns.CycleBuyProf()
 	return ns.BuyProf()
 end
 
+-- the professions to buy for: the "For:" button's pick, else what you're leveling (bank), else the
+-- last profession window you opened. A set of names, or nil for all of them.
+function ns.BuyFocus()
+	local st = ns.db.settings
+	local pick = st.buyProf and st.buyProf[ns.charKey]
+	if pick == "all" then return nil end
+	local p = ns.BuyProf()
+	if p then return { [p] = true } end
+	return ns.BankFocus and ns.BankFocus() or nil
+end
+
 function ns.BuyProfLabel()
+	local f = ns.BuyFocus()
+	if f then
+		local names = {}
+		for p in pairs(f) do table.insert(names, p) end
+		table.sort(names)
+		return table.concat(names, " + ")
+	end
 	local p = ns.BuyProf()
 	if p then return p end
 	return #ns.MyCraftProfs() > 1 and "all professions" or (ns.MyCraftProfs()[1] or "all professions")
@@ -312,19 +338,15 @@ function ns.GoldCrafts(key)
 end
 
 
-function ns.Money(c)
-	if not c then return "?" end
-	if GetCoinTextureString then return GetCoinTextureString(math.floor(c + 0.5)) end
-	local g, s, cp = math.floor(c / 10000), math.floor(c / 100) % 100, math.floor(c) % 100
-	return (g > 0 and (g .. "g ") or "") .. ((g > 0 or s > 0) and (s .. "s ") or "") .. cp .. "c"
-end
+-- money everywhere in CowCraft: coin icons and coin-coloured numbers (see ns.Coins below)
+function ns.Money(c) return ns.Coins(c) end
 
--- money with coin icons and coin-coloured numbers, for windows (works without GetCoinTextureString)
-local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:%d:%d:1:0|t"
+-- money with coin icons and coin-coloured numbers (works without GetCoinTextureString)
+local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:%d:%d:1:0|t"   -- size 0 = the text's height
 function ns.Coins(c, size)
 	if not c then return "|cffa0a0a0?|r" end
 	c = math.floor(c + 0.5)
-	size = size or 12
+	size = size or 0
 	local g, s, cp = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
 	local out = {}
 	if g > 0 then table.insert(out, "|cffffd700" .. (BreakUpLargeNumbers and BreakUpLargeNumbers(g) or g) .. "|r" .. COIN:format("Gold", size, size)) end

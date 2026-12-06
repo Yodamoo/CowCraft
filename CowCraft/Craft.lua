@@ -12,7 +12,7 @@ local ROWS = 18
 local DIFF_COLOR = { [0] = "|cffff8040", [1] = "|cffffff00", [2] = "|cff40c040", [3] = "|cff808080" }
 
 local function Parent() return ProfessionsFrame or TradeSkillFrame end
-local Fit   -- forward (panel height)
+local Fit, LayoutRows   -- forward (panel height, row layout)
 
 local function CurrentProf()
 	local info = T and T.GetBaseProfessionInfo and T.GetBaseProfessionInfo()
@@ -217,9 +217,7 @@ local function MakeRow(i)
 	r.text:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
 	r.text:SetPoint("RIGHT", r, "RIGHT", -96, 0)
 	r.text:SetJustifyH("LEFT")
-	r.text:SetHeight(22)
 	r.text:SetWordWrap(true)
-	if r.text.SetMaxLines then r.text:SetMaxLines(2) end
 	r.one = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
 	r.one:SetSize(44, 18)
 	r.one:SetText("1")
@@ -351,7 +349,7 @@ end
 local TOP, FOOT = 30, 54
 Fit = function(p)
 	if not p.scroll then return end
-	local need = (p.nItems or ROWS) * 23
+	local need = p.contentH or (p.nItems or ROWS) * 23
 	local h = TOP + ROWS * 23 + FOOT
 	if ns.PanelWide and ns.PanelWide(p) then
 		h = TOP + need + FOOT
@@ -365,6 +363,33 @@ Fit = function(p)
 	p.scroll:SetPoint("BOTTOMRIGHT", over and -30 or -10, FOOT)
 	p.content:SetHeight(math.max(need, 1))
 	if not over then p.scroll:SetVerticalScroll(0) end
+end
+
+-- stack the rows; a row is as tall as its text needs (long "Make gold" lines wrap instead of
+-- being cut off), then fit the panel to them
+LayoutRows = function()
+	if not panel or not panel.content or panel.laying then return end
+	panel.laying = true
+	local w = panel.content:GetWidth()
+	local y = 0
+	for i = 1, ROWS do
+		local r = rows[i]
+		if r and r:IsShown() then
+			local h = 22
+			if r.text:IsShown() then
+				r.text:SetWidth(math.max(w - 22 - 96, 60))
+				h = math.max(22, math.ceil(r.text:GetStringHeight()) + 6)
+			end
+			r:SetHeight(h)
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, -y)
+			r:SetPoint("TOPRIGHT", panel.content, "TOPRIGHT", 0, -y)
+			y = y + h + 1
+		end
+	end
+	panel.contentH = y
+	Fit(panel)
+	panel.laying = nil
 end
 
 function ns.RefreshCraftPanel()
@@ -409,12 +434,8 @@ function ns.RefreshCraftPanel()
 		panel.buy:SetShown(prof and not linked and ns.HasProf(prof))
 	end
 	panel.nItems = math.min(#items, ROWS)
-	Fit(panel)
 	for i = 1, ROWS do
 		local r = rows[i] or MakeRow(i)
-		r:ClearAllPoints()
-		r:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, -(i - 1) * 23)
-		r:SetPoint("TOPRIGHT", panel.content, "TOPRIGHT", 0, -(i - 1) * 23)
 		local e = items[i]
 		if not e then r:Hide()
 		else
@@ -422,6 +443,7 @@ function ns.RefreshCraftPanel()
 			if e.header then SetHeader(r, e.header) else SetRow(r, e) end
 		end
 	end
+	LayoutRows()
 end
 
 local function Build()
@@ -448,7 +470,11 @@ local function Build()
 	panel.content = CreateFrame("Frame", nil, panel.scroll)
 	panel.content:SetSize(360, 1)
 	panel.scroll:SetScrollChild(panel.content)
-	panel.scroll:HookScript("OnSizeChanged", function(_, w) panel.content:SetWidth(w) end)
+	panel.scroll:HookScript("OnSizeChanged", function(_, w)
+		if math.abs(panel.content:GetWidth() - w) < 0.5 then return end
+		panel.content:SetWidth(w)
+		LayoutRows()   -- text wraps differently at the new width
+	end)
 	panel.ccSideHeight = TOP + ROWS * 23 + FOOT
 	ns.MakeDockable(panel, "craft", "craftPanelPos", "TR", Fit):SetPoint("RIGHT", guide, "LEFT", -36, 0)
 	panel.foot = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -682,13 +708,22 @@ function ns.BuyReagents(prof)
 		ns.say("nothing to buy here: you already have the reagents you need, or this vendor doesn't sell them." .. (#notes > 0 and (" " .. table.concat(notes, "; ")) or ""))
 		return
 	end
-	local parts = {}
-	for _, e in ipairs(plan) do table.insert(parts, ns.ItemName(e.id) .. " x" .. (e.lots * e.per) .. " (" .. ns.Money(e.cost) .. ")") end
+	local rows = {}
+	for _, e in ipairs(plan) do table.insert(rows, { id = e.id, cells = { ns.ItemCell(e.id), "x" .. (e.lots * e.per), ns.Money(e.cost) } }) end
 	local money = GetMoney and GetMoney() or 0
-	local text = ("CowCraft: buy these from the vendor for %s?\n\n%s%s%s"):format(ns.Money(total), table.concat(parts, "\n"),
-		#notes > 0 and ("\n\n" .. table.concat(notes, "\n")) or "",
-		total > money and "\n\n|cffff5050You don't have enough gold for all of it; I'll buy in this order until it runs out.|r" or "")
-	ns.Confirm(text, function()
+	local warn = {}
+	for _, n in ipairs(notes) do table.insert(warn, n) end
+	if total > money then table.insert(warn, "|cffff5050You don't have enough gold for all of it; I'll buy in this order until it runs out.|r") end
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Misc_Bag_09",
+		title = "Buy vendor reagents",
+		sub = "Just enough for your current steps and suggested crafts, minus what you already have.",
+		cols = { { "Item", 240 }, { "Amount", 70, "RIGHT" }, { "Cost", 100, "RIGHT" } },
+		rows = rows,
+		foot = "Total: " .. ns.Money(total) .. "   |cffa0a0a0(you have " .. ns.Money(money) .. ")|r",
+		note = #warn > 0 and table.concat(warn, "\n") or nil,
+		accept = "Buy",
+		onAccept = function()
 		local queue = {}
 		for _, e in ipairs(plan) do
 			local maxStack = (GetMerchantItemMaxStack and GetMerchantItemMaxStack(e.index)) or 1
@@ -721,7 +756,8 @@ function ns.BuyReagents(prof)
 			C_Timer.After(0.3, step)
 		end
 		step()
-	end)
+	end,
+	})
 end
 
 -- a matching button on the vendor window itself
@@ -777,9 +813,21 @@ function ns.SellSpareToVendor()
 		per[st.id] = per[st.id] + st.count
 		total = total + (ns.VendorPrice(st.id) or 0) * st.count
 	end
-	local parts = {}
-	for _, id in ipairs(order) do table.insert(parts, ns.ItemName(id) .. " x" .. per[id]) end
-	ns.Confirm(("CowCraft: sell these to the vendor for about %s?\n\n%s"):format(ns.Money(total), table.concat(parts, ", ")), function()
+	local rows = {}
+	for _, id in ipairs(order) do
+		local v = ns.VendorPrice(id)
+		table.insert(rows, { id = id, cells = { ns.ItemCell(id), "x" .. per[id], v and ns.Money(v * per[id]) or "|cffa0a0a0?|r" } })
+	end
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Misc_Coin_01",
+		title = "Sell spare mats to this vendor",
+		sub = "These pay more here than on the auction house.",
+		cols = { { "Item", 240 }, { "Amount", 70, "RIGHT" }, { "You get", 100, "RIGHT" } },
+		rows = rows,
+		foot = "About " .. ns.Money(total) .. " in total.",
+		note = "Never tools, held items, or anything your steps or crafts need. You can buy back from the vendor if you change your mind.",
+		accept = "Sell",
+		onAccept = function()
 		selling = { i = 0 }
 		local function step()
 			selling.i = selling.i + 1
@@ -795,7 +843,8 @@ function ns.SellSpareToVendor()
 			C_Timer.After(0.25, step)
 		end
 		step()
-	end)
+	end,
+	})
 end
 
 local mev = CreateFrame("Frame")

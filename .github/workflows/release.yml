@@ -1,0 +1,52 @@
+# Builds a release when a version tag (like v1.2.0) is pushed:
+#  - CowCraft-<version>.zip  (the add-on folder, ready for Interface\AddOns)
+#  - CowCraftUpdater.exe     (the Windows updater)
+# The tag must match "## Version:" in CowCraft/CowCraft.toc.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version matches the TOC
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          TOC=$(grep -m1 '^## Version:' CowCraft/CowCraft.toc | awk '{print $3}' | tr -d '\r')
+          echo "tag=$TAG toc=$TOC"
+          test "$TAG" = "$TOC" || { echo "Tag $TAG doesn't match CowCraft.toc version $TOC"; exit 1; }
+          echo "VERSION=$TAG" >> "$GITHUB_ENV"
+
+      - name: Zip the add-on
+        run: |
+          mkdir -p dist
+          zip -r -X "dist/CowCraft-${VERSION}.zip" CowCraft -x '*.backup*' '*.bak' '*/.DS_Store'
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Build the updater
+        working-directory: updater
+        run: GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o ../dist/CowCraftUpdater.exe .
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="## ${VERSION}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > dist/notes.md
+          test -s dist/notes.md || echo "CowCraft ${VERSION}" > dist/notes.md
+          cat dist/notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" "dist/CowCraft-${VERSION}.zip" dist/CowCraftUpdater.exe \
+            --title "CowCraft ${VERSION}" --notes-file dist/notes.md

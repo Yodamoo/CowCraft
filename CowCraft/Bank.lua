@@ -1,0 +1,344 @@
+-- CowCraft bank helper: a small panel shown while the bank is open.
+--  * Deposit spare mats: materials in your bags that this character doesn't need for the step it's on
+--    now go to the bank (things marked to sell on the AH stay in your bags).
+--  * Withdraw: takes out what this character needs for its current steps, plus spare mats that are
+--    marked to sell on the AH (never held items).
+-- Only whole stacks are moved, one at a time, into empty slots. Nothing is ever sold or deleted.
+-- You always see the list and confirm first.
+
+local ADDON, ns = ...
+
+local MOVE_DELAY = 0.25
+
+-- profession tools: never moved
+local TOOLS = {
+	[2901] = true, [7005] = true, [5956] = true, [6219] = true, [10498] = true, [6256] = true, [6365] = true,
+	[6366] = true, [6367] = true, [12225] = true, [19022] = true, [19970] = true, [9149] = true, [20815] = true,
+	[6218] = true, [6339] = true, [11130] = true, [11145] = true, [16207] = true, [12709] = true,
+}
+
+local SELL_KINDS = { ah = true, vendor = true, vendor_or_ah = true, noprice = true }
+
+local function GetFree(bags, id)
+	local family = (C_Item and C_Item.GetItemFamily and C_Item.GetItemFamily(id)) or (GetItemFamily and GetItemFamily(id)) or 0
+	for _, bag in ipairs(bags) do
+		local bagFamily = 0
+		if C_Container and C_Container.GetContainerNumFreeSlots then
+			local _, f = C_Container.GetContainerNumFreeSlots(bag)
+			bagFamily = f or 0
+		end
+		if bagFamily == 0 or (family and bit.band(family, bagFamily) > 0) then
+			for slot = 1, ns.NumSlots(bag) do
+				if not ns.SlotItem(bag, slot) then return bag, slot end
+			end
+		end
+	end
+end
+
+local function Stacks(bags)
+	local list = {}
+	for _, bag in ipairs(bags) do
+		for slot = 1, ns.NumSlots(bag) do
+			local id, count = ns.SlotItem(bag, slot)
+			if id then table.insert(list, { bag = bag, slot = slot, id = id, count = count or 1 }) end
+		end
+	end
+	return list
+end
+
+-- what this character needs right now (current guide step of each of its professions)
+local function NeedNow()
+	local a = ns.Analyze()
+	local need = {}
+	for id, n in pairs(a.need) do
+		for _, u in ipairs(n.uses) do
+			-- leave mats for recipes you haven't learned yet in the bank (false = known unlearned; nil = recipes not read yet)
+			if u.now and u.key == ns.charKey and ns.KnowsRecipe(u.key, u.prof, u.step) ~= false then need[id] = (need[id] or 0) + u.amount end
+		end
+	end
+	return need, a
+end
+
+
+-- mats for the "craft this to sell" tips that this character can craft itself
+local function CraftNeed(a)
+	local need, seen = {}, {}
+	for _, s in ipairs(a.surplus) do
+		if s.kind == "craft" and s.craft and s.craft.use.key == ns.charKey and (s.craft.crafts or 0) > 0 then
+			-- two tips can point at the same recipe (one per mat): count that recipe once
+			local rid = s.craft.use.rid
+			if not seen[rid] or s.craft.crafts > seen[rid].crafts then seen[rid] = { mats = s.craft.use.rec.mats or {}, crafts = s.craft.crafts } end
+		end
+	end
+	for _, r in pairs(seen) do
+		for _, m in ipairs(r.mats) do need[m[1]] = (need[m[1]] or 0) + m[2] * r.crafts end
+	end
+	return need
+end
+
+-- mats for the "Skill up" recipes this character knows (orange / yellow, not the guide step itself):
+-- enough crafts to cover the skill points left to its cap, best recipes first (1 craft per point
+-- for orange, 2 for yellow), only recipes you have the mats for somewhere.
+local function SkillNeed()
+	local c = ns.db.chars[ns.charKey]
+	local need = {}
+	for prof, p in pairs(c and c.profs or {}) do
+		local capped = p.max and p.max < 300 and p.skill >= p.max
+		local live = (not capped) and p.skill < 300 and ns.LiveRecipes(ns.charKey, prof)
+		if live and #live > 0 then
+			local g = ns.CRAFT_GUIDES[prof]
+			local i = g and ns.StepIndex(g.steps, p.skill)
+			local stepName = i and g.steps[i].name
+			local points = (p.max or 300) - p.skill
+			for _, e in ipairs(live) do
+				if points <= 0 then break end
+				if e.can > 0 and e.rec.name ~= stepName then
+					local per = (e.rec.diff == 0) and 1 or 2
+					local crafts = math.min(e.can, points * per)
+					for _, m in ipairs(e.rec.mats) do need[m[1]] = (need[m[1]] or 0) + m[2] * crafts end
+					points = points - math.ceil(crafts / per)
+				end
+			end
+		end
+	end
+	return need
+end
+
+local function SellSpare(a)
+	local spare = {}
+	for _, s in ipairs(a.surplus) do
+		if SELL_KINDS[s.kind] then spare[s.id] = s.count end
+	end
+	return spare
+end
+
+-- bags (no reagent bag as a target: it only takes some reagents)
+local function TargetBags()
+	local list = {}
+	for b = 0, (NUM_BAG_SLOTS or 4) do table.insert(list, b) end
+	return list
+end
+
+function ns.PlanDeposit()
+	local need, a = NeedNow()
+	local spare = SellSpare(a)
+	for id, n in pairs(CraftNeed(a)) do need[id] = (need[id] or 0) + n end
+	for id, n in pairs(SkillNeed()) do need[id] = (need[id] or 0) + n end
+	local kept, moves = {}, {}
+	for _, st in ipairs(Stacks(ns.BagList())) do
+		local id = st.id
+		if not TOOLS[id] and not spare[id] and ns.IsMaterialItem(id) and a.relevant(id) then
+			local want = need[id] or 0
+			if (kept[id] or 0) < want then
+				kept[id] = (kept[id] or 0) + st.count
+			else
+				table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
+			end
+		end
+	end
+	return moves
+end
+
+ns.NeedNow, ns.CraftNeed, ns.SkillNeed = NeedNow, CraftNeed, SkillNeed
+
+function ns.PlanWithdraw()
+	local need, a = NeedNow()
+	local spare = SellSpare(a)
+	local craft = CraftNeed(a)
+	for id, n in pairs(SkillNeed()) do need[id] = (need[id] or 0) + n end
+	local inBags = {}
+	for _, st in ipairs(Stacks(ns.BagList())) do inBags[st.id] = (inBags[st.id] or 0) + st.count end
+	local got, moves = {}, {}
+	for _, st in ipairs(Stacks(ns.BankList())) do
+		local id = st.id
+		local missing = (need[id] or 0) + (craft[id] or 0) - (inBags[id] or 0) - (got[id] or 0)
+		if missing > 0 then
+			table.insert(moves, { from = st, id = id, count = st.count, why = (need[id] or 0) > (inBags[id] or 0) + (got[id] or 0) and "level" or "craft" })
+			got[id] = (got[id] or 0) + st.count
+		elseif spare[id] and not TOOLS[id] then
+			-- only whole stacks that fit inside the spare amount, so nothing you need gets pulled for selling
+			local taken = got[id] or 0
+			if taken + st.count <= spare[id] then
+				table.insert(moves, { from = st, id = id, count = st.count, why = "sell" })
+				got[id] = taken + st.count
+			end
+		end
+	end
+	return moves
+end
+
+local function Summary(moves)
+	local per, order = {}, {}
+	for _, m in ipairs(moves) do
+		if not per[m.id] then per[m.id] = 0 table.insert(order, m.id) end
+		per[m.id] = per[m.id] + m.count
+	end
+	local parts = {}
+	for i, id in ipairs(order) do
+		if i > 12 then table.insert(parts, "and " .. (#order - 12) .. " more") break end
+		table.insert(parts, ns.ItemName(id) .. " x" .. per[id])
+	end
+	return table.concat(parts, ", "), order, per
+end
+
+-- run the queue: one stack at a time, re-checking every slot before touching it
+local running
+local function Run(moves, label)
+	if running then return end
+	if InCombatLockdown() then ns.say("not in combat, sorry.") return end
+	running = { moves = moves, i = 0, done = 0 }
+	local function step()
+		if not running then return end
+		running.i = running.i + 1
+		local m = running.moves[running.i]
+		if not m then
+			ns.say(label .. " done: moved " .. running.done .. " stacks.")
+			running = nil
+			ns.ScanBags()
+			ns.ScanBank()
+			return
+		end
+		if not ns.IsBankOpen() or InCombatLockdown() then
+			ns.say(label .. " stopped (bank closed or combat). Moved " .. running.done .. " stacks.")
+			running = nil
+			return
+		end
+		local id, count = ns.SlotItem(m.from.bag, m.from.slot)
+		local info = C_Container.GetContainerItemInfo(m.from.bag, m.from.slot)
+		if id == m.id and not (info and info.isLocked) then
+			local bag, slot = GetFree(m.toBank and ns.BankList() or TargetBags(), id)
+			if not bag then
+				ns.say(label .. " stopped: no free " .. (m.toBank and "bank" or "bag") .. " slot. Moved " .. running.done .. " stacks.")
+				running = nil
+				return
+			end
+			ClearCursor()
+			C_Container.PickupContainerItem(m.from.bag, m.from.slot)
+			C_Container.PickupContainerItem(bag, slot)
+			if CursorHasItem() then
+				ClearCursor() -- put it back where it came from
+				ns.say(label .. " stopped: couldn't place " .. ns.ItemName(id) .. ". Moved " .. running.done .. " stacks.")
+				running = nil
+				return
+			end
+			running.done = running.done + 1
+		end
+		C_Timer.After(MOVE_DELAY, step)
+	end
+	step()
+end
+
+StaticPopupDialogs["COWCRAFT_CONFIRM"] = {
+	text = "%s",
+	button1 = OKAY or "OK",
+	button2 = CANCEL or "Cancel",
+	OnAccept = function(self, data) if data and data.fn then data.fn() end end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+	preferredIndex = 3,
+}
+
+function ns.Confirm(text, fn)
+	StaticPopup_Show("COWCRAFT_CONFIRM", text, nil, { fn = fn })
+end
+
+function ns.DoDeposit()
+	local moves = ns.PlanDeposit()
+	if #moves == 0 then ns.say("nothing to deposit: your bags only hold what you need now (or things to sell).") return end
+	local text = Summary(moves)
+	ns.Confirm(("CowCraft: deposit %d stacks into your bank?\n\n%s\n\n(Mats for your current steps and things to sell stay in your bags.)"):format(#moves, text),
+		function() Run(moves, "Deposit") end)
+end
+
+function ns.DoWithdraw()
+	local moves = ns.PlanWithdraw()
+	if #moves == 0 then ns.say("nothing to withdraw: you already carry what you need, and nothing in the bank is marked to sell.") return end
+	local lev, sell, craft = {}, {}, {}
+	for _, m in ipairs(moves) do table.insert(m.why == "level" and lev or (m.why == "craft" and craft or sell), m) end
+	local t1, t2, t3 = Summary(lev), Summary(sell), Summary(craft)
+	ns.Confirm(("CowCraft: withdraw %d stacks?\n\n%s%s%s"):format(#moves,
+		#lev > 0 and ("For leveling now: " .. t1 .. "\n\n") or "",
+		#craft > 0 and ("To craft and sell: " .. t3 .. "\n\n") or "",
+		#sell > 0 and ("To sell on the AH: " .. t2) or ""),
+		function() Run(moves, "Withdraw") end)
+end
+
+-- ---------------------------------------------------------------------------
+-- Panel shown while the bank is open
+-- ---------------------------------------------------------------------------
+
+local panel
+local function Button(parent, text, w, tip, fn)
+	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	b:SetSize(w, 24)
+	b:SetText(text)
+	b:SetScript("OnClick", fn)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(text)
+		GameTooltip:AddLine(tip, 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return b
+end
+
+local function BuildPanel()
+	panel = CreateFrame("Frame", "CowCraftBankPanel", UIParent, "BackdropTemplate")
+	panel:SetSize(420, 64)
+	local pos = ns.db.settings.bankPanel
+	if pos then panel:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else panel:SetPoint("TOP", UIParent, "TOP", 0, -90) end
+	panel:SetFrameStrata("HIGH")
+	panel:SetBackdrop({
+		bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+		tile = true, tileSize = 16, edgeSize = 14,
+		insets = { left = 4, right = 4, top = 4, bottom = 4 },
+	})
+	panel:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
+	panel:SetMovable(true)
+	panel:EnableMouse(true)
+	panel:RegisterForDrag("LeftButton")
+	panel:SetScript("OnDragStart", panel.StartMoving)
+	panel:SetScript("OnDragStop", function()
+		panel:StopMovingOrSizing()
+		local p, _, r, x, y = panel:GetPoint()
+		ns.db.settings.bankPanel = { p, r, x, y }
+	end)
+	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	title:SetPoint("TOPLEFT", 10, -8)
+	title:SetText("CowCraft bank")
+	panel.status = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	panel.status:SetPoint("TOPRIGHT", -10, -9)
+	local d = Button(panel, "Deposit spare mats", 190,
+		"Moves materials this character doesn't need for its current steps into the bank. Things marked to sell on the AH stay in your bags. You'll see the list first.",
+		ns.DoDeposit)
+	d:SetPoint("BOTTOMLEFT", 10, 8)
+	local w = Button(panel, "Withdraw needed + AH", 190,
+		"Takes out what this character needs for its current steps, the mats for crafts CowCraft suggests selling, and spare mats marked to sell on the AH (never held ones). You'll see the list first.",
+		ns.DoWithdraw)
+	w:SetPoint("BOTTOMRIGHT", -10, 8)
+end
+
+local function UpdateStatus()
+	if not panel or not panel:IsShown() then return end
+	local ok1, dep = pcall(ns.PlanDeposit)
+	local ok2, wd = pcall(ns.PlanWithdraw)
+	panel.status:SetText(("|cffa0a0a0to deposit: %s  to withdraw: %s|r"):format(ok1 and #dep or "?", ok2 and #wd or "?"))
+end
+ns.UpdateBankPanel = UpdateStatus
+
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("BANKFRAME_OPENED")
+ev:RegisterEvent("BANKFRAME_CLOSED")
+ev:SetScript("OnEvent", function(_, event)
+	if event == "BANKFRAME_OPENED" then
+		if not panel then BuildPanel() end
+		panel:Show()
+		C_Timer.After(0.6, UpdateStatus)
+	elseif panel then
+		panel:Hide()
+		running = nil
+	end
+end)

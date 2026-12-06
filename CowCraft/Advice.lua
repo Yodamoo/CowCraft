@@ -1,0 +1,588 @@
+-- CowCraft advice: where each character is in each guide, which materials are still useful for
+-- leveling, and what to do with the rest (craft something that sells better, sell, or vendor).
+
+local ADDON, ns = ...
+
+-- ---------------------------------------------------------------------------
+-- Prices: TSM first, then Auctionator. Copper values or nil.
+-- ---------------------------------------------------------------------------
+
+-- Own scans (Scan.lua) newer than 2 days win; then TSM, then Auctionator, then older own scans.
+function ns.PriceSourceName()
+	if TSM_API and TSM_API.GetCustomPriceValue then return "TSM" end
+	if Auctionator and Auctionator.API and Auctionator.API.v1 then return "Auctionator" end
+	if ns.db and ns.db.ah then
+		local P = ns.AHStore and ns.AHStore()
+		if P and next(P) then return "CowCraft" end
+	end
+	return nil
+end
+
+local priceCache, demandCache = {}, {}
+function ns.Price(id)
+	if not id then return nil end
+	local c = priceCache[id]
+	if c ~= nil then return c or nil end
+	local v
+	local own, age = nil, nil
+	if ns.OwnPrice then own, age = ns.OwnPrice(id) end
+	if own and own > 0 and age < 48 * 3600 then v = own end
+	if not v and TSM_API and TSM_API.GetCustomPriceValue then
+		local ok, val = pcall(TSM_API.GetCustomPriceValue, ns.db.settings.priceSource, "i:" .. id)
+		if ok and type(val) == "number" and val > 0 then v = val end
+	end
+	if not v and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
+		local ok, val = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, id)
+		if ok and type(val) == "number" and val > 0 then v = val end
+	end
+	if not v and own and own > 0 then v = own end
+	priceCache[id] = v or false
+	return v
+end
+
+function ns.ClearPrices() wipe(priceCache) wipe(demandCache) end
+
+-- How well an item actually sells, from TSM (nil when TSM has nothing):
+--   rate    = region sale rate (share of auctions that sell, 0-1)
+--   perDay  = region sold per day (whole Forever region, not just your realm)
+--   mine    = your own sale rate from TSM Accounting (0-1), expires = your expires since last sale
+--   listed  = auctions up on your realm at the last scan
+--   have    = how many you already have (all chars, mail, and on the AH)
+local SLOW_RATE = 0.05      -- under 5% of auctions sell: too slow to craft for
+local OK_RATE = 0.15        -- under 15%: sells, but slowly
+local DAYS = 3              -- don't craft more than about 3 days of sales
+local function TSMNum(str, id)
+	if not (TSM_API and TSM_API.GetCustomPriceValue) then return nil end
+	local ok, v = pcall(TSM_API.GetCustomPriceValue, str, "i:" .. id)
+	if ok and type(v) == "number" then return v end
+end
+function ns.Demand(id)
+	if not id then return nil end
+	local c = demandCache[id]
+	if c ~= nil then return c or nil end
+	local d = {}
+	local r = TSMNum("DBRegionSaleRate*1000", id)
+	if r then d.rate = r / 1000 end
+	local p = TSMNum("DBRegionSoldPerDay*1000", id)
+	if p then d.perDay = p / 1000 end
+	local m = TSMNum("SaleRate*100", id)
+	if m then d.mine = m / 100 end
+	d.expires = TSMNum("NumExpires", id)
+	d.listed = TSMNum("DBNumAuctions", id)
+	if TSM_API and TSM_API.GetPlayerTotals then
+		local ok, a, b, cc, dd = pcall(TSM_API.GetPlayerTotals, "i:" .. id)
+		if ok then d.have = (a or 0) + (b or 0) + (cc or 0) + (dd or 0) end
+	end
+	-- without TSM: CowCraft's own memory. Your sold / expired auctions (from mail) give your own
+	-- sale rate; listings that vanish between our scans give a rough "sold per day" on this realm.
+	if not d.mine and ns.SalesStore then
+		local e = ns.SalesStore()[id]
+		local done = e and ((e.sold or 0) + (e.expired or 0)) or 0
+		if done >= 3 then
+			d.mine = (e.sold or 0) / done
+			d.expires = d.expires or e.expired
+		end
+	end
+	if not d.perDay and ns.OwnPrice then
+		local _, _, own = ns.OwnPrice(id)
+		local h = own and own.h
+		if h and #h >= 2 then
+			local gone, span = 0, h[#h][1] - h[1][1]
+			for i = 2, #h do
+				local drop = (h[i - 1][2] or 0) - (h[i][2] or 0)
+				if drop > 0 then gone = gone + drop end
+			end
+			if span >= 6 * 3600 then
+				d.perDay = gone / (span / 86400)
+				d.local_ = true
+			end
+		end
+		if own and own.q and not d.listed then d.listed = own.n or own.q end
+	end
+	if not d.have then d.have = ns.Owned(id) end
+	if not (d.rate or d.perDay or d.mine) then demandCache[id] = false return nil end
+	-- slow: hardly anything sells region-wide, or your own posts keep expiring
+	d.slow = (d.rate and d.rate < SLOW_RATE) or (d.mine and d.mine < SLOW_RATE and (d.expires or 0) >= 5) or false
+	d.meh = not d.slow and ((d.rate and d.rate < OK_RATE) or (not d.rate and d.mine and d.mine < OK_RATE)) or false
+	-- how many more are worth making: a few days of sales, minus what you already have
+	if d.perDay then
+		d.cap = math.max(math.floor(d.perDay * DAYS + 0.5), 3) - (d.have or 0)
+	end
+	demandCache[id] = d
+	return d
+end
+
+-- "sells 32% of the time, ~4/day in the region"
+function ns.DemandText(d)
+	if not d then return "no sale data yet" end
+	local parts = {}
+	if d.rate then table.insert(parts, ("sells %d%% of the time"):format(math.floor(d.rate * 100 + 0.5))) end
+	if d.perDay then table.insert(parts, ("~%s/day " .. (d.local_ and "gone from your realm's AH" or "in the region")):format(d.perDay >= 10 and math.floor(d.perDay + 0.5) or (math.floor(d.perDay * 10 + 0.5) / 10))) end
+	if d.mine then table.insert(parts, ("your own sales %d%%"):format(math.floor(d.mine * 100 + 0.5))) end
+	if d.listed then table.insert(parts, d.listed .. " listed now") end
+	return table.concat(parts, ", ")
+end
+
+function ns.VendorPrice(id)
+	local sell = select(11, ns.GetItemInfo(id))
+	return sell and sell > 0 and sell or nil
+end
+
+-- what a vendor charges: the real price once you've visited a vendor that sells it, otherwise the
+-- usual 4x the item's sell price
+function ns.VendorBuyPrice(id)
+	local known = ns.db and ns.db.vendorBuy and ns.db.vendorBuy[id]
+	if known then return known end
+	local sell = ns.VendorPrice(id)
+	return sell and sell * 4 or nil
+end
+
+local function IsBoP(id)
+	local bind = select(14, ns.GetItemInfo(id))
+	return bind == 1
+end
+
+function ns.Money(c)
+	if not c then return "?" end
+	if GetCoinTextureString then return GetCoinTextureString(math.floor(c + 0.5)) end
+	local g, s, cp = math.floor(c / 10000), math.floor(c / 100) % 100, math.floor(c) % 100
+	return (g > 0 and (g .. "g ") or "") .. ((g > 0 or s > 0) and (s .. "s ") or "") .. cp .. "c"
+end
+
+-- ---------------------------------------------------------------------------
+-- Item names and links (works before the client has cached the item)
+-- ---------------------------------------------------------------------------
+
+function ns.ItemName(id)
+	local name = ns.GetItemInfo(id)
+	return name or ns.ITEM_NAMES[id] or ("item " .. id)
+end
+
+local QUALITY_COLOR = { [0] = "ff9d9d9d", "ffffffff", "ff1eff00", "ff0070dd", "ffa335ee", "ffff8000" }
+local function RawLink(id)
+	local name, link, quality = ns.GetItemInfo(id)
+	if link then return link end
+	if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+	return ("|c%s|Hitem:%d|h[%s]|h|r"):format(QUALITY_COLOR[quality or 1] or "ffffffff", id, name or ns.ITEM_NAMES[id] or ("item " .. id))
+end
+ns.RawLink = RawLink
+
+-- link with the item's icon in front
+function ns.ItemLink(id)
+	local icon = select(5, ns.GetItemInfoInstant(id))
+	return (icon and ("|T" .. icon .. ":14:14|t ") or "") .. RawLink(id)
+end
+
+-- ---------------------------------------------------------------------------
+-- Guides
+-- ---------------------------------------------------------------------------
+
+-- step that covers this skill, or the next one if skill is in a gap
+function ns.StepIndex(steps, skill)
+	for i, s in ipairs(steps) do
+		if skill >= s.from and skill < s.to then return i end
+	end
+	for i, s in ipairs(steps) do
+		if s.from > skill then return i end
+	end
+	return nil
+end
+
+-- crafts still needed in a step, scaled to where you are inside it
+function ns.CraftsLeft(step, skill)
+	if skill >= step.to then return 0 end
+	local from = math.max(step.from, skill)
+	local frac = (step.to - from) / math.max(1, step.to - step.from)
+	return math.max(1, math.ceil(step.crafts * frac))
+end
+
+-- Forever rank level requirements (icy-veins WoW Forever professions overview):
+-- crafting: Journeyman 10, Expert 20, Artisan 35; gathering: Journeyman none, Expert 10, Artisan 25
+ns.GATHER_RANK_LEVEL = { Journeyman = 0, Expert = 10, Artisan = 25 }
+local GATHERING = { Herbalism = true, Mining = true, Skinning = true, Fishing = true }
+
+-- character level needed to learn the rank that lifts `cap`, and that rank's name
+function ns.RankLevel(prof, cap)
+	for _, r in ipairs(ns.RANKS) do
+		if r.cap == cap and r.name then
+			local lvl = GATHERING[prof] and ns.GATHER_RANK_LEVEL[r.name] or r.level
+			return lvl, r.name
+		end
+	end
+end
+
+function ns.RankHint(prof, skill, max, c)
+	if not skill or not max then return nil end
+	if skill >= 300 then return "Maxed. Nice!" end
+	if max >= 300 then return nil end
+	local need, rank = ns.RankLevel(prof, max)
+	if not rank then return nil end
+	local lvl = c and c.level
+	-- level-gated: say so, and what to do meanwhile
+	if lvl and need and lvl < need then
+		if skill >= max - 5 then
+			return ("You're at your cap (%d). %s needs character level %d and you're %d, so park this profession for now: level up %d more, keep the mats for the next steps (Deposit keeps them in the bank), and come back."):format(max, rank, need, lvl, need - lvl)
+		end
+		return ("Heads up: you can only go to %d for now. %s (to go past it) needs character level %d and you're %d. Keep leveling the profession to %d meanwhile."):format(max, rank, need, lvl, max)
+	end
+	if skill >= max - 5 then
+		local how = "from your trainer"
+		if (prof == "Cooking" or prof == "First Aid") then
+			how = (rank == "Expert") and "from a book (Forever)" or (rank == "Artisan" and "from a quest" or how)
+		elseif prof == "Fishing" then
+			how = (rank == "Expert") and "from a book in Booty Bay" or (rank == "Artisan" and "from a quest in Dustwallow Marsh" or how)
+		end
+		if how == "from your trainer" and ns.TRAINERS and ns.TRAINERS[prof] then
+			local t = ns.TrainerText(prof, max, ns.charFaction, max + 75)
+			if t then how = "from " .. t end
+		end
+		return ("You're %s your cap (%d). Learn %s %s%s."):format(skill >= max and "at" or "near", max, rank, how, need and need > 0 and (" (needs character level " .. need .. ")") or "")
+	end
+	return nil
+end
+
+-- ---------------------------------------------------------------------------
+-- Demand: what every character still needs to finish their guides
+-- ---------------------------------------------------------------------------
+
+-- Build: need[id] = { total = n, uses = { {key, name, prof, skill, step, amount, now} } }
+local function BuildDemand()
+	local need = {}
+	for _, key in ipairs(ns.Chars()) do
+		local c = ns.db.chars[key]
+		for prof, p in pairs(c.profs or {}) do
+			local g = ns.CRAFT_GUIDES[prof]
+			if g and p.skill and p.skill < 300 then
+				local first = ns.StepIndex(g.steps, p.skill)
+				if first then
+					for i = first, #g.steps do
+						local s = g.steps[i]
+						local left = ns.CraftsLeft(s, p.skill)
+						for _, m in ipairs(s.mats) do
+							local amt = math.ceil(m[2] * left)
+							local e = need[m[1]] or { total = 0, uses = {} }
+							e.total = e.total + amt
+							-- capped at the rank limit: nothing is "for now" until the next rank is trained
+							local capped = p.max and p.max < 300 and p.skill >= p.max
+							table.insert(e.uses, { key = key, name = c.name, prof = prof, skill = p.skill, step = s, amount = amt, now = (i == first) and not capped })
+							need[m[1]] = e
+						end
+					end
+				end
+			end
+		end
+	end
+	return need
+end
+
+-- Material ids: everything in a guide, in a scanned recipe, or a Trade Goods item anyone owns
+local function IsMaterial(id, recipeMats)
+	if ns.ITEM_NAMES[id] or recipeMats[id] then return true end
+	local classID = select(6, ns.GetItemInfoInstant(id))
+	return classID == 7 -- Tradeskill / Trade Goods
+end
+
+-- recipeUses[id] = { {key, name, prof, recipeID, rec, qty} }
+local function BuildRecipeUses()
+	local uses = {}
+	for _, key in ipairs(ns.Chars()) do
+		local c = ns.db.chars[key]
+		for prof, r in pairs(c.recipes or {}) do
+			for rid, rec in pairs(r.list or {}) do
+				for _, m in ipairs(rec.mats or {}) do
+					uses[m[1]] = uses[m[1]] or {}
+					table.insert(uses[m[1]], { key = key, name = c.name, prof = prof, rid = rid, rec = rec, qty = m[2] })
+				end
+			end
+		end
+	end
+	return uses
+end
+
+-- Reagents NPC vendors sell: no point selling them on the AH
+ns.VENDOR_REAGENTS = {
+	[3371] = true, [3372] = true, [8925] = true, [18256] = true, -- vials
+	[2320] = true, [2321] = true, [4291] = true, [8343] = true, [14341] = true, -- thread
+	[2880] = true, [3466] = true, [4289] = true, [2324] = true, [2678] = true, [2692] = true, [3713] = true, -- flux, salt, bleach, spices
+	[2604] = true, [2605] = true, [4340] = true, [4341] = true, [4342] = true, [6260] = true, [6261] = true, [2325] = true, [10290] = true, -- dyes
+	[4470] = true, [4399] = true, [4400] = true, [6217] = true, [247786] = true, [159] = true, [6530] = true, [7005] = true, [2901] = true, [5956] = true,
+}
+
+-- Best way to turn surplus of `id` into gold. Returns an advice table.
+-- ctx (second pass) = { spare = {id -> spare count}, value = {id -> what one is worth to you} }:
+-- the other mats of a recipe then cost what they're worth to you (or more if they're held for
+-- something better), and you can only craft as many as your spare other mats allow.
+local function SellAdvice(id, count, recipeUses, ctx)
+	local raw = ns.Price(id)
+	local vendor = ns.VendorPrice(id)
+	local best, future, slowBest
+	for _, u in ipairs(recipeUses[id] or {}) do
+		local rec = u.rec
+		if rec.out and not IsBoP(rec.out) then
+			local outValue = ns.Price(rec.out)
+			if outValue then
+				local cost, unknown = 0, false
+				local maxCrafts = math.floor(count / u.qty)
+				local others = {}
+				for _, m in ipairs(rec.mats) do
+					if m[1] ~= id then
+						local p
+						if ns.VENDOR_REAGENTS[m[1]] then
+							p = ns.VendorBuyPrice(m[1]) or ns.Price(m[1])
+						else
+							p = ctx and ctx.value[m[1]] or ns.Price(m[1]) or ns.VendorBuyPrice(m[1])
+							if ctx then
+								-- held for a better recipe you haven't learned yet: don't use it up here
+								local spare = ctx.held[m[1]] and 0 or (ctx.spare[m[1]] or 0)
+								maxCrafts = math.min(maxCrafts, math.floor(spare / m[2]))
+								table.insert(others, m)
+							end
+						end
+						if p then cost = cost + p * m[2] else unknown = true end
+					end
+				end
+				-- does the product actually sell? skip slow sellers, and don't make more than a few days of sales
+				local d = ns.Demand(rec.out)
+				local made = rec.made or 1
+				if not unknown and d and not rec.unlearned and d.cap then
+					maxCrafts = math.min(maxCrafts, math.max(math.floor(d.cap / made), 0))
+				end
+				if not unknown and d and (d.slow or (d.cap and d.cap <= 0 and not rec.unlearned)) then
+					local perUnit = (outValue * made - cost) / u.qty
+					if perUnit > 0 and (not slowBest or perUnit > slowBest.perUnit) then slowBest = { perUnit = perUnit, use = u, demand = d } end
+				elseif not unknown then
+					local perUnit = (outValue * made - cost) / u.qty
+					if rec.unlearned then
+						if not future or perUnit > future.perUnit then
+							future = { perUnit = perUnit, use = u }
+						end
+					elseif maxCrafts > 0 and (not best or perUnit > best.perUnit) then
+						best = { perUnit = perUnit, use = u, crafts = maxCrafts, others = others, demand = d }
+					end
+				end
+			end
+		end
+	end
+	local a = { id = id, count = count, raw = raw, vendor = vendor, demand = ns.Demand(id) }
+	-- a craft that would pay more but whose product doesn't sell (or you already have plenty of)
+	if slowBest and slowBest.perUnit > (best and best.perUnit or 0) and slowBest.perUnit > (raw or vendor or 0) * 1.15 then a.slowCraft = slowBest end
+	if ns.VENDOR_REAGENTS[id] then
+		a.kind = "keep"
+		a.value = (vendor or 0) * count
+	elseif best and best.crafts > 0 and best.perUnit > (raw or vendor or 0) * 1.15 and best.perUnit > 0 then
+		a.kind = "craft"
+		a.craft = best
+		local used = best.crafts * best.use.qty
+		a.value = best.perUnit * used + (raw or vendor or 0) * math.max(count - used, 0)
+	elseif raw and (not vendor or raw > vendor * 1.1) then
+		a.kind = "ah"
+		a.value = raw * count
+	elseif vendor then
+		a.kind = raw and "vendor" or "vendor_or_ah"
+		a.value = vendor * count
+	else
+		a.kind = "noprice"
+		a.value = 0
+	end
+	-- a recipe you haven't learned yet would make this worth clearly more: say hold it, not sell it
+	local floor = (a.kind == "craft") and a.craft.perUnit or (raw or vendor or 0)
+	if a.kind ~= "keep" and future and future.perUnit > 0 and future.perUnit > floor * 1.15 then
+		a.future = future
+		a.sellKind = a.kind
+		a.kind = "hold"
+	end
+	return a
+end
+
+-- professions of the logged-in character, or nil when the filter is off / not known yet
+function ns.MyProfs()
+	if ns.db.settings.filter == false then return nil end
+	local c = ns.db.chars[ns.charKey]
+	if not c or not c.profs or not next(c.profs) then return nil end
+	local my = {}
+	for prof in pairs(c.profs) do my[ns.CanonicalProf and ns.CanonicalProf(prof) or prof] = true end
+	return my
+end
+
+function ns.IsRelevant(id)
+	local a = ns.Analyze()
+	return a.relevant(id)
+end
+
+-- Main analysis, cached until something changes
+function ns.Analyze()
+	if ns.cache then return ns.cache end
+	ns.ClearPrices()
+	local need = BuildDemand()
+	local recipeUses = BuildRecipeUses()
+
+	-- filter: only this character's professions (you mail other mats to the right alts)
+	local my = ns.MyProfs()
+	local itemProfs = {}
+	local function addProf(id, prof)
+		itemProfs[id] = itemProfs[id] or {}
+		itemProfs[id][prof] = true
+	end
+	if my then
+		for prof, g in pairs(ns.CRAFT_GUIDES) do
+			for _, st in ipairs(g.steps) do
+				for _, m in ipairs(st.mats or {}) do addProf(m[1], prof) end
+			end
+		end
+		for id, list in pairs(recipeUses) do
+			local keep = {}
+			for _, u in ipairs(list) do
+				addProf(id, u.prof)
+				if my[u.prof] then table.insert(keep, u) end
+			end
+			recipeUses[id] = #keep > 0 and keep or nil
+		end
+		for id, n in pairs(need) do
+			local keep, total = {}, 0
+			for _, u in ipairs(n.uses) do
+				addProf(id, u.prof)
+				if my[u.prof] then table.insert(keep, u) total = total + u.amount end
+			end
+			need[id] = #keep > 0 and { total = total, uses = keep } or nil
+		end
+	end
+	-- an item counts if one of my professions uses it; then only count it on alts that share that profession
+	local function Relevant(id)
+		if not my then return true end
+		for prof in pairs(itemProfs[id] or {}) do if my[prof] then return true end end
+		return false
+	end
+	local function OwnedFiltered(id)
+		local have, where = ns.Owned(id)
+		if not my then return have, where end
+		local total, list = 0, {}
+		for _, w in ipairs(where) do
+			local c = w.key and ns.db.chars[w.key]
+			local shares = not w.key
+			if c then
+				for prof in pairs(c.profs or {}) do
+					local cp = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
+					if my[cp] and itemProfs[id] and itemProfs[id][cp] then shares = true end
+				end
+			end
+			if shares then table.insert(list, w) total = total + (w.bags or 0) + (w.bank or 0) end
+		end
+		return total, list
+	end
+
+	local recipeMats = {}
+	for id in pairs(recipeUses) do recipeMats[id] = true end
+
+	-- pass 1: how many of each material are spare, and what one is worth to you on its own
+	local items, ctx = {}, { spare = {}, value = {}, held = {} }
+	local useful, surplus = {}, {}
+	for id in pairs(ns.AllOwnedIDs()) do
+		if IsMaterial(id, recipeMats) and Relevant(id) then
+			local have, where = OwnedFiltered(id)
+			local n = need[id]
+			-- items you put on hold (for crafts he plans to learn) never go to the sell list
+			local hold = ns.db.settings.hold and ns.db.settings.hold[id]
+			local keep = hold and (hold == 0 and math.huge or hold) or 0
+			if n then table.insert(useful, { id = id, have = have, where = where, need = n }) end
+			local extra = have - (n and n.total or 0) - keep
+			if extra > 0 then
+				ctx.spare[id] = extra
+				local first = SellAdvice(id, extra, recipeUses)
+				local v = first.raw or first.vendor
+				if first.kind == "hold" then v = math.max(v or 0, first.future.perUnit) ctx.held[id] = true end
+				ctx.value[id] = v
+				table.insert(items, { id = id, extra = extra, where = where, partial = (n ~= nil) or keep > 0 })
+			end
+		end
+	end
+	-- pass 2: advice, with each recipe's other mats costed and limited by what you can spare
+	for _, it in ipairs(items) do
+		local adv = SellAdvice(it.id, it.extra, recipeUses, ctx)
+		adv.where, adv.partial = it.where, it.partial
+		table.insert(surplus, adv)
+	end
+	table.sort(useful, function(a, b) return ns.ItemName(a.id) < ns.ItemName(b.id) end)
+	table.sort(surplus, function(a, b)
+		if (a.value or 0) ~= (b.value or 0) then return (a.value or 0) > (b.value or 0) end
+		return ns.ItemName(a.id) < ns.ItemName(b.id)
+	end)
+	ns.cache = { need = need, useful = useful, surplus = surplus, recipeUses = recipeUses, recipeMats = recipeMats, relevant = Relevant }
+	return ns.cache
+end
+
+-- Recipes this character knows that still give skill and that can be made from what's owned
+function ns.LiveRecipes(key, prof)
+	local c = ns.db.chars[key]
+	local r = c and c.recipes and c.recipes[prof]
+	if not r then return nil end
+	local list = {}
+	for rid, rec in pairs(r.list) do
+		if not rec.unlearned and rec.diff and rec.diff <= 1 and rec.mats and #rec.mats > 0 then
+			local can = math.huge
+			for _, m in ipairs(rec.mats) do
+				local have = ns.Owned(m[1])
+				can = math.min(can, math.floor(have / m[2]))
+			end
+			table.insert(list, { rid = rid, rec = rec, can = can })
+		end
+	end
+	table.sort(list, function(a, b)
+		if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
+		if a.rec.diff ~= b.rec.diff then return a.rec.diff < b.rec.diff end
+		return a.can > b.can
+	end)
+	return list, r.at, r.when
+end
+
+-- true / false if this character's recipes were read, nil if we don't know yet
+function ns.KnowsRecipe(key, prof, step)
+	local c = ns.db.chars[key]
+	local r = c and c.recipes and c.recipes[prof]
+	if step.learn == "Known" then return true end
+	if not r then return nil end
+	if step.spell and r.list[step.spell] then return not r.list[step.spell].unlearned end
+	for _, rec in pairs(r.list) do
+		if rec.name == step.name and not rec.unlearned then return true end
+	end
+	return false
+end
+
+function ns.IsMaterialItem(id)
+	local a = ns.Analyze()
+	return IsMaterial(id, a.recipeMats)
+end
+
+-- trainers that can teach a recipe needing `skill` (Forever trainers stop at their tier), for a faction
+function ns.TrainersFor(prof, skill, faction, minCap)
+	local list = ns.TRAINERS and ns.TRAINERS[prof]
+	if not list then return nil end
+	local need = minCap
+	if not need then
+		need = 300
+		for _, cap in ipairs({ 75, 150, 225, 300 }) do
+			if skill < cap then need = cap break end
+		end
+	end
+	local fac = faction == "Horde" and "H" or (faction == "Alliance" and "A") or nil
+	local out = {}
+	for _, t in ipairs(list) do
+		if t.cap >= need and (not fac or t.faction == "both" or t.faction == fac) then table.insert(out, t) end
+	end
+	table.sort(out, function(a, b) return a.cap < b.cap end)
+	return out, need
+end
+
+function ns.TrainerText(prof, skill, faction, minCap, max)
+	local list, need = ns.TrainersFor(prof, skill, faction, minCap)
+	if not list then return nil end
+	local tier = ({ [75] = "Apprentice", [150] = "Journeyman", [225] = "Expert", [300] = "Artisan" })[need]
+	if #list == 0 then
+		return ("an %s %s trainer (%s)"):format(tier, prof, ns.TRAINER_NOTES[prof] or "none listed for your faction")
+	end
+	local parts = {}
+	for i = 1, math.min(max or 2, #list) do
+		local t = list[i]
+		table.insert(parts, t.name .. ", " .. t.zone .. (t.x and (" (" .. t.x .. ", " .. t.y .. ")") or ""))
+	end
+	return ("an %s-level %s trainer: %s"):format(tier, prof, table.concat(parts, " or "))
+end

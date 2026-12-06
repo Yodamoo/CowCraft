@@ -1,0 +1,6 @@
+dist/
+*.backup*
+*.bak
+*.exe
+WTF/
+SavedVariables/

@@ -1,0 +1,143 @@
+-- CowCraft shopping: turns the missing mats of a guide step (or the whole route to 300) into an
+-- Auctionator shopping list with a quantity and a price cap per item. Buying itself happens in
+-- Auctionator's Shopping tab: Blizzard requires your click for every purchase, so no add-on can buy
+-- on its own.
+
+local ADDON, ns = ...
+
+local function CapPct() return ns.db.settings.capPct or 150 end
+
+-- items still missing (across all your characters) for this step or the whole route
+function ns.BuyList(key, prof, all)
+	local c = ns.db.chars[key]
+	local g = ns.CRAFT_GUIDES[prof]
+	local pr = c and c.profs[prof]
+	if not g or not pr then return {} end
+	local first = ns.StepIndex(g.steps, pr.skill)
+	if not first then return {} end
+	local last = all and #g.steps or first
+	local total, order = {}, {}
+	for i = first, last do
+		local s = g.steps[i]
+		local left = ns.CraftsLeft(s, pr.skill)
+		for _, m in ipairs(s.mats) do
+			if not total[m[1]] then table.insert(order, m[1]) end
+			total[m[1]] = (total[m[1]] or 0) + math.ceil(m[2] * left)
+		end
+	end
+	local list = {}
+	for _, id in ipairs(order) do
+		local missing = total[id] - ns.Owned(id)
+		if missing > 0 and not ns.VENDOR_REAGENTS[id] then
+			local price = ns.Price(id)
+			local minBuy
+			if TSM_API and TSM_API.GetCustomPriceValue then
+				local ok, v = pcall(TSM_API.GetCustomPriceValue, "dbminbuyout", "i:" .. id)
+				if ok and type(v) == "number" and v > 0 then minBuy = v end
+			end
+			local cap = price and math.ceil(price * CapPct() / 100) or nil
+			table.insert(list, { id = id, qty = missing, price = price, cap = cap, high = (price and minBuy and minBuy > price * 1.25) or false })
+		end
+	end
+	return list
+end
+
+function ns.SendToAuctionator(key, prof, all)
+	local API = Auctionator and Auctionator.API and Auctionator.API.v1
+	if not (API and API.CreateShoppingList and API.ConvertToSearchString) then
+		ns.say("no Auctionator, no problem: open the auction house and use \"Buy missing mats\" in the CowCraft panel next to it.")
+		return
+	end
+	local list = ns.BuyList(key, prof, all)
+	if #list == 0 then
+		ns.say("nothing to buy: you already have the mats for " .. (all and "the rest of the route" or "this step") .. " (vendor items like vials and thread aren't included).")
+		return
+	end
+	local strings, lines, total, unknown, high = {}, {}, 0, 0, 0
+	for _, it in ipairs(list) do
+		local name = ns.ItemName(it.id)
+		table.insert(strings, API.ConvertToSearchString(ADDON, { searchString = name, isExact = true, quantity = it.qty, maxPrice = it.cap }))
+		if it.price then total = total + it.price * it.qty else unknown = unknown + 1 end
+		if it.high then high = high + 1 end
+		if #lines < 12 then
+			table.insert(lines, ("%s x%d%s%s"):format(name, it.qty, it.cap and ("  (max " .. ns.Money(it.cap) .. " each)") or "  (no price cap)", it.high and "  |cffff5050pricey right now|r" or ""))
+		end
+	end
+	if #list > 12 then table.insert(lines, "and " .. (#list - 12) .. " more") end
+	local listName = "CowCraft " .. prof
+	local text = ("CowCraft: make Auctionator shopping list \"%s\"?\n\n%s\n\nAbout %s total%s.%s\n\nNothing is bought yet: you buy each one in Auctionator's Shopping tab."):format(
+		listName, table.concat(lines, "\n"), ns.Money(total), unknown > 0 and (" + " .. unknown .. " items without a price") or "",
+		high > 0 and ("\n|cffff5050" .. high .. " item(s) cost more than usual right now. Farming them may be better.|r") or "")
+	ns.Confirm(text, function()
+		local ok, err = pcall(API.CreateShoppingList, ADDON, listName, strings)
+		if ok then
+			ns.say("shopping list \"" .. listName .. "\" is ready. At the AH open Auctionator > Shopping, pick it and click Search, then buy what you want. Price caps are " .. CapPct() .. "% of the usual price (/cc cap <percent> to change).")
+		else
+			ns.say("Auctionator refused the list: " .. tostring(err))
+		end
+	end)
+end
+
+-- ---------------------------------------------------------------------------
+-- Posting: TSM already posts with undercut and price floors (one click per post, Blizzard's rule),
+-- so instead of a second poster CowCraft hands TSM the list of things to sell as an import string.
+-- ---------------------------------------------------------------------------
+
+function ns.TSMSellString()
+	local a = ns.Analyze()
+	local ids, partial = {}, {}
+	for _, s in ipairs(a.surplus) do
+		if s.kind == "ah" or s.kind == "noprice" or s.kind == "vendor_or_ah" then
+			if s.partial then table.insert(partial, ns.ItemName(s.id) .. " (" .. s.count .. " spare)")
+			else table.insert(ids, "i:" .. s.id) end
+		end
+	end
+	return table.concat(ids, ","), #ids, partial
+end
+
+local exportFrame
+function ns.ShowTSMExport()
+	local str, n, partial = ns.TSMSellString()
+	if n == 0 then ns.say("nothing on the Sell list is ready for the AH right now.") return end
+	if not exportFrame then
+		local f = CreateFrame("Frame", "CowCraftExport", UIParent, "BackdropTemplate")
+		f:SetSize(520, 300)
+		f:SetPoint("CENTER")
+		f:SetFrameStrata("DIALOG")
+		f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+			tile = true, tileSize = 16, edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+		f:SetBackdropColor(0.04, 0.04, 0.07, 0.97)
+		f:EnableMouse(true)
+		f:SetMovable(true)
+		f:RegisterForDrag("LeftButton")
+		f:SetScript("OnDragStart", f.StartMoving)
+		f:SetScript("OnDragStop", f.StopMovingOrSizing)
+		tinsert(UISpecialFrames, "CowCraftExport")
+		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		f.text:SetPoint("TOPLEFT", 16, -16)
+		f.text:SetPoint("TOPRIGHT", -16, -16)
+		f.text:SetJustifyH("LEFT")
+		local sc = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+		sc:SetPoint("TOPLEFT", 16, -130)
+		sc:SetPoint("BOTTOMRIGHT", -36, 44)
+		f.edit = CreateFrame("EditBox", nil, sc)
+		f.edit:SetMultiLine(true)
+		f.edit:SetFontObject(ChatFontNormal)
+		f.edit:SetWidth(450)
+		f.edit:SetAutoFocus(false)
+		f.edit:SetScript("OnEscapePressed", function() f:Hide() end)
+		sc:SetScrollChild(f.edit)
+		local close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+		close:SetSize(100, 22)
+		close:SetText(CLOSE or "Close")
+		close:SetPoint("BOTTOM", 0, 14)
+		close:SetScript("OnClick", function() f:Hide() end)
+		exportFrame = f
+	end
+	exportFrame.text:SetText(("|cffffd100%d items ready to post.|r Press Ctrl+C to copy, then in TSM: Groups > make a group (e.g. \"CowCraft Sell\") > Import, paste, and give it an Auctioning operation with your undercut and minimum price. Post from the AH with TSM's Auctioning tab (one click per post).%s"):format(
+		n, #partial > 0 and ("\n|cffa0a0a0Not included (you still need some for leveling): " .. table.concat(partial, ", ") .. ".|r") or ""))
+	exportFrame.edit:SetText(str)
+	exportFrame:Show()
+	exportFrame.edit:SetFocus()
+	exportFrame.edit:HighlightText()
+end

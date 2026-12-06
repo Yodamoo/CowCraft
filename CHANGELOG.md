@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.1
+- Crafting panel: wider, long rows wrap onto two lines, and hovering a row shows everything: what to do first (bank, vendor reagents), the spare mat it uses, sell price after the AH cut and deposit, mat cost, profit, demand and how old the prices are.
+
 ## 1.0.0
 - First public release.
 - Cleaner window: a "What to do now" box on every tab, foldable sections, rows with icons and colour tags, details on hover.

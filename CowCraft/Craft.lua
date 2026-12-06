@@ -128,7 +128,8 @@ local function Collect()
 					if ns.GoodProfit(profit, cost) and not dead then
 						local g2 = { id = id, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = e.can, bank = e.bank, profit = profit,
 							noVendor = e.noVendor, lacking = e.lacking, out = e.out, bankMat = e.bankMat, bankN = e.bankN,
-							cap = d and d.cap and math.max(math.floor(d.cap / made), 1), meh = d and d.meh }
+							cap = d and d.cap and math.max(math.floor(d.cap / made), 1), meh = d and d.meh,
+							value = value, cost = cost, made = made, demand = d }
 						table.insert(goldList, g2)
 					end
 				end
@@ -161,8 +162,11 @@ local function Collect()
 			if ri and ri.learned then
 				local ok, sch = pcall(T.GetRecipeSchematic, rid, false)
 				local can, withBank, noVendor, lacking, bankMat, bankN = CanMake(ok and sch)
+				local out = ok and sch and sch.outputItemID
 				g2 = { id = rid, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = can or 0, bank = withBank or can or 0, profit = t.perCraft,
-					noVendor = noVendor or 0, lacking = lacking, out = ok and sch and sch.outputItemID, bankMat = bankMat, bankN = bankN }
+					noVendor = noVendor or 0, lacking = lacking, out = out, bankMat = bankMat, bankN = bankN,
+					value = out and ns.NetSale(out, ns.Price(out)), cost = ok and sch and MatCost(sch),
+					made = ok and sch and ((sch.quantityMin or 1) + (sch.quantityMax or sch.quantityMin or 1)) / 2, demand = out and ns.Demand(out) }
 				table.insert(goldList, g2)
 			end
 		end
@@ -203,7 +207,8 @@ end
 
 local function MakeRow(i)
 	local r = CreateFrame("Frame", nil, panel)
-	r:SetSize(300, 22)
+	r:SetSize(360, 22)
+	r:EnableMouse(true)
 	r.icon = r:CreateTexture(nil, "ARTWORK")
 	r.icon:SetSize(18, 18)
 	r.icon:SetPoint("LEFT", 0, 0)
@@ -211,7 +216,9 @@ local function MakeRow(i)
 	r.text:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
 	r.text:SetPoint("RIGHT", r, "RIGHT", -96, 0)
 	r.text:SetJustifyH("LEFT")
-	r.text:SetWordWrap(false)
+	r.text:SetHeight(22)
+	r.text:SetWordWrap(true)
+	if r.text.SetMaxLines then r.text:SetMaxLines(2) end
 	r.one = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
 	r.one:SetSize(44, 18)
 	r.one:SetText("1")
@@ -244,6 +251,8 @@ local function SetRow(r, e)
 		or ("|cffa0a0a0(" .. e.can .. ")|r")
 	if e.profit and not fresh then extra = extra .. " |cffa0a0a0(old price)|r" end
 	r.text:SetText(star .. col .. e.name .. "|r " .. count .. extra)
+	r:SetScript("OnEnter", function(self) ns.CraftRowTip(self, e, inBank, needVendor, fresh) end)
+	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	r.one:SetEnabled(e.can > 0)
 	r.all:SetEnabled(e.can > 0)
 	r.all:SetText(inBank and "Bank" or needVendor and "Vendor" or ((allN and allN > 0 and allN < 100) and tostring(allN) or "All"))
@@ -272,7 +281,62 @@ local function SetRow(r, e)
 	r.all:SetScript("OnClick", function() Craft(e.id, allN) end)
 end
 
+local function AgeText(sec)
+	if sec < 3600 then return math.max(1, math.floor(sec / 60)) .. " min ago" end
+	if sec < 48 * 3600 then return math.floor(sec / 3600) .. " h ago" end
+	return math.floor(sec / 86400) .. " days ago"
+end
+
+local function PriceLine(id)
+	local _, age = ns.OwnPrice and ns.OwnPrice(id)
+	if age then return "scanned " .. AgeText(age) end
+	return ns.PriceSourceName and ns.PriceSourceName() and ("from " .. ns.PriceSourceName()) or "no price yet"
+end
+
+-- full details for a crafting-panel row (the row text can be cut short)
+function ns.CraftRowTip(self, e, inBank, needVendor, fresh)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetText(e.name, 1, 0.82, 0)
+	local W = 1
+	if e.can > 0 then
+		GameTooltip:AddLine("You can make " .. e.can .. " with what's in your bags.", W, W, W, true)
+	end
+	if inBank then
+		GameTooltip:AddLine("Mats are in your bank: " .. (e.bankMat and ((e.bankN or 0) .. " " .. ns.ItemName(e.bankMat) .. ", ") or "") .. "enough for " .. e.bank .. ". Withdraw them at the bank first.", 1, 1, 0, true)
+	end
+	if needVendor then
+		local n = math.min(e.noVendor, e.cap or e.noVendor)
+		GameTooltip:AddLine("Needs a vendor reagent: buy " .. VendorText(e.lacking, n) .. " (you have the other mats for " .. n .. ").", 1, 1, 0, true)
+	end
+	if e.tip and e.tipMat then
+		GameTooltip:AddLine("Uses up your spare " .. ns.ItemName(e.tipMat) .. " (the Sell tab's craft-to-sell tip).", 0.62, 0.84, 1, true)
+	end
+	if e.cap and e.can > 0 and e.cap < e.can then
+		GameTooltip:AddLine("Make about " .. e.cap .. ": that's roughly 3 days of sales.", W, W, W, true)
+	end
+	if e.profit then
+		GameTooltip:AddLine(" ")
+		local each = e.made and e.made ~= 1 and (" (makes ~" .. (math.floor(e.made * 10 + 0.5) / 10) .. ")") or ""
+		if e.value then
+			GameTooltip:AddDoubleLine("Sells for, after 5% AH cut and deposit risk", ns.Money(math.floor(e.value + 0.5)) .. " each", W, W, W, W, W, W)
+		end
+		if e.cost then
+			GameTooltip:AddDoubleLine("Mats per craft" .. each .. " (vendor reagents at vendor price)", ns.Money(math.floor(e.cost + 0.5)), W, W, W, W, W, W)
+		end
+		GameTooltip:AddDoubleLine("Profit per craft", ns.Money(math.floor(e.profit + 0.5)), 0.25, 1, 0.25, 0.25, 1, 0.25)
+		if e.demand or e.out then
+			GameTooltip:AddLine("Demand: " .. ns.DemandText(e.demand or (e.out and ns.Demand(e.out))) .. (e.meh and " (slow seller)" or ""), 0.8, 0.8, 0.8, true)
+		end
+		if e.out then
+			GameTooltip:AddLine("Price: " .. PriceLine(e.out) .. (fresh and "" or ". Scan at the auction house to be sure it still pays."), 0.7, 0.7, 0.7, true)
+		end
+	end
+	GameTooltip:AddLine("1 = make one. The right button makes them all (or says what to do first).", 0.6, 0.6, 0.6, true)
+	GameTooltip:Show()
+end
+
 local function SetHeader(r, text)
+	r:SetScript("OnEnter", nil)
 	r.icon:Hide() r.text:Hide() r.one:Hide() r.all:Hide()
 	r.header:SetText(text)
 	r.header:Show()
@@ -330,7 +394,7 @@ end
 
 local function Build()
 	panel = CreateFrame("Frame", "CowCraftCraftPanel", UIParent, "BackdropTemplate")
-	panel:SetSize(320, 30 + ROWS * 23 + 54)
+	panel:SetSize(380, 30 + ROWS * 23 + 54)
 	panel:SetFrameStrata("HIGH")
 	panel:SetBackdrop({
 		bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",

@@ -414,6 +414,7 @@ local function Build()
 	guide:SetText("Guide")
 	guide:SetPoint("TOPRIGHT", -8, -6)
 	guide:SetScript("OnClick", function() ns.Toggle("guide", (CurrentProf())) end)
+	ns.MakeDockable(panel, "craft", "craftPanelPos", "TR"):SetPoint("RIGHT", guide, "LEFT", -4, 0)
 	panel.foot = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	panel.foot:SetPoint("BOTTOMLEFT", 10, 36)
 	panel.buy = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -429,8 +430,7 @@ end
 local function Place()
 	local p = Parent()
 	ns.AttachTo(panel, p)
-	panel:ClearAllPoints()
-	if p then panel:SetPoint("TOPLEFT", p, "TOPRIGHT", 4, 0) else panel:SetPoint("CENTER") end
+	ns.DockPanel(panel, p)
 end
 
 function ns.ToggleCraftPanel(show)

@@ -32,6 +32,121 @@ function ns.AttachTo(f, host)
 	if host then Follow(f) else f:SetFrameStrata("HIGH") end
 end
 
+-- Docking: where a panel sits next to its window. Right side goes past anything sticking out of the
+-- window's right edge (the profession window's side tabs). "free" = wherever you dragged it.
+local DOCKS = {
+	{ "TR", "Right side, top" }, { "BR", "Right side, bottom" },
+	{ "TL", "Left side, top" }, { "BL", "Left side, bottom" },
+	{ "free", "Free (drag to move)" },
+}
+
+-- how far (screen units) the host's children stick out past its right edge
+local function SideTabs(host)
+	local hr = host:GetRight()
+	if not hr then return 0 end
+	local H, out = hr * host:GetEffectiveScale(), 0
+	for _, c in ipairs({ host:GetChildren() }) do
+		if c.IsShown and c:IsShown() then
+			local l, r = c:GetLeft(), c:GetRight()
+			if l and r then
+				local cs = c:GetEffectiveScale()
+				local L, R = l * cs, r * cs
+				if R > H + 1 and L > H - 80 and R - H < 160 then out = math.max(out, R - H) end
+			end
+		end
+	end
+	return out
+end
+
+local function DockMode(f)
+	local d = ns.db.settings.dock
+	return d and d[f.ccDockKey] or f.ccDockDefault or "TR"
+end
+
+function ns.DockPanel(f, host, again)
+	local mode = DockMode(f)
+	f.ccDockHost = host
+	f:ClearAllPoints()
+	if mode == "free" or not host then
+		local pos = ns.db.settings[f.ccPosKey]
+		if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+		elseif host then f:SetPoint("TOPLEFT", host, "TOPRIGHT", 4, 0)
+		else f:SetPoint("CENTER") end
+		return
+	end
+	if mode == "TR" or mode == "BR" then
+		local x = 4 + SideTabs(host) / f:GetEffectiveScale()
+		if mode == "TR" then f:SetPoint("TOPLEFT", host, "TOPRIGHT", x, 0)
+		else f:SetPoint("BOTTOMLEFT", host, "BOTTOMRIGHT", x, 0) end
+		-- the window may lay out its tabs a moment after it shows
+		if not again then C_Timer.After(0.1, function() if f:IsShown() and DockMode(f) == mode then ns.DockPanel(f, host, true) end end) end
+	elseif mode == "TL" then f:SetPoint("TOPRIGHT", host, "TOPLEFT", -4, 0)
+	else f:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", -4, 0) end
+end
+
+local function SavePos(f)
+	local l, t = f:GetLeft(), f:GetTop()
+	if l and t then ns.db.settings[f.ccPosKey] = { "TOPLEFT", "BOTTOMLEFT", l, t } end
+end
+
+local function SetDock(f, mode)
+	ns.db.settings.dock = ns.db.settings.dock or {}
+	if mode == "free" then SavePos(f) end
+	ns.db.settings.dock[f.ccDockKey] = mode
+	ns.DockPanel(f, f.ccDockHost)
+end
+
+function ns.DockMenu(f, owner)
+	if MenuUtil and MenuUtil.CreateContextMenu then
+		MenuUtil.CreateContextMenu(owner or f, function(_, root)
+			root:CreateTitle("Panel position")
+			for _, d in ipairs(DOCKS) do
+				root:CreateRadio(d[2], function() return DockMode(f) == d[1] end, function() SetDock(f, d[1]) end)
+			end
+		end)
+	else
+		-- no menu API: cycle through the positions
+		local cur = DockMode(f)
+		for i, d in ipairs(DOCKS) do
+			if d[1] == cur then
+				local nxt = DOCKS[i % #DOCKS + 1]
+				SetDock(f, nxt[1])
+				return say("panel position: " .. nxt[2])
+			end
+		end
+	end
+end
+
+-- key: name of this panel's dock setting; posKey: settings field for its free position;
+-- default: dock mode when none is saved
+function ns.MakeDockable(f, key, posKey, default)
+	f.ccDockKey, f.ccPosKey, f.ccDockDefault = key, posKey, default
+	f:SetMovable(true)
+	f:EnableMouse(true)
+	f:RegisterForDrag("LeftButton")
+	if not f:GetScript("OnDragStart") then f:SetScript("OnDragStart", f.StartMoving) end
+	if not f:GetScript("OnDragStop") then f:SetScript("OnDragStop", f.StopMovingOrSizing) end
+	f:HookScript("OnDragStop", function(self)
+		if self.SetUserPlaced then self:SetUserPlaced(false) end
+		SetDock(self, "free")
+	end)
+	f:HookScript("OnMouseUp", function(self, button) if button == "RightButton" then ns.DockMenu(self) end end)
+	-- a resize can move a free panel: keep where it ended up
+	f:HookScript("OnHide", function(self) if DockMode(self) == "free" then SavePos(self) end end)
+	local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	b:SetSize(22, 20)
+	b:SetText("<>")
+	b:SetScript("OnClick", function(self) ns.DockMenu(f, self) end)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Panel position")
+		GameTooltip:AddLine("Dock this panel to either side of its window, top or bottom, or leave it free. You can also right-click the panel, or drag it to move it.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return b
+end
+
 -- ---------------------------------------------------------------------------
 -- Small API shims (Forever runs the modern client with Classic data)
 -- ---------------------------------------------------------------------------

@@ -452,6 +452,8 @@ local function BuildPanel()
 	local ft = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	ft:SetPoint("LEFT", force, "RIGHT", 2, 0)
 	ft:SetText("Force full rescan")
+	-- a position dragged before docking existed stays where it was
+	ns.MakeDockable(panel, "ah", "ahPanel", ns.db.settings.ahPanel and "free" or "TR"):SetPoint("TOPRIGHT", -8, -6)
 	ns.AHPanel = panel
 	if ns.OnAHPanelBuilt then for _, f in ipairs(ns.OnAHPanelBuilt) do f(panel) end end
 end
@@ -517,6 +519,7 @@ local function OnEvent(_, event, arg)
 		ahOpen = true
 		if not panel then BuildPanel() end
 		ns.AttachTo(panel, AuctionHouseFrame)
+		ns.DockPanel(panel, AuctionHouseFrame)
 		panel:Show()
 		if ns.UpdateBuy then ns.UpdateBuy() end
 		UpdatePanel()

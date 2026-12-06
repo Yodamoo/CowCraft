@@ -847,7 +847,7 @@ end
 local pins, pinKeys = {}, {}
 -- "(x, y)" as a clickable link that pins name's spot in zone
 function ns.PinLink(name, zone, x, y)
-	if not (x and y) then return "" end
+	if not (x and y) or x < 0 or y < 0 then return "" end   -- -1 = inside a dungeon
 	local key = (name or "") .. "|" .. (zone or "") .. "|" .. x .. "|" .. y
 	local n = pinKeys[key]
 	if not n then
@@ -914,5 +914,5 @@ function ns.TrainerText(prof, skill, faction, minCap, max)
 		local t = list[i]
 		table.insert(parts, t.name .. ", " .. t.zone .. (t.x and (" " .. ns.PinLink(t.name, t.zone, t.x, t.y)) or ""))
 	end
-	return ("an %s-level %s trainer: %s"):format(tier, prof, table.concat(parts, " or "))
+	return ("%s %s-level %s trainer: %s"):format(tier == "Journeyman" and "a" or "an", tier, prof, table.concat(parts, " or "))
 end

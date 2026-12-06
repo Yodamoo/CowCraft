@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.9
+- Bank: clicking a profession's Withdraw button always withdraws now, also when that profession is already marked as the one you're leveling (before, a second click unmarked it and withdrew nothing). Right-click a profession's button to unmark it.
+
 ## 1.0.8
 More from Ruga. After updating, restart WoW fully (a /reload isn't enough, there's a new file).
 - Trainers rebuilt from What's Training's Forever data: 178 trainers (was 114), correct ranks (22 fixed, e.g. several Enchanting trainers only teach Apprentice), map pins for every trainer outside a dungeon, and the Artisan Enchanting trainer (Annora, inside Uldaman).

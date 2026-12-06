@@ -4,13 +4,23 @@ A profession helper for **WoW: Forever**. It levels your professions for you, ke
 
 ## Install (the easy way)
 
-1. Go to **[Releases](../../releases/latest)** and download **CowCraftUpdater.exe**.
-2. Run it. It finds your WoW: Forever folder, downloads the latest CowCraft and installs it.
-   - If it can't find WoW, it asks you to pick your **World of Warcraft** folder once and remembers it.
-   - Windows may say "Windows protected your PC" because the program isn't signed. Click **More info**, then **Run anyway**.
+1. Download **[CowCraftUpdater.exe](https://github.com/Yodamoo/CowCraft/releases/latest/download/CowCraftUpdater.exe)** (this link always gives the newest one).
+2. Run it. A small CowCraft window opens, finds your WoW: Forever folder, and shows the installed and newest version. Click **Install** (or **Update**).
+   - If it can't find WoW, click **Change…** and pick your **World of Warcraft** folder. It remembers it.
+   - Windows may say "Windows protected your PC" because the program isn't signed. Click **More info**, then **Run anyway**. You only see this the first time.
 3. Start WoW (or type `/reload` if it's already running) and type `/cc`.
 
-Run **CowCraftUpdater.exe** again any time to update. It only touches the `Interface\AddOns\CowCraft` folder and never your settings. Run `CowCraftUpdater.exe --pick` to choose a different WoW folder.
+The updater only ever changes the `Interface\AddOns\CowCraft` folder. It never touches your settings or other add-ons.
+
+### Keep it updated by itself (optional)
+
+At the bottom of the updater window:
+
+- **Keep running in the system tray**: closing the window leaves a little cow icon in the tray, and it checks for a new CowCraft every 6 hours. Click the cow to open it, right-click it to quit.
+- **Install updates automatically**: installs new versions by itself and pops up a note. Without it, it just tells you an update is out.
+- **Start with Windows**: starts in the tray when you log in. Untick it to turn it off again (it uses your normal Windows startup list, no admin rights needed).
+
+The updater also updates itself when a new version comes out.
 
 **Manual install:** download `CowCraft-x.y.z.zip` from Releases and unzip it into `World of Warcraft\_forever_\Interface\AddOns`, so that you end up with `AddOns\CowCraft\CowCraft.toc`.
 

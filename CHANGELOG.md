@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.7
+Changes from Ruga (thanks!). After updating, restart WoW fully (a /reload isn't enough, there's a new file).
+- Every CowCraft panel can be resized with a corner grip (right-click the grip to reset), and remembers its size.
+- Panels stay on their window's layer instead of floating over other windows.
+- The crafting and AH panels snap to their window (left or right corners, or above/below for the crafting panel) with an outline preview. A "Snap" tick box turns it off.
+- Bank: a Withdraw button per crafting profession plus All. Using one marks that profession as the one you're leveling, and Deposit then banks the rest. Click again or right-click to unmark.
+- Bank: "Staying in bags" is now a full list grouped by reason.
+- Without TSM, an Auctionator price from today or yesterday counts as fresh.
+- "Buy missing mats" starts with the professions you marked at the bank.
+- Shopping warns "Check your mail first!" when AH purchases are still in your mailbox.
+- Make gold crafts get a "risky price" tag when the price looks like an asking price nobody pays. Risky crafts sort last and make at most 2.
+- Skill-ups of the same colour are ranked cheapest first (mat cost minus what the result sells for).
+- All confirmations use one clear window with item icons, columns and totals. Money shows as coin icons.
+- Coordinates in the guide are clickable and set a map pin (plus a TomTom arrow if you have TomTom). 48 trainers got their missing coordinates.
+- Fixed: the crafting tooltip now shows when an item was last scanned. "an Journeyman" typo fixed.
+
 ## 1.0.6
 - Pick which profession to shop for: the "For:" button in the AH buy section switches between your professions and all of them. It starts on the profession window you opened last.
 - The same choice applies to the vendor reagent button and to bank Withdraw (right-click Withdraw to switch).

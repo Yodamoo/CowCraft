@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.8
+More from Ruga. After updating, restart WoW fully (a /reload isn't enough, there's a new file).
+- Trainers rebuilt from What's Training's Forever data: 178 trainers (was 114), correct ranks (22 fixed, e.g. several Enchanting trainers only teach Apprentice), map pins for every trainer outside a dungeon, and the Artisan Enchanting trainer (Annora, inside Uldaman).
+- Bank: unmarking the last profession now lets Deposit bank its mats, and unmarking opens the Deposit window right away. Right-click All still keeps everything.
+- Gear prices from CowCraft's own scans were too high (searches were sorted wrong for gear). Gear now sorts by buyout like Auctionator, scans wait for listings to load, and record the full listing count. Posting waits for gear listings too.
+- If your own scan says more than twice a fresh Auctionator price, Auctionator's price wins (also fixes already stored prices), and that scan's counts stop feeding risk and demand.
+- Version check: CowCraft tells you in one chat line when an update needs a /reload or a restart, and when a guildmate or group member has a newer version. `/cc versioncheck` turns it off.
+
 ## 1.0.7
 Changes from Ruga (thanks!). After updating, restart WoW fully (a /reload isn't enough, there's a new file).
 - Every CowCraft panel can be resized with a corner grip (right-click the grip to reset), and remembers its size.

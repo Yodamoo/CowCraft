@@ -115,7 +115,19 @@ local function Collect()
 			can = math.max(can or 0, ri.numAvailable or 0)
 			local e = { id = id, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = can, bank = withBank or can, guide = (ri.name == guideName),
 				noVendor = noVendor or 0, lacking = lacking, out = ok and sch and sch.outputItemID, bankMat = bankMat, bankN = bankN }
-			if ri.relativeDifficulty and ri.relativeDifficulty <= 1 then table.insert(skillList, e) end
+			if ri.relativeDifficulty and ri.relativeDifficulty <= 1 then
+				-- what a skill-up really costs: the mats, minus what the product brings back (AH after the
+				-- cut, or the vendor if that pays more). nil when a price is missing.
+				local cost = ok and sch and MatCost(sch)
+				if cost and e.out then
+					local made = ((sch.quantityMin or 1) + (sch.quantityMax or sch.quantityMin or 1)) / 2
+					local back = math.max(ns.NetSale(e.out, ns.Price(e.out)) or 0, ns.VendorPrice(e.out) or 0)
+					e.net = cost - back * made
+				elseif cost then
+					e.net = cost
+				end
+				table.insert(skillList, e)
+			end
 			if ok and sch and sch.outputItemID then
 				local bind = select(14, ns.GetItemInfo(sch.outputItemID))
 				local value = ns.NetSale(sch.outputItemID, ns.Price(sch.outputItemID))  -- after AH cut and deposit risk
@@ -144,6 +156,9 @@ local function Collect()
 		if a.guide ~= b.guide then return a.guide end
 		if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
 		if a.diff ~= b.diff then return a.diff < b.diff end
+		-- same difficulty: the cheapest skill-up first (a profitable one is cheapest); unknown prices last
+		if (a.net ~= nil) ~= (b.net ~= nil) then return a.net ~= nil end
+		if a.net and a.net ~= b.net then return a.net < b.net end
 		return a.name < b.name
 	end)
 	-- the Sell / AH tab's "craft this to sell" tips for this character and profession always show here, on top,
@@ -320,6 +335,15 @@ function ns.CraftRowTip(self, e, inBank, needVendor, fresh)
 	end
 	if e.cap and e.can > 0 and e.cap < e.can then
 		GameTooltip:AddLine("Make about " .. e.cap .. ": that's roughly 3 days of sales.", W, W, W, true)
+	end
+	if e.net and not e.profit then
+		GameTooltip:AddLine(" ")
+		if e.net <= 0 then
+			GameTooltip:AddLine("Skill-up that pays: " .. ns.Money(-e.net) .. " profit per craft after selling what it makes.", 0.25, 1, 0.25, true)
+		else
+			GameTooltip:AddLine("Costs about " .. ns.Money(e.net) .. " per craft after selling what it makes.", 0.8, 0.8, 0.8, true)
+		end
+		GameTooltip:AddLine("Among recipes of the same colour, the cheapest skill-up is listed first.", 0.6, 0.6, 0.6, true)
 	end
 	if e.profit then
 		GameTooltip:AddLine(" ")

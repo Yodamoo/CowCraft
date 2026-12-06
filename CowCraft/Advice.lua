@@ -778,12 +778,20 @@ function ns.LiveRecipes(key, prof)
 				local have = ns.Owned(m[1])
 				can = math.min(can, math.floor(have / m[2]))
 			end
-			table.insert(list, { rid = rid, rec = rec, can = can })
+			-- real cost of a skill-up: mats minus what the product brings back (AH or vendor)
+			local net = ns.RecipeMatCost(rec.mats)
+			if net and rec.out then
+				net = net - math.max(ns.NetSale(rec.out, ns.Price(rec.out)) or 0, ns.VendorPrice(rec.out) or 0) * (rec.made or 1)
+			end
+			table.insert(list, { rid = rid, rec = rec, can = can, net = net })
 		end
 	end
 	table.sort(list, function(a, b)
 		if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
 		if a.rec.diff ~= b.rec.diff then return a.rec.diff < b.rec.diff end
+		-- same difficulty: cheapest skill-up first, unknown prices last (same rule as the crafting panel)
+		if (a.net ~= nil) ~= (b.net ~= nil) then return a.net ~= nil end
+		if a.net and a.net ~= b.net then return a.net < b.net end
 		return a.can > b.can
 	end)
 	return list, r.at, r.when

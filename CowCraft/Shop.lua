@@ -53,29 +53,33 @@ function ns.SendToAuctionator(key, prof, all)
 		ns.say("nothing to buy: you already have the mats for " .. (all and "the rest of the route" or "this step") .. " (vendor items like vials and thread aren't included).")
 		return
 	end
-	local strings, lines, total, unknown, high = {}, {}, 0, 0, 0
+	local strings, rows, total, unknown, high = {}, {}, 0, 0, 0
 	for _, it in ipairs(list) do
 		local name = ns.ItemName(it.id)
 		table.insert(strings, API.ConvertToSearchString(ADDON, { searchString = name, isExact = true, quantity = it.qty, maxPrice = it.cap }))
 		if it.price then total = total + it.price * it.qty else unknown = unknown + 1 end
 		if it.high then high = high + 1 end
-		if #lines < 12 then
-			table.insert(lines, ("%s x%d%s%s"):format(name, it.qty, it.cap and ("  (max " .. ns.Money(it.cap) .. " each)") or "  (no price cap)", it.high and "  |cffff5050pricey right now|r" or ""))
-		end
+		table.insert(rows, { id = it.id, cells = { ns.ItemCell(it.id), "x" .. it.qty, it.cap and ns.Money(it.cap) or "|cffa0a0a0no cap|r", it.high and "|cffff5050pricey now|r" or "" } })
 	end
-	if #list > 12 then table.insert(lines, "and " .. (#list - 12) .. " more") end
 	local listName = "CowCraft " .. prof
-	local text = ("CowCraft: make Auctionator shopping list \"%s\"?\n\n%s\n\nAbout %s total%s.%s\n\nNothing is bought yet: you buy each one in Auctionator's Shopping tab."):format(
-		listName, table.concat(lines, "\n"), ns.Money(total), unknown > 0 and (" + " .. unknown .. " items without a price") or "",
-		high > 0 and ("\n|cffff5050" .. high .. " item(s) cost more than usual right now. Farming them may be better.|r") or "")
-	ns.Confirm(text, function()
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Misc_Note_01",
+		title = "Auctionator shopping list",
+		sub = "Makes the list \"" .. listName .. "\" in Auctionator. Nothing is bought yet: you buy each one in its Shopping tab.",
+		cols = { { "Item", 210 }, { "Amount", 60, "RIGHT" }, { "Max each", 95, "RIGHT" }, { "", 85, "RIGHT" } },
+		rows = rows,
+		foot = "About " .. ns.Money(total) .. " in total" .. (unknown > 0 and ("|cffff5050 + " .. unknown .. " without a price|r") or "") .. ".",
+		note = high > 0 and ("|cffff5050" .. high .. " item(s) cost more than usual right now. Farming them may be better.|r") or nil,
+		accept = "Make the list",
+		onAccept = function()
 		local ok, err = pcall(API.CreateShoppingList, ADDON, listName, strings)
 		if ok then
 			ns.say("shopping list \"" .. listName .. "\" is ready. At the AH open Auctionator > Shopping, pick it and click Search, then buy what you want. Price caps are " .. CapPct() .. "% of the usual price (/cc cap <percent> to change).")
 		else
 			ns.say("Auctionator refused the list: " .. tostring(err))
 		end
-	end)
+	end,
+	})
 end
 
 -- ---------------------------------------------------------------------------
@@ -112,6 +116,7 @@ function ns.ShowTSMExport()
 		f:RegisterForDrag("LeftButton")
 		f:SetScript("OnDragStart", f.StartMoving)
 		f:SetScript("OnDragStop", f.StopMovingOrSizing)
+		ns.MakeScalable(f, "export")
 		tinsert(UISpecialFrames, "CowCraftExport")
 		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		f.text:SetPoint("TOPLEFT", 16, -16)

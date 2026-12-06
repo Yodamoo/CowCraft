@@ -36,10 +36,22 @@ function ns.OwnPrice(id)
 	return p.m, time() - (p.t or 0), p
 end
 
--- true when our own scan priced this item in the last 2 days
+-- Auctionator's price age in days (0 = today), only when it is the price source in use (no TSM)
+local function AuctionatorAge(id)
+	if TSM_API and TSM_API.GetCustomPriceValue then return nil end
+	local api = Auctionator and Auctionator.API and Auctionator.API.v1
+	if not (api and api.GetAuctionAgeByItemID) then return nil end
+	local ok, days = pcall(api.GetAuctionAgeByItemID, ADDON, id)
+	if ok and type(days) == "number" then return days end
+end
+ns.AuctionatorAge = AuctionatorAge
+
+-- true when our own scan priced this item in the last 2 days, or (without TSM) Auctionator did
 function ns.PriceFresh(id)
 	local _, age = ns.OwnPrice(id)
-	return age ~= nil and age < 48 * 3600
+	if age ~= nil and age < 48 * 3600 then return true end
+	local days = AuctionatorAge(id)
+	return days ~= nil and days <= 1
 end
 
 -- ---------------------------------------------------------------------------
@@ -385,6 +397,10 @@ local function BuildPanel()
 		local p, _, r, x, y = panel:GetPoint()
 		ns.db.settings.ahPanel = { p, r, x, y }
 	end)
+	ns.MakeScalable(panel, "ah", function(f)
+		local p, _, r, x, y = f:GetPoint()
+		ns.db.settings.ahPanel = { p, r, x, y }
+	end)
 	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	title:SetPoint("TOPLEFT", 10, -8)
 	title:SetText("CowCraft prices")
@@ -452,6 +468,8 @@ local function BuildPanel()
 	local ft = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	ft:SetPoint("LEFT", force, "RIGHT", 2, 0)
 	ft:SetText("Force full rescan")
+	-- a position dragged before docking existed stays where it was
+	ns.MakeDockable(panel, "ah", "ahPanel", ns.db.settings.ahPanel and "free" or "TR"):SetPoint("TOPRIGHT", -40, -5)
 	ns.AHPanel = panel
 	if ns.OnAHPanelBuilt then for _, f in ipairs(ns.OnAHPanelBuilt) do f(panel) end end
 end
@@ -516,6 +534,8 @@ local function OnEvent(_, event, arg)
 	if event == "AUCTION_HOUSE_SHOW" then
 		ahOpen = true
 		if not panel then BuildPanel() end
+		ns.AttachTo(panel, AuctionHouseFrame)
+		ns.DockPanel(panel, AuctionHouseFrame)
 		panel:Show()
 		if ns.UpdateBuy then ns.UpdateBuy() end
 		UpdatePanel()

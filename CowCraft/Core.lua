@@ -11,6 +11,252 @@ ns.DEFAULT_PRICE = "first(dbmarket, dbminbuyout, dbregionmarketavg)"
 local function say(msg) print("|cff66ccffCowCraft:|r " .. msg) end
 ns.say = say
 
+-- Put a CowCraft panel on the same layer as the window it sits next to, so clicking either
+-- window brings both forward together instead of the panel floating over everything.
+-- The panel stays a child of UIParent (as a child of the window, window movers would treat it as
+-- part of that window) and follows the window's layer while shown.
+-- Falls back to its own high layer when there is no host window.
+local function Follow(self)
+	local h = self.ccHost
+	if not h then return end
+	local strata, level = h:GetFrameStrata(), h:GetFrameLevel() + 1
+	if self:GetFrameStrata() ~= strata then self:SetFrameStrata(strata) end
+	if self:GetFrameLevel() ~= level then self:SetFrameLevel(level) end
+	-- docked above/below: re-fit when the window moves and the room on screen changes
+	if self.ccOnDock and ns.PanelWide(self) then
+		local now = GetTime()
+		if not self.ccRoomAt or now - self.ccRoomAt > 0.2 then
+			self.ccRoomAt = now
+			local room = ns.PanelRoom(self)
+			if room and math.abs(room - (self.ccRoom or 0)) > 1 then self.ccOnDock(self) end
+		end
+	end
+end
+function ns.AttachTo(f, host)
+	f.ccHost = host
+	if not f.ccFollow then
+		f.ccFollow = true
+		f:HookScript("OnUpdate", Follow)
+	end
+	if host then Follow(f) else f:SetFrameStrata("HIGH") end
+end
+
+-- Docking: with snapping on, a dropped panel docks at the nearest spot around its window.
+-- Left/right: the top or bottom corner on that side. The right side goes past anything
+-- sticking out of the window's right edge (the profession window's side tabs).
+-- Top/bottom (panels that support it): above or below the window, stretched to its width (back to
+-- normal width elsewhere), as tall as their contents and the room on screen allow.
+-- Modes: TR/BR/TL/BL = docked at that corner, T/B = above/below, "free" = where it was dropped.
+
+-- how far (screen units) the host's children stick out past its right edge
+local function SideTabs(host)
+	local hr = host:GetRight()
+	if not hr then return 0 end
+	local H, out = hr * host:GetEffectiveScale(), 0
+	for _, c in ipairs({ host:GetChildren() }) do
+		if c.IsShown and c:IsShown() then
+			local l, r = c:GetLeft(), c:GetRight()
+			if l and r then
+				local cs = c:GetEffectiveScale()
+				local L, R = l * cs, r * cs
+				if R > H + 1 and L > H - 80 and R - H < 160 then out = math.max(out, R - H) end
+			end
+		end
+	end
+	return out
+end
+
+local function DockMode(f)
+	local d = ns.db.settings.dock
+	return d and d[f.ccDockKey] or f.ccDockDefault or "TR"
+end
+
+function ns.DockPanel(f, host, again)
+	local mode = DockMode(f)
+	f.ccDockHost = host
+	f:ClearAllPoints()
+	if f.ccBaseWidth and not (host and (mode == "T" or mode == "B")) then f:SetWidth(f.ccBaseWidth) end
+	if mode == "free" or not host then
+		local pos = ns.db.settings[f.ccPosKey]
+		if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+		elseif host then f:SetPoint("TOPLEFT", host, "TOPRIGHT", 4, 0)
+		else f:SetPoint("CENTER") end
+		if f.ccOnDock then f.ccOnDock(f) end
+		return
+	end
+	if mode == "TR" or mode == "BR" then
+		local x = 4 + SideTabs(host) / f:GetEffectiveScale()
+		if mode == "TR" then f:SetPoint("TOPLEFT", host, "TOPRIGHT", x, 0)
+		else f:SetPoint("BOTTOMLEFT", host, "BOTTOMRIGHT", x, 0) end
+		-- the window may lay out its tabs a moment after it shows
+		if not again then C_Timer.After(0.1, function() if f:IsShown() and DockMode(f) == mode then ns.DockPanel(f, host, true) end end) end
+		if f.ccOnDock then f.ccOnDock(f) end
+		return
+	elseif mode == "TL" then f:SetPoint("TOPRIGHT", host, "TOPLEFT", -4, 0)
+	elseif mode == "BL" then f:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", -4, 0)
+	elseif mode == "T" then
+		f:SetPoint("BOTTOMLEFT", host, "TOPLEFT", 0, 4)
+		f:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", 0, 4)
+	else
+		f:SetPoint("TOPLEFT", host, "BOTTOMLEFT", 0, -4)
+		f:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, -4)
+	end
+	if f.ccOnDock then f.ccOnDock(f) end
+end
+
+-- true when docked above or below its window (stretched to the window's width)
+function ns.PanelWide(f)
+	local m = DockMode(f)
+	return f.ccDockHost ~= nil and (m == "T" or m == "B")
+end
+
+-- height (in the panel's own units) there is on screen above / below the window, when docked there
+function ns.PanelRoom(f)
+	local host = f.ccDockHost
+	if not (host and host:GetTop() and UIParent:GetTop()) then return nil end
+	local hs, us, fs = host:GetEffectiveScale(), UIParent:GetEffectiveScale(), f:GetEffectiveScale()
+	local room
+	if DockMode(f) == "T" then room = UIParent:GetTop() * us - host:GetTop() * hs
+	elseif DockMode(f) == "B" then room = host:GetBottom() * hs - UIParent:GetBottom() * us
+	else return nil end
+	return math.max(0, room / fs - 8)
+end
+
+local function SavePos(f)
+	local l, t = f:GetLeft(), f:GetTop()
+	if l and t then ns.db.settings[f.ccPosKey] = { "TOPLEFT", "BOTTOMLEFT", l, t } end
+end
+
+local function SnapOn(f)
+	local s = ns.db.settings.snap
+	return not (s and s[f.ccDockKey] == false)
+end
+
+-- every spot the panel can dock at, as screen rectangles { mode, left, top, width, height }
+local function Spots(f, host)
+	local fs, hs, us = f:GetEffectiveScale(), host:GetEffectiveScale(), UIParent:GetEffectiveScale()
+	local hl, hr, ht, hb = host:GetLeft() * hs, host:GetRight() * hs, host:GetTop() * hs, host:GetBottom() * hs
+	local gap = 4 * fs
+	local w = (f.ccBaseWidth or f:GetWidth()) * fs
+	local h = (f.ccSideHeight or f:GetHeight()) * fs
+	local right = hr + SideTabs(host) + gap
+	local spots = {
+		{ "TR", right, ht, w, h }, { "BR", right, hb + h, w, h },
+		{ "TL", hl - gap - w, ht, w, h }, { "BL", hl - gap - w, hb + h, w, h },
+	}
+	if f.ccWide then
+		local above = UIParent:GetTop() * us - ht - gap - 8 * fs
+		local below = hb - UIParent:GetBottom() * us - gap - 8 * fs
+		if above > 100 * fs then table.insert(spots, { "T", hl, ht + gap + math.min(h, above), hr - hl, math.min(h, above) }) end
+		if below > 100 * fs then table.insert(spots, { "B", hl, hb - gap, hr - hl, math.min(h, below) }) end
+	end
+	return spots
+end
+
+-- the dock spot nearest to where the panel is now (centre to centre)
+local function Nearest(f, host)
+	if not (host and host:IsShown() and host:GetLeft() and f:GetLeft()) then return nil end
+	local fs = f:GetEffectiveScale()
+	local cx, cy = (f:GetLeft() + f:GetRight()) / 2 * fs, (f:GetTop() + f:GetBottom()) / 2 * fs
+	local best, bestD
+	for _, sp in ipairs(Spots(f, host)) do
+		local dx, dy = sp[2] + sp[4] / 2 - cx, sp[3] - sp[5] / 2 - cy
+		local d = dx * dx + dy * dy
+		if not bestD or d < bestD then best, bestD = sp, d end
+	end
+	return best
+end
+
+-- outline showing where the panel will land while it's dragged
+local ghost
+local function Ghost()
+	if ghost then return ghost end
+	ghost = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+	ghost:SetFrameStrata("FULLSCREEN_DIALOG")
+	ghost:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
+	ghost:SetBackdropColor(0.25, 0.65, 1, 0.15)
+	ghost:SetBackdropBorderColor(0.4, 0.8, 1, 0.9)
+	ghost:EnableMouse(false)
+	ghost:Hide()
+	return ghost
+end
+
+local function ShowGhost(sp)
+	local g, us = Ghost(), UIParent:GetEffectiveScale()
+	g:ClearAllPoints()
+	g:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", sp[2] / us, sp[3] / us)
+	g:SetSize(sp[4] / us, sp[5] / us)
+	g:Show()
+end
+
+local function Dock(f, mode)
+	if mode == "free" then SavePos(f) end
+	ns.db.settings.dock = ns.db.settings.dock or {}
+	ns.db.settings.dock[f.ccDockKey] = mode
+	ns.DockPanel(f, f.ccDockHost)
+end
+
+-- key: name of this panel's dock setting; posKey: settings field for its free position;
+-- default: dock mode when none is saved; onDock(f): when set, the panel can also dock above / below
+-- its window and onDock is called after every placement to fit its height (see ns.PanelRoom).
+-- f.ccSideHeight, if set, is the panel's height beside the window (for the drag preview).
+-- With snapping on (the default, a tick box returned for the panel's header) a dropped panel
+-- always docks at the nearest spot, shown by an outline while dragging; off, it stays where dropped.
+function ns.MakeDockable(f, key, posKey, default, onDock)
+	f.ccDockKey, f.ccPosKey, f.ccDockDefault = key, posKey, default
+	f.ccWide, f.ccOnDock = onDock ~= nil, onDock
+	f:SetClampedToScreen(true)
+	f.ccBaseWidth = f:GetWidth()
+	f:SetMovable(true)
+	f:EnableMouse(true)
+	f:RegisterForDrag("LeftButton")
+	if not f:GetScript("OnDragStart") then f:SetScript("OnDragStart", f.StartMoving) end
+	if not f:GetScript("OnDragStop") then f:SetScript("OnDragStop", f.StopMovingOrSizing) end
+	f:HookScript("OnDragStart", function(self)
+		if not SnapOn(self) then return end
+		Ghost():SetScript("OnUpdate", function(g)
+			local sp = Nearest(self, self.ccDockHost)
+			if sp then ShowGhost(sp) else g:Hide() end
+		end)
+	end)
+	f:HookScript("OnDragStop", function(self)
+		if ghost then ghost:SetScript("OnUpdate", nil) ghost:Hide() end
+		if self.SetUserPlaced then self:SetUserPlaced(false) end
+		local sp = SnapOn(self) and Nearest(self, self.ccDockHost)
+		Dock(self, sp and sp[1] or "free")
+	end)
+	-- a resize can move a free panel: keep where it ended up
+	f:HookScript("OnHide", function(self)
+		if ghost then ghost:SetScript("OnUpdate", nil) ghost:Hide() end
+		if DockMode(self) == "free" then SavePos(self) end
+	end)
+
+	local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+	cb:SetSize(20, 20)
+	cb:SetChecked(SnapOn(f))
+	local label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	label:SetPoint("LEFT", cb, "RIGHT", 0, 1)
+	label:SetText("Snap")
+	cb:SetHitRectInsets(0, -label:GetStringWidth() - 2, 0, 0)
+	cb:SetScript("OnClick", function(self)
+		ns.db.settings.snap = ns.db.settings.snap or {}
+		ns.db.settings.snap[key] = not self:GetChecked() and false or nil
+		-- turning it on docks a loose panel right away
+		if self:GetChecked() and DockMode(f) == "free" then
+			local sp = Nearest(f, f.ccDockHost)
+			if sp then Dock(f, sp[1]) end
+		end
+	end)
+	cb:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Snap to the window")
+		GameTooltip:AddLine("On: when you let go of this panel it docks to the nearest side, top or bottom of its window (the outline shows where). Off: it stays wherever you drop it.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return cb
+end
+
 -- ---------------------------------------------------------------------------
 -- Small API shims (Forever runs the modern client with Classic data)
 -- ---------------------------------------------------------------------------
@@ -411,4 +657,69 @@ for _, ev in ipairs({ "SKILL_LINES_CHANGED", "TRADE_SKILL_NAME_UPDATE", "PLAYER_
 	"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "CHAT_MSG_SKILL",
 	"MAIL_CLOSED", "MAIL_SEND_SUCCESS", "AUCTION_HOUSE_CLOSED", "MERCHANT_CLOSED" }) do
 	pcall(CC.RegisterEvent, CC, ev)
+end
+
+-- ---------------------------------------------------------------------------
+-- Resizable panels: a grip in the bottom-right corner scales the whole panel
+-- (layout unchanged). Drag to resize, right-click to reset. Saved per panel.
+-- onMoved(frame) is called when a panel anchored to UIParent had to be re-anchored.
+-- ---------------------------------------------------------------------------
+
+local MIN_SCALE, MAX_SCALE = 0.6, 2
+
+local function SetScaleKeepCorner(f, s, onMoved)
+	local p, rel = f:GetPoint()
+	local old = f:GetScale()
+	local left, top = f:GetLeft(), f:GetTop()
+	f:SetScale(s)
+	-- frames placed on UIParent would drift when their offsets scale: pin the top-left corner
+	if p and (rel == nil or rel == UIParent) and left and top then
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * old / s, top * old / s)
+		if onMoved then onMoved(f) end
+	end
+end
+
+function ns.MakeScalable(f, key, onMoved)
+	ns.db.settings.scale = ns.db.settings.scale or {}
+	local saved = ns.db.settings.scale[key]
+	if saved then f:SetScale(saved) end
+	local grip = CreateFrame("Button", nil, f)
+	grip:SetSize(14, 14)
+	grip:SetPoint("BOTTOMRIGHT", -3, 3)
+	grip:SetFrameLevel(f:GetFrameLevel() + 20)
+	grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+	grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+	grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+	grip:RegisterForClicks("RightButtonUp")
+	local function Done()
+		grip:SetScript("OnUpdate", nil)
+		ns.db.settings.scale[key] = math.abs(f:GetScale() - 1) > 0.01 and f:GetScale() or nil
+	end
+	grip:SetScript("OnMouseDown", function(_, button)
+		if button ~= "LeftButton" then return end
+		local cx = GetCursorPosition() / UIParent:GetEffectiveScale()
+		local s0 = f:GetScale()
+		local w0 = f:GetWidth() * s0 * f:GetParent():GetScale() / UIParent:GetScale()
+		grip:SetScript("OnUpdate", function()
+			local x = GetCursorPosition() / UIParent:GetEffectiveScale()
+			local s = s0 * (w0 + x - cx) / w0
+			s = math.max(MIN_SCALE, math.min(MAX_SCALE, s))
+			if math.abs(s - f:GetScale()) > 0.005 then SetScaleKeepCorner(f, s, onMoved) end
+		end)
+	end)
+	grip:SetScript("OnMouseUp", Done)
+	grip:SetScript("OnHide", Done)
+	grip:SetScript("OnClick", function()
+		SetScaleKeepCorner(f, 1, onMoved)
+		Done()
+	end)
+	grip:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText("Resize")
+		GameTooltip:AddLine("Drag to make this panel bigger or smaller. Right-click to reset.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return grip
 end

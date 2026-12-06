@@ -44,13 +44,41 @@ end
 
 -- what this character needs right now (current guide step of each of its professions)
 local function Canon(p) return ns.CanonicalProf and ns.CanonicalProf(p) or p end
+-- only: nil = every profession, a name = that one, a table = a set of names
+local function Is(only, prof)
+	if not only then return true end
+	if type(only) == "table" then return only[Canon(prof)] == true end
+	return Canon(prof) == only
+end
+
+-- the professions this character is leveling: the ones whose Withdraw button you used
+-- (click a marked button again, or right-click it, to drop it). nil when none are marked.
+local function Focus()
+	local c = ns.db.chars[ns.charKey]
+	local f = c and c.bankFocus
+	if not f or not next(f) then return nil end
+	local mine, out = {}, {}
+	for _, p in ipairs(ns.MyCraftProfs()) do mine[p] = true end
+	for p in pairs(f) do if mine[p] then out[p] = true end end
+	return next(out) and out or nil
+end
+ns.BankFocus = Focus
+
+local function SetFocus(prof, on)
+	local c = ns.db.chars[ns.charKey]
+	if not c then return end
+	c.bankFocus = c.bankFocus or {}
+	c.bankFocus[prof] = on or nil
+	-- a new choice here is what "Buy missing mats" at the auction house uses next
+	if ns.db.settings.buyProf then ns.db.settings.buyProf[ns.charKey] = nil end
+end
 local function NeedNow(only)
 	local a = ns.Analyze()
 	local need = {}
 	for id, n in pairs(a.need) do
 		for _, u in ipairs(n.uses) do
 			-- leave mats for recipes you haven't learned yet in the bank (false = known unlearned; nil = recipes not read yet)
-			if u.now and u.key == ns.charKey and (not only or Canon(u.prof) == only) and ns.KnowsRecipe(u.key, u.prof, u.step) ~= false then need[id] = (need[id] or 0) + u.amount end
+			if u.now and u.key == ns.charKey and Is(only, u.prof) and ns.KnowsRecipe(u.key, u.prof, u.step) ~= false then need[id] = (need[id] or 0) + u.amount end
 		end
 	end
 	return need, a
@@ -61,7 +89,7 @@ end
 local function CraftNeed(a, only)
 	local need, seen = {}, {}
 	for _, s in ipairs(a.surplus) do
-		if s.kind == "craft" and s.craft and s.craft.use.key == ns.charKey and (s.craft.crafts or 0) > 0 and (not only or Canon(s.craft.use.prof) == only) then
+		if s.kind == "craft" and s.craft and s.craft.use.key == ns.charKey and (s.craft.crafts or 0) > 0 and Is(only, s.craft.use.prof) then
 			-- two tips can point at the same recipe (one per mat): count that recipe once
 			local rid = s.craft.use.rid
 			if not seen[rid] or s.craft.crafts > seen[rid].crafts then seen[rid] = { mats = s.craft.use.rec.mats or {}, crafts = s.craft.crafts } end
@@ -80,7 +108,7 @@ local function SkillNeed(only)
 	local c = ns.db.chars[ns.charKey]
 	local need, why = {}, {}
 	for prof, p in pairs(c and c.profs or {}) do
-		if only and Canon(prof) ~= only then p = { skill = 300, max = 300 } end
+		if not Is(only, prof) then p = { skill = 300, max = 300 } end
 		local capped = p.max and p.max < 300 and p.skill >= p.max
 		local live = (not capped) and p.skill < 300 and ns.LiveRecipes(ns.charKey, prof)
 		if live and #live > 0 then
@@ -123,7 +151,7 @@ local function GoldNeed(a, only)
 	for id, n in pairs(ns.db.settings.hold or {}) do held[id] = true end
 	local used = {}
 	for _, g in ipairs(ns.GoldCrafts(ns.charKey)) do
-		local ok, crafts = not only or Canon(g.prof) == only, g.cap or 20
+		local ok, crafts = Is(only, g.prof), g.cap or 20
 		for _, m in ipairs(g.rec.mats) do
 			if held[m[1]] then ok = false end
 			if not ns.VENDOR_REAGENTS[m[1]] then
@@ -156,12 +184,14 @@ local function TargetBags()
 	return list
 end
 
+-- Deposit keeps what the professions you're leveling need (all of them when none are marked)
 function ns.PlanDeposit()
-	local need, a = NeedNow()
+	local focus = Focus()
+	local need, a = NeedNow(focus)
 	local spare = SellSpare(a)
-	for id, n in pairs(CraftNeed(a)) do need[id] = (need[id] or 0) + n end
-	for id, n in pairs(SkillNeed()) do need[id] = (need[id] or 0) + n end
-	for id, n in pairs(GoldNeed(a)) do need[id] = math.max(need[id] or 0, n) end
+	for id, n in pairs(CraftNeed(a, focus)) do need[id] = (need[id] or 0) + n end
+	for id, n in pairs(SkillNeed(focus)) do need[id] = (need[id] or 0) + n end
+	for id, n in pairs(GoldNeed(a, focus)) do need[id] = math.max(need[id] or 0, n) end
 	local kept, moves = {}, {}
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
@@ -183,9 +213,10 @@ ns.NeedNow, ns.CraftNeed, ns.SkillNeed = NeedNow, CraftNeed, SkillNeed
 -- Returns { {id=, count=, why=, tag=} } for every material in this character's bags.
 function ns.BagReasons()
 	local a = ns.Analyze()
-	local now = NeedNow()
-	local skill, skillWhy = SkillNeed()
-	local craft, gold = CraftNeed(a), GoldNeed(a)
+	local focus = Focus()
+	local now = NeedNow(focus)
+	local skill, skillWhy = SkillNeed(focus)
+	local craft, gold = CraftNeed(a, focus), GoldNeed(a, focus)
 	local kind = {}
 	for _, s in ipairs(a.surplus) do kind[s.id] = s end
 	local hold = ns.db.settings.hold or {}
@@ -206,6 +237,11 @@ function ns.BagReasons()
 				local src = ns.HoldSourceText and ns.HoldSourceText(u)
 				why = "held for " .. (u.rec and u.rec.name or "a recipe") .. " (" .. (u.name or "your character") .. " hasn't learned it): Deposit keeps it in the bank till then"
 					.. (src and (". Get the recipe: " .. src) or "")
+			elseif focus then
+				local names = {}
+				for p in pairs(focus) do table.insert(names, p) end
+				table.sort(names)
+				why = "not needed for " .. table.concat(names, " / ") .. " (what you're leveling): Deposit puts it in the bank"
 			else
 				why = "not needed now: Deposit puts it in the bank"
 			end
@@ -244,8 +280,12 @@ function ns.VendorSellList()
 	return list
 end
 
-function ns.PlanWithdraw()
-	local only = ns.BuyProf and ns.BuyProf()
+-- prof: a profession, "all", or nil for the auction house buy list's choice
+function ns.PlanWithdraw(prof)
+	local only
+	if prof == "all" then only = nil
+	elseif prof then only = prof
+	else only = ns.BuyProf and ns.BuyProf() end
 	local need, a = NeedNow(only)
 	local spare = SellSpare(a)
 	local craft = CraftNeed(a, only)
@@ -274,20 +314,6 @@ function ns.PlanWithdraw()
 		end
 	end
 	return moves
-end
-
-local function Summary(moves)
-	local per, order = {}, {}
-	for _, m in ipairs(moves) do
-		if not per[m.id] then per[m.id] = 0 table.insert(order, m.id) end
-		per[m.id] = per[m.id] + m.count
-	end
-	local parts = {}
-	for i, id in ipairs(order) do
-		if i > 12 then table.insert(parts, "and " .. (#order - 12) .. " more") break end
-		table.insert(parts, ns.ItemName(id) .. " x" .. per[id])
-	end
-	return table.concat(parts, ", "), order, per
 end
 
 -- run the queue: one stack at a time, re-checking every slot before touching it
@@ -352,25 +378,56 @@ function ns.Confirm(text, fn)
 	StaticPopup_Show("COWCRAFT_CONFIRM", text, nil, { fn = fn })
 end
 
+-- one row per item: total count moved, and (withdraw) why
+local WHY = { level = "|cff40ff40for leveling|r", craft = "|cff9fd7ffto craft|r", sell = "|cffffd100to sell|r" }
+local function Rows(moves, withWhy)
+	local per, why, order = {}, {}, {}
+	for _, m in ipairs(moves) do
+		if not per[m.id] then per[m.id] = 0 table.insert(order, m.id) end
+		per[m.id] = per[m.id] + m.count
+		why[m.id] = why[m.id] or m.why
+	end
+	local rows = {}
+	for _, id in ipairs(order) do
+		local cells = { ns.ItemCell(id), "x" .. per[id] }
+		if withWhy then cells[3] = WHY[why[id]] or "" end
+		table.insert(rows, { id = id, cells = cells })
+	end
+	return rows
+end
+
 function ns.DoDeposit()
 	local moves = ns.PlanDeposit()
 	if #moves == 0 then ns.say("nothing to deposit: your bags only hold what you need now (or things to sell).") return end
-	local text = Summary(moves)
-	ns.Confirm(("CowCraft: deposit %d stacks into your bank?\n\n%s\n\n(Mats for your current steps and things to sell stay in your bags.)"):format(#moves, text),
-		function() Run(moves, "Deposit") end)
+	local focus = Focus()
+	local names = {}
+	for p in pairs(focus or {}) do table.insert(names, p) end
+	table.sort(names)
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Box_02",
+		title = "Deposit spare mats",
+		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " go into your bank" .. (#names > 0 and (", keeping what " .. table.concat(names, " and ") .. " needs.") or "."),
+		cols = { { "Item", 260 }, { "Amount", 80, "RIGHT" } },
+		rows = Rows(moves),
+		note = "Mats for your current steps and things to sell stay in your bags. Whole stacks only; nothing is sold or deleted.",
+		accept = "Deposit",
+		onAccept = function() Run(moves, "Deposit") end,
+	})
 end
 
-function ns.DoWithdraw()
-	local moves = ns.PlanWithdraw()
+function ns.DoWithdraw(prof)
+	local moves = ns.PlanWithdraw(prof)
 	if #moves == 0 then ns.say("nothing to withdraw: you already carry what you need, and nothing in the bank is marked to sell.") return end
-	local lev, sell, craft = {}, {}, {}
-	for _, m in ipairs(moves) do table.insert(m.why == "level" and lev or (m.why == "craft" and craft or sell), m) end
-	local t1, t2, t3 = Summary(lev), Summary(sell), Summary(craft)
-	ns.Confirm(("CowCraft: withdraw %d stacks?\n\n%s%s%s"):format(#moves,
-		#lev > 0 and ("For leveling now: " .. t1 .. "\n\n") or "",
-		#craft > 0 and ("To craft and sell: " .. t3 .. "\n\n") or "",
-		#sell > 0 and ("To sell on the AH: " .. t2) or ""),
-		function() Run(moves, "Withdraw") end)
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue",
+		title = "Withdraw for " .. ((not prof or prof == "all") and "all professions" or prof),
+		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " come out of your bank.",
+		cols = { { "Item", 220 }, { "Amount", 70, "RIGHT" }, { "Why", 100, "RIGHT" } },
+		rows = Rows(moves, true),
+		note = "For leveling: your current steps and skill-ups. To craft: crafts CowCraft suggests selling. To sell: spare mats marked for the AH.",
+		accept = "Withdraw",
+		onAccept = function() Run(moves, "Withdraw") end,
+	})
 end
 
 -- ---------------------------------------------------------------------------
@@ -415,32 +472,24 @@ local function BuildPanel()
 		local p, _, r, x, y = panel:GetPoint()
 		ns.db.settings.bankPanel = { p, r, x, y }
 	end)
+	ns.MakeScalable(panel, "bank", function(f)
+		local p, _, r, x, y = f:GetPoint()
+		ns.db.settings.bankPanel = { p, r, x, y }
+	end)
 	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	title:SetPoint("TOPLEFT", 10, -8)
 	title:SetText("CowCraft bank")
 	panel.status = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	panel.status:SetPoint("TOPRIGHT", -10, -9)
-	local d = Button(panel, "Deposit spare mats", 190,
-		"Moves materials this character doesn't need for its current steps into the bank. Things marked to sell on the AH stay in your bags. You'll see the list first.",
-		ns.DoDeposit)
-	d:SetPoint("BOTTOMLEFT", 10, 8)
-	local w = Button(panel, "Withdraw needed + AH", 190,
-		"Takes out what this character needs for its current steps, the mats for crafts CowCraft suggests selling, and spare mats marked to sell on the AH (never held ones). You'll see the list first.\n\nRight-click to switch between one profession and all of them (same choice as the auction house buy list).",
-		ns.DoWithdraw)
-	w:SetPoint("BOTTOMRIGHT", -10, 8)
-	w:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	w:SetScript("OnClick", function(_, button)
-		if button == "RightButton" then ns.CycleBuyProf() if ns.UpdateBankPanel then ns.UpdateBankPanel() end return end
-		ns.DoWithdraw()
-	end)
-	panel.wbtn = w
-	-- "why is this still in my bags?"
+	-- what's in your bags and why, as readable lines (hover for every reason)
+	panel.info = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	panel.info:SetPoint("TOPLEFT", 10, -26)
+	panel.info:SetWidth(400)
+	panel.info:SetJustifyH("LEFT")
+	panel.info:SetSpacing(2)
 	local why = CreateFrame("Button", nil, panel)
-	why:SetPoint("TOPLEFT", 10, -26)
-	why:SetSize(400, 16)
-	why.text = why:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	why.text:SetAllPoints()
-	why.text:SetJustifyH("LEFT")
+	why:SetPoint("TOPLEFT", panel.info, "TOPLEFT")
+	why:SetPoint("BOTTOMRIGHT", panel.info, "BOTTOMRIGHT")
 	why:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText("Why these mats stay in your bags")
@@ -464,26 +513,126 @@ local function BuildPanel()
 		GameTooltip:Show()
 	end)
 	why:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	panel.why = why
+
+	panel.dep = Button(panel, "Deposit spare mats", 400,
+		"Moves materials into the bank that the professions you're leveling don't need right now (the ones whose Withdraw button you used, or all of them if none). Things marked to sell on the AH stay in your bags. You'll see the list first.",
+		ns.DoDeposit)
+	panel.dep:SetPoint("TOPLEFT", panel.info, "BOTTOMLEFT", 0, -8)
+	panel.wlabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	panel.wlabel:SetPoint("TOPLEFT", panel.dep, "BOTTOMLEFT", 0, -8)
+	panel.wlabel:SetText("Withdraw what you need for:")
+	panel.wbtns = {}
+end
+
+-- one Withdraw button per crafting profession, plus "All"; the ones you've used are what you're leveling
+local COLS, BW, BH = 3, 130, 22
+local function WithdrawButton(i)
+	local b = panel.wbtns[i]
+	if b then return b end
+	b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	b:SetSize(BW, BH)
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	b:SetPoint("TOPLEFT", panel.wlabel, "BOTTOMLEFT", ((i - 1) % COLS) * (BW + 5), -4 - math.floor((i - 1) / COLS) * (BH + 4))
+	b:SetScript("OnClick", function(self, button)
+		local p = self.prof
+		if p == "all" then
+			if button == "RightButton" then
+				local c = ns.db.chars[ns.charKey]
+				if c then c.bankFocus = nil end
+				if ns.db.settings.buyProf then ns.db.settings.buyProf[ns.charKey] = nil end
+				ns.say("cleared: Deposit keeps mats for all your professions again.")
+			else ns.DoWithdraw("all") end
+		elseif button == "RightButton" or (Focus() and Focus()[p]) then
+			-- clicking a marked profession again unmarks it, so Deposit banks its mats
+			SetFocus(p, false)
+			ns.say(p .. " is no longer marked as leveling: Deposit will bank its spare mats.")
+		else
+			SetFocus(p, true)
+			ns.DoWithdraw(p)
+		end
+		ns.UpdateBankPanel()
+	end)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		local p = self.prof
+		if p == "all" then
+			GameTooltip:SetText("Withdraw for all professions")
+			GameTooltip:AddLine("Takes out what every profession of this character needs now, the mats for crafts CowCraft suggests selling, and spare mats marked to sell on the AH. Doesn't change what you're leveling.\n\nRight-click: forget what you're leveling (Deposit keeps mats for every profession again).", 1, 1, 1, true)
+		else
+			local on = Focus() and Focus()[p]
+			GameTooltip:SetText("Withdraw for " .. p)
+			GameTooltip:AddLine("Takes out what " .. p .. " needs for its current steps and suggested crafts, plus spare mats marked to sell on the AH. You'll see the list first.", 1, 1, 1, true)
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddLine(on and ("|cff40ff40You're leveling " .. p .. ".|r Deposit keeps its mats in your bags and banks mats only your other professions use. Click again to unmark it (nothing is withdrawn), so Deposit banks its mats too.")
+				or ("Using it marks " .. p .. " as the profession you're leveling: Deposit then keeps its mats and banks the rest."), 1, 1, 1, true)
+		end
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	panel.wbtns[i] = b
+	return b
+end
+
+local GROUPS = {
+	{ "now", "For your current step" }, { "craft", "To craft" }, { "sell", "To post on the AH" },
+	{ "vendor", "To sell to a vendor" }, { "hold", "On hold" }, { "mail", "For your other characters" },
+	{ "keep", "Kept" }, { "bank", "Deposit will bank" },
+}
+local PER_GROUP = 6
+
+local function InfoText(reasons)
+	local by = {}
+	for _, r in ipairs(reasons) do
+		by[r.tag] = by[r.tag] or {}
+		table.insert(by[r.tag], r)
+	end
+	local lines = {}
+	local focus = Focus()
+	if focus then
+		local names = {}
+		for p in pairs(focus) do table.insert(names, p) end
+		table.sort(names)
+		table.insert(lines, "|cff40ff40Leveling: " .. table.concat(names, ", ") .. "|r")
+	end
+	for _, g in ipairs(GROUPS) do
+		local list = by[g[1]]
+		if list then
+			local parts = {}
+			for k, r in ipairs(list) do
+				if k > PER_GROUP then table.insert(parts, "|cffa0a0a0and " .. (#list - PER_GROUP) .. " more|r") break end
+				table.insert(parts, ns.ItemName(r.id) .. " x" .. r.count)
+			end
+			table.insert(lines, "|cff9fd7ff" .. g[2] .. ":|r " .. table.concat(parts, ", "))
+		end
+	end
+	if #lines == 0 or (#lines == 1 and focus) then table.insert(lines, "|cffa0a0a0No materials in your bags.|r") end
+	table.insert(lines, "|cffa0a0a0(hover for why)|r")
+	return table.concat(lines, "\n")
 end
 
 local function UpdateStatus()
 	if not panel or not panel:IsShown() then return end
 	local ok1, dep = pcall(ns.PlanDeposit)
-	local ok2, wd = pcall(ns.PlanWithdraw)
-	if panel.wbtn then panel.wbtn:SetText(ns.BuyProf and ns.BuyProf() and ("Withdraw: " .. ns.BuyProf()) or "Withdraw needed + AH") end
-	panel.status:SetText(("|cffa0a0a0to deposit: %s  to withdraw: %s|r"):format(ok1 and #dep or "?", ok2 and #wd or "?"))
+	panel.status:SetText(("|cffa0a0a0%s stacks to deposit|r"):format(ok1 and #dep or "?"))
 	local ok3, reasons = pcall(ns.BagReasons)
-	if ok3 and panel.why then
-		local c = {}
-		for _, r in ipairs(reasons) do c[r.tag] = (c[r.tag] or 0) + 1 end
-		local parts = {}
-		local names = { now = "for your step", craft = "to craft", vendor = "to vendor", sell = "to post", mail = "other professions", hold = "held", keep = "kept" }
-		for _, t in ipairs({ "now", "craft", "vendor", "sell", "mail", "hold", "keep" }) do
-			if c[t] then table.insert(parts, c[t] .. " " .. names[t]) end
-		end
-		panel.why.text:SetText(#parts > 0 and ("|cff9fd7ffStaying in bags:|r " .. table.concat(parts, ", ") .. " |cffa0a0a0(hover for why)|r") or "|cffa0a0a0Nothing extra stays in your bags.|r")
+	panel.info:SetText(ok3 and InfoText(reasons) or "|cffa0a0a0Couldn't read your bags.|r")
+	-- withdraw buttons
+	local profs = ns.MyCraftProfs()
+	local focus = Focus() or {}
+	local list = {}
+	for _, p in ipairs(profs) do table.insert(list, p) end
+	if #profs > 1 or #profs == 0 then table.insert(list, "all") end
+	for i, p in ipairs(list) do
+		local b = WithdrawButton(i)
+		b.prof = p
+		b:SetText(p == "all" and "All" or (focus[p] and ("|cff40ff40" .. p .. "|r") or p))
+		if focus[p] then b:LockHighlight() else b:UnlockHighlight() end
+		b:Show()
 	end
+	for i = #list + 1, #panel.wbtns do panel.wbtns[i]:Hide() end
+	local rows = math.ceil(#list / COLS)
+	local h = 26 + panel.info:GetStringHeight() + 8 + 24 + 8 + 12 + 4 + rows * (BH + 4) + 6
+	panel:SetHeight(math.floor(h + 0.5))
 end
 ns.UpdateBankPanel = UpdateStatus
 

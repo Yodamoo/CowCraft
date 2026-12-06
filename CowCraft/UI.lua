@@ -320,7 +320,7 @@ local function SourceText(key, prof, s, long)
 	local vend = {}
 	for name, v in pairs(ns.VENDORS) do
 		if s.learn:find(name, 1, true) and (not fac or v.faction == "both" or v.faction == fac) then
-			table.insert(vend, name .. ", " .. v.zone .. (v.x and (" (" .. v.x .. ", " .. v.y .. ")") or ""))
+			table.insert(vend, name .. ", " .. v.zone .. (v.x and (" " .. ns.PinLink(name, v.zone, v.x, v.y)) or ""))
 		end
 	end
 	if #vend == 0 and s.spell then
@@ -345,7 +345,7 @@ local function NpcText(k)
 	local n = ns.RNPC and ns.RNPC[k]
 	if not n then return nil end
 	local where = (n[2] ~= "" and n[2] or nil)
-	if where and n[3] then where = where .. " (" .. n[3] .. ", " .. n[4] .. ")" end
+	if where and n[3] then where = where .. " " .. ns.PinLink(n[1], n[2], n[3], n[4]) end
 	return n[1] .. (where and (", " .. where) or "")
 end
 function ns.RecipeSourceText(prof, rid, key, long)
@@ -1092,6 +1092,12 @@ local function GetRow(i)
 			GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
 			GameTooltip:SetHyperlink(linkStr)
 			GameTooltip:Show()
+		elseif linkStr:match("^cowcraft:pin:") then
+			local p = ns.PinInfo(linkStr:match("^cowcraft:pin:(%d+)"))
+			GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+			GameTooltip:SetText("Map pin")
+			if p then GameTooltip:AddLine("Click to put a map pin on " .. (p.name or "this spot") .. " in " .. (p.zone or "?") .. ".", 1, 1, 1, true) end
+			GameTooltip:Show()
 		end
 	end)
 	r:SetScript("OnHyperlinkLeave", function(self)
@@ -1262,6 +1268,7 @@ ns.Refresh = Render
 OnLink = function(self, linkStr, text, button)
 	local kind, a1, a2 = linkStr:match("^cowcraft:([^:]*):([^:]*):?(.*)$")
 	if kind then
+		if kind == "pin" then return ns.SetPin(a1) end
 		if kind == "guide" then
 			state.tab, state.char, state.prof = "guide", a1, a2
 		end

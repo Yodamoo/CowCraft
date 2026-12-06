@@ -12,6 +12,7 @@ local ROWS = 18
 local DIFF_COLOR = { [0] = "|cffff8040", [1] = "|cffffff00", [2] = "|cff40c040", [3] = "|cff808080" }
 
 local function Parent() return ProfessionsFrame or TradeSkillFrame end
+local Fit, LayoutRows   -- forward (panel height, row layout)
 
 local function CurrentProf()
 	local info = T and T.GetBaseProfessionInfo and T.GetBaseProfessionInfo()
@@ -114,7 +115,19 @@ local function Collect()
 			can = math.max(can or 0, ri.numAvailable or 0)
 			local e = { id = id, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = can, bank = withBank or can, guide = (ri.name == guideName),
 				noVendor = noVendor or 0, lacking = lacking, out = ok and sch and sch.outputItemID, bankMat = bankMat, bankN = bankN }
-			if ri.relativeDifficulty and ri.relativeDifficulty <= 1 then table.insert(skillList, e) end
+			if ri.relativeDifficulty and ri.relativeDifficulty <= 1 then
+				-- what a skill-up really costs: the mats, minus what the product brings back (AH after the
+				-- cut, or the vendor if that pays more). nil when a price is missing.
+				local cost = ok and sch and MatCost(sch)
+				if cost and e.out then
+					local made = ((sch.quantityMin or 1) + (sch.quantityMax or sch.quantityMin or 1)) / 2
+					local back = math.max(ns.NetSale(e.out, ns.Price(e.out)) or 0, ns.VendorPrice(e.out) or 0)
+					e.net = cost - back * made
+				elseif cost then
+					e.net = cost
+				end
+				table.insert(skillList, e)
+			end
 			if ok and sch and sch.outputItemID then
 				local bind = select(14, ns.GetItemInfo(sch.outputItemID))
 				local value = ns.NetSale(sch.outputItemID, ns.Price(sch.outputItemID))  -- after AH cut and deposit risk
@@ -129,7 +142,10 @@ local function Collect()
 						local g2 = { id = id, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = e.can, bank = e.bank, profit = profit,
 							noVendor = e.noVendor, lacking = e.lacking, out = e.out, bankMat = e.bankMat, bankN = e.bankN,
 							cap = d and d.cap and math.max(math.floor(d.cap / made), 1), meh = d and d.meh,
-							value = value, cost = cost, made = made, demand = d }
+							value = value, cost = cost, made = made, demand = d,
+							risk = ns.PriceRisk(sch.outputItemID, cost / made) }
+						-- risky price: make a couple to test the market, not a stack
+						if g2.risk then g2.cap = math.min(g2.cap or 2, 2) end
 						table.insert(goldList, g2)
 					end
 				end
@@ -140,6 +156,9 @@ local function Collect()
 		if a.guide ~= b.guide then return a.guide end
 		if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
 		if a.diff ~= b.diff then return a.diff < b.diff end
+		-- same difficulty: the cheapest skill-up first (a profitable one is cheapest); unknown prices last
+		if (a.net ~= nil) ~= (b.net ~= nil) then return a.net ~= nil end
+		if a.net and a.net ~= b.net then return a.net < b.net end
 		return a.name < b.name
 	end)
 	-- the Sell / AH tab's "craft this to sell" tips for this character and profession always show here, on top,
@@ -185,6 +204,7 @@ local function Collect()
 	goldList = live
 	table.sort(goldList, function(a, b)
 		if (a.tip or false) ~= (b.tip or false) then return a.tip end
+		if (a.risk ~= nil) ~= (b.risk ~= nil) then return b.risk ~= nil end   -- risky prices last
 		return a.profit > b.profit
 	end)
 	-- at the rank cap nothing gives skill until the next rank is learned
@@ -206,8 +226,8 @@ local function Craft(id, n)
 end
 
 local function MakeRow(i)
-	local r = CreateFrame("Frame", nil, panel)
-	r:SetSize(360, 22)
+	local r = CreateFrame("Frame", nil, panel.content)
+	r:SetHeight(22)
 	r:EnableMouse(true)
 	r.icon = r:CreateTexture(nil, "ARTWORK")
 	r.icon:SetSize(18, 18)
@@ -216,9 +236,7 @@ local function MakeRow(i)
 	r.text:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
 	r.text:SetPoint("RIGHT", r, "RIGHT", -96, 0)
 	r.text:SetJustifyH("LEFT")
-	r.text:SetHeight(22)
 	r.text:SetWordWrap(true)
-	if r.text.SetMaxLines then r.text:SetMaxLines(2) end
 	r.one = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
 	r.one:SetSize(44, 18)
 	r.one:SetText("1")
@@ -242,7 +260,7 @@ local function SetRow(r, e)
 	local inBank = e.can == 0 and (e.bank or 0) > 0
 	local needVendor = e.can == 0 and (e.bank or 0) == 0 and (e.noVendor or 0) > 0 and e.lacking and #e.lacking > 0
 	local fresh = not e.out or not ns.PriceFresh or ns.PriceFresh(e.out)
-	local extra = e.profit and (" |cff40ff40+" .. ns.Money(e.profit) .. "|r" .. (e.meh and " |cffffff00slow|r" or "")
+	local extra = e.profit and (" |cff40ff40+" .. ns.Money(e.profit) .. "|r" .. (e.meh and " |cffffff00slow|r" or "") .. (e.risk and " |cffff9933risky price|r" or "")
 		.. (e.tip and " |cff9fd7ff(uses spare " .. ns.ItemName(e.tipMat) .. ")|r" or "")) or ""
 	local allN = e.cap and math.min(e.can, e.cap) or e.can
 	local star = e.guide and "|cff9fd7ff* |r" or ""
@@ -288,7 +306,11 @@ local function AgeText(sec)
 end
 
 local function PriceLine(id)
-	local _, age = ns.OwnPrice and ns.OwnPrice(id)
+	local _, age
+	if ns.OwnPrice then _, age = ns.OwnPrice(id) end
+	if age and age < 48 * 3600 then return "scanned " .. AgeText(age) end
+	local days = ns.AuctionatorAge and ns.AuctionatorAge(id)
+	if days then return "from Auctionator, " .. (days == 0 and "today" or days == 1 and "yesterday" or (days .. " days ago")) end
 	if age then return "scanned " .. AgeText(age) end
 	return ns.PriceSourceName and ns.PriceSourceName() and ("from " .. ns.PriceSourceName()) or "no price yet"
 end
@@ -314,6 +336,15 @@ function ns.CraftRowTip(self, e, inBank, needVendor, fresh)
 	if e.cap and e.can > 0 and e.cap < e.can then
 		GameTooltip:AddLine("Make about " .. e.cap .. ": that's roughly 3 days of sales.", W, W, W, true)
 	end
+	if e.net and not e.profit then
+		GameTooltip:AddLine(" ")
+		if e.net <= 0 then
+			GameTooltip:AddLine("Skill-up that pays: " .. ns.Money(-e.net) .. " profit per craft after selling what it makes.", 0.25, 1, 0.25, true)
+		else
+			GameTooltip:AddLine("Costs about " .. ns.Money(e.net) .. " per craft after selling what it makes.", 0.8, 0.8, 0.8, true)
+		end
+		GameTooltip:AddLine("Among recipes of the same colour, the cheapest skill-up is listed first.", 0.6, 0.6, 0.6, true)
+	end
 	if e.profit then
 		GameTooltip:AddLine(" ")
 		local each = e.made and e.made ~= 1 and (" (makes ~" .. (math.floor(e.made * 10 + 0.5) / 10) .. ")") or ""
@@ -324,6 +355,12 @@ function ns.CraftRowTip(self, e, inBank, needVendor, fresh)
 			GameTooltip:AddDoubleLine("Mats per craft" .. each .. " (vendor reagents at vendor price)", ns.Money(math.floor(e.cost + 0.5)), W, W, W, W, W, W)
 		end
 		GameTooltip:AddDoubleLine("Profit per craft", ns.Money(math.floor(e.profit + 0.5)), 0.25, 1, 0.25, 0.25, 1, 0.25)
+		if e.risk then
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddLine("Risky price: it may not sell for this", 1, 0.6, 0.2)
+			for _, w in ipairs(e.risk) do GameTooltip:AddLine("- " .. w, 1, 0.8, 0.55, true) end
+			GameTooltip:AddLine("Make one or two and see if they sell before making more (the button stops at 2).", 0.8, 0.8, 0.8, true)
+		end
 		if e.demand or e.out then
 			GameTooltip:AddLine("Demand: " .. ns.DemandText(e.demand or (e.out and ns.Demand(e.out))) .. (e.meh and " (slow seller)" or ""), 0.8, 0.8, 0.8, true)
 		end
@@ -340,6 +377,54 @@ local function SetHeader(r, text)
 	r.icon:Hide() r.text:Hide() r.one:Hide() r.all:Hide()
 	r.header:SetText(text)
 	r.header:Show()
+end
+
+-- panel height: the classic fixed size beside the window; docked above / below it, as tall as the
+-- rows shown, never more than the room on screen (scrolls when that's too small)
+local TOP, FOOT = 30, 54
+Fit = function(p)
+	if not p.scroll then return end
+	local need = p.contentH or (p.nItems or ROWS) * 23
+	local h = TOP + ROWS * 23 + FOOT
+	if ns.PanelWide and ns.PanelWide(p) then
+		h = TOP + need + FOOT
+		local room = ns.PanelRoom(p)
+		p.ccRoom = room
+		if room and h > room then h = math.max(room, TOP + 23 + FOOT) end
+	end
+	p:SetHeight(h)
+	local over = need > h - TOP - FOOT + 1
+	p.scroll.ScrollBar:SetShown(over)
+	p.scroll:SetPoint("BOTTOMRIGHT", over and -30 or -10, FOOT)
+	p.content:SetHeight(math.max(need, 1))
+	if not over then p.scroll:SetVerticalScroll(0) end
+end
+
+-- stack the rows; a row is as tall as its text needs (long "Make gold" lines wrap instead of
+-- being cut off), then fit the panel to them
+LayoutRows = function()
+	if not panel or not panel.content or panel.laying then return end
+	panel.laying = true
+	local w = panel.content:GetWidth()
+	local y = 0
+	for i = 1, ROWS do
+		local r = rows[i]
+		if r and r:IsShown() then
+			local h = 22
+			if r.text:IsShown() then
+				r.text:SetWidth(math.max(w - 22 - 96, 60))
+				h = math.max(22, math.ceil(r.text:GetStringHeight()) + 6)
+			end
+			r:SetHeight(h)
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, -y)
+			r:SetPoint("TOPRIGHT", panel.content, "TOPRIGHT", 0, -y)
+			y = y + h + 1
+		end
+	end
+	panel.contentH = y
+	Fit(panel)
+	panel.laying = nil
 end
 
 function ns.RefreshCraftPanel()
@@ -383,10 +468,9 @@ function ns.RefreshCraftPanel()
 		local linked = (T.IsTradeSkillLinked and T.IsTradeSkillLinked()) or (T.IsNPCCrafting and T.IsNPCCrafting())
 		panel.buy:SetShown(prof and not linked and ns.HasProf(prof))
 	end
+	panel.nItems = math.min(#items, ROWS)
 	for i = 1, ROWS do
 		local r = rows[i] or MakeRow(i)
-		r:ClearAllPoints()
-		r:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -30 - (i - 1) * 23)
 		local e = items[i]
 		if not e then r:Hide()
 		else
@@ -394,6 +478,7 @@ function ns.RefreshCraftPanel()
 			if e.header then SetHeader(r, e.header) else SetRow(r, e) end
 		end
 	end
+	LayoutRows()
 end
 
 local function Build()
@@ -414,6 +499,19 @@ local function Build()
 	guide:SetText("Guide")
 	guide:SetPoint("TOPRIGHT", -8, -6)
 	guide:SetScript("OnClick", function() ns.Toggle("guide", (CurrentProf())) end)
+	panel.scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+	panel.scroll:SetPoint("TOPLEFT", 10, -TOP)
+	panel.scroll:SetPoint("BOTTOMRIGHT", -10, FOOT)
+	panel.content = CreateFrame("Frame", nil, panel.scroll)
+	panel.content:SetSize(360, 1)
+	panel.scroll:SetScrollChild(panel.content)
+	panel.scroll:HookScript("OnSizeChanged", function(_, w)
+		if math.abs(panel.content:GetWidth() - w) < 0.5 then return end
+		panel.content:SetWidth(w)
+		LayoutRows()   -- text wraps differently at the new width
+	end)
+	panel.ccSideHeight = TOP + ROWS * 23 + FOOT
+	ns.MakeDockable(panel, "craft", "craftPanelPos", "TR", Fit):SetPoint("RIGHT", guide, "LEFT", -36, 0)
 	panel.foot = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	panel.foot:SetPoint("BOTTOMLEFT", 10, 36)
 	panel.buy = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -423,13 +521,14 @@ local function Build()
 	panel.buy:SetScript("OnClick", function() ns.BuyReagents((CurrentProf())) end)
 	panel.buy:SetScript("OnEnter", function(self) ns.ReagentTooltip(self, (CurrentProf())) end)
 	panel.buy:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	ns.MakeScalable(panel, "craft")
 	panel:Hide()
 end
 
 local function Place()
 	local p = Parent()
-	panel:ClearAllPoints()
-	if p then panel:SetPoint("TOPLEFT", p, "TOPRIGHT", 4, 0) else panel:SetPoint("CENTER") end
+	ns.AttachTo(panel, p)
+	ns.DockPanel(panel, p)
 end
 
 function ns.ToggleCraftPanel(show)
@@ -455,7 +554,6 @@ local function ShowToggle()
 		toggle:SetSize(110, 22)
 		toggle:SetText("CowCraft")
 		toggle:SetPoint("TOPRIGHT", p, "TOPRIGHT", -60, -1)
-		toggle:SetFrameStrata("HIGH")
 		toggle:SetScript("OnClick", function() ns.ToggleCraftPanel() end)
 		toggle:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -466,6 +564,7 @@ local function ShowToggle()
 		toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		p:HookScript("OnHide", function() if panel then panel:Hide() end end)
 	end
+	toggle:SetFrameLevel(p:GetFrameLevel() + 30)
 	toggle:Show()
 	if ns.db.settings.craftPanel ~= false then ns.ToggleCraftPanel(true) end
 end
@@ -644,13 +743,22 @@ function ns.BuyReagents(prof)
 		ns.say("nothing to buy here: you already have the reagents you need, or this vendor doesn't sell them." .. (#notes > 0 and (" " .. table.concat(notes, "; ")) or ""))
 		return
 	end
-	local parts = {}
-	for _, e in ipairs(plan) do table.insert(parts, ns.ItemName(e.id) .. " x" .. (e.lots * e.per) .. " (" .. ns.Money(e.cost) .. ")") end
+	local rows = {}
+	for _, e in ipairs(plan) do table.insert(rows, { id = e.id, cells = { ns.ItemCell(e.id), "x" .. (e.lots * e.per), ns.Money(e.cost) } }) end
 	local money = GetMoney and GetMoney() or 0
-	local text = ("CowCraft: buy these from the vendor for %s?\n\n%s%s%s"):format(ns.Money(total), table.concat(parts, "\n"),
-		#notes > 0 and ("\n\n" .. table.concat(notes, "\n")) or "",
-		total > money and "\n\n|cffff5050You don't have enough gold for all of it; I'll buy in this order until it runs out.|r" or "")
-	ns.Confirm(text, function()
+	local warn = {}
+	for _, n in ipairs(notes) do table.insert(warn, n) end
+	if total > money then table.insert(warn, "|cffff5050You don't have enough gold for all of it; I'll buy in this order until it runs out.|r") end
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Misc_Bag_09",
+		title = "Buy vendor reagents",
+		sub = "Just enough for your current steps and suggested crafts, minus what you already have.",
+		cols = { { "Item", 240 }, { "Amount", 70, "RIGHT" }, { "Cost", 100, "RIGHT" } },
+		rows = rows,
+		foot = "Total: " .. ns.Money(total) .. "   |cffa0a0a0(you have " .. ns.Money(money) .. ")|r",
+		note = #warn > 0 and table.concat(warn, "\n") or nil,
+		accept = "Buy",
+		onAccept = function()
 		local queue = {}
 		for _, e in ipairs(plan) do
 			local maxStack = (GetMerchantItemMaxStack and GetMerchantItemMaxStack(e.index)) or 1
@@ -683,7 +791,8 @@ function ns.BuyReagents(prof)
 			C_Timer.After(0.3, step)
 		end
 		step()
-	end)
+	end,
+	})
 end
 
 -- a matching button on the vendor window itself
@@ -695,7 +804,7 @@ local function MerchantButton()
 		mbtn:SetSize(130, 22)
 		mbtn:SetText("CowCraft: reagents")
 		mbtn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -30, -28)
-		mbtn:SetFrameStrata("HIGH")
+		mbtn:SetFrameLevel(MerchantFrame:GetFrameLevel() + 30)
 		mbtn:SetScript("OnClick", function() ns.BuyReagents(ns.BuyProf()) end)
 		mbtn:SetScript("OnEnter", function(self) ns.ReagentTooltip(self, ns.BuyProf()) end)
 		mbtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -716,7 +825,7 @@ function ns.VendorSellButton()
 		sbtn:SetSize(130, 22)
 		sbtn:SetText("CowCraft: sell spare")
 		sbtn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -164, -28)
-		sbtn:SetFrameStrata("HIGH")
+		sbtn:SetFrameLevel(MerchantFrame:GetFrameLevel() + 30)
 		sbtn:SetScript("OnClick", function() ns.SellSpareToVendor() end)
 		sbtn:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -739,9 +848,21 @@ function ns.SellSpareToVendor()
 		per[st.id] = per[st.id] + st.count
 		total = total + (ns.VendorPrice(st.id) or 0) * st.count
 	end
-	local parts = {}
-	for _, id in ipairs(order) do table.insert(parts, ns.ItemName(id) .. " x" .. per[id]) end
-	ns.Confirm(("CowCraft: sell these to the vendor for about %s?\n\n%s"):format(ns.Money(total), table.concat(parts, ", ")), function()
+	local rows = {}
+	for _, id in ipairs(order) do
+		local v = ns.VendorPrice(id)
+		table.insert(rows, { id = id, cells = { ns.ItemCell(id), "x" .. per[id], v and ns.Money(v * per[id]) or "|cffa0a0a0?|r" } })
+	end
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Misc_Coin_01",
+		title = "Sell spare mats to this vendor",
+		sub = "These pay more here than on the auction house.",
+		cols = { { "Item", 240 }, { "Amount", 70, "RIGHT" }, { "You get", 100, "RIGHT" } },
+		rows = rows,
+		foot = "About " .. ns.Money(total) .. " in total.",
+		note = "Never tools, held items, or anything your steps or crafts need. You can buy back from the vendor if you change your mind.",
+		accept = "Sell",
+		onAccept = function()
 		selling = { i = 0 }
 		local function step()
 			selling.i = selling.i + 1
@@ -757,7 +878,8 @@ function ns.SellSpareToVendor()
 			C_Timer.After(0.25, step)
 		end
 		step()
-	end)
+	end,
+	})
 end
 
 local mev = CreateFrame("Frame")

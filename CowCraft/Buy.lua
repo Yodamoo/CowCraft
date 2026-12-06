@@ -17,14 +17,18 @@ local function Cur() return q and q.list[q.i] end
 
 -- missing mats for every crafting profession of this character: this step, or the route to 300.
 -- The same item for two professions counts once, at the larger amount (never buys too much).
+-- only: a profession, a set of them, false for all, nil for ns.BuyFocus(). Mats for what you're
+-- leveling (bank Withdraw buttons) come first.
 function ns.AHBuyList(all, only)
-	if only == nil then only = ns.BuyProf() end
+	if only == nil then only = ns.BuyFocus() end
 	if only == false then only = nil end
+	if type(only) == "string" then only = { [only] = true } end
+	local lead = ns.BankFocus and ns.BankFocus() or {}
 	local c = ns.db.chars[ns.charKey]
 	local by, order = {}, {}
 	for prof in pairs(c and c.profs or {}) do
 		local p = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
-		if ns.CRAFT_GUIDES[p] and (not only or only == p) then
+		if ns.CRAFT_GUIDES[p] and (not only or only[p]) then
 			local pr = c.profs[prof]
 			local capped = pr.max and pr.max < 300 and pr.skill >= pr.max
 			if not capped then
@@ -36,10 +40,17 @@ function ns.AHBuyList(all, only)
 						table.insert(order, e)
 					end
 					e.qty = math.max(e.qty, it.qty)
+					if lead[p] then e.lead = true end
 				end
 			end
 		end
 	end
+	-- leveling professions first, keeping each profession's own order
+	for i, e in ipairs(order) do e.n = i end
+	table.sort(order, function(x, y)
+		if (x.lead or false) ~= (y.lead or false) then return x.lead == true end
+		return x.n < y.n
+	end)
 	return order
 end
 
@@ -73,7 +84,7 @@ local function Advance()
 	q.i = q.i + 1
 	q.unit, q.total, q.avail, q.availCost = nil, nil, nil, nil
 	if q.i > #q.list then
-		ns.say(("shopping done: bought %d item%s for %s."):format(q.bought, q.bought == 1 and "" or "s", ns.Money(q.spent)))
+		ns.say(("shopping done: bought %d item%s for %s."):format(q.bought, q.bought == 1 and "" or "s", ns.Coins(q.spent)))
 		q = nil
 		ns.ClearPrices() ns.cache = nil
 		if ns.Changed then ns.Changed() end
@@ -144,7 +155,7 @@ local function OnSuccess()
 	local it = Cur()
 	q.bought = q.bought + q.buyQty
 	q.spent = q.spent + (q.total or 0)
-	ns.say(("bought %d %s for %s."):format(q.buyQty, ns.ItemLink(it.id), ns.Money(q.total or 0)))
+	ns.say(("bought %d %s for %s."):format(q.buyQty, ns.ItemLink(it.id), ns.Coins(q.total or 0)))
 	q.force = nil
 	-- still short (the max price stopped us)? say so, then go on
 	it.qty = it.qty - q.buyQty
@@ -160,31 +171,154 @@ local function OnFail()
 	Update()
 end
 
+local Quality, Icon = ns.QualityColor, ns.ItemIcon
+local function ShowDialog(t) return ns.Dialog(t) end
+
+-- ---------------------------------------------------------------------------
+-- Purchases still in the mailbox: CowCraft counts bags and bank, not mail, so anything you just
+-- bought would be bought again. Every AH purchase (CowCraft's, Auctionator's or Blizzard's) is
+-- remembered until a mailbox visit shows no "auction won" mail left.
+-- ---------------------------------------------------------------------------
+
+local function Pending()
+	local c = ns.db and ns.db.chars and ns.db.chars[ns.charKey]
+	if not c then return {} end
+	c.ahPending = c.ahPending or {}
+	return c.ahPending
+end
+
+local lastQuote
+if C_AuctionHouse and hooksecurefunc then
+	pcall(hooksecurefunc, C_AuctionHouse, "ConfirmCommoditiesPurchase", function(id, qty) lastQuote = { id = id, qty = qty } end)
+	pcall(hooksecurefunc, C_AuctionHouse, "PlaceBid", function() lastQuote = { item = true } end)
+end
+
+local function Have(id)
+	return (GetItemCount and GetItemCount(id, true)) or 0   -- bags + bank
+end
+
+-- a commodity purchase fires both COMMODITY_PURCHASE_SUCCEEDED and AUCTION_HOUSE_PURCHASE_COMPLETED:
+-- count it once (the second one finds no pending quote and is ignored)
+local function RememberPurchase()
+	local qd = lastQuote
+	lastQuote = nil
+	if not qd then return end
+	local p = Pending()
+	if qd.id then
+		for _, e in ipairs(p) do
+			if e.id == qd.id then e.qty, e.t = (e.qty or 0) + (qd.qty or 0), time() return end
+		end
+	end
+	-- remember how many you had, so the entry clears once they're in your bags or bank
+	table.insert(p, { id = qd.id, qty = qd.qty, t = time(), item = qd.item, had = qd.id and Have(qd.id) or nil })
+end
+
+-- drop purchases that have arrived in your bags or bank (and blanks left by older versions)
+local function Prune()
+	local p = Pending()
+	for i = #p, 1, -1 do
+		local e = p[i]
+		if not e.id and not e.item then table.remove(p, i)
+		elseif e.id and e.had and e.qty and Have(e.id) >= e.had + e.qty then table.remove(p, i) end
+	end
+end
+
+local function Ago(t)
+	local s = time() - (t or time())
+	if s < 90 then return "just now" end
+	if s < 3600 then return math.floor(s / 60) .. " min ago" end
+	if s < 86400 then return math.floor(s / 3600) .. " h ago" end
+	return math.floor(s / 86400) .. " days ago"
+end
+
+-- warn before shopping when purchases are still in the mailbox; then(): carry on
+local function MailCheck(thenDo)
+	Prune()
+	local p = Pending()
+	if #p == 0 then return thenDo() end
+	local rows, other = {}, 0
+	for _, e in ipairs(p) do
+		if e.id then
+			table.insert(rows, { id = e.id, cells = { Quality(e.id) .. ns.ItemName(e.id) .. "|r", e.qty and ("x" .. e.qty) or "", "|cffa0a0a0" .. Ago(e.t) .. "|r" } })
+		else other = other + 1 end
+	end
+	if other > 0 then table.insert(rows, { cells = { "|cffa0a0a0" .. other .. " other purchase" .. (other == 1 and "" or "s") .. "|r", "", "" } }) end
+	ShowDialog({
+		icon = "Interface\\Icons\\INV_Letter_15",
+		title = "Check your mail first!",
+		sub = "You bought these on the auction house and they're still waiting in your mailbox.",
+		cols = { { "Item", 250 }, { "Bought", 70, "RIGHT" }, { "When", 100, "RIGHT" } },
+		rows = rows,
+		foot = "CowCraft only counts what's in your bags and bank, so it would buy these again.",
+		note = "Take them out of the mailbox and this warning goes away by itself. Shop anyway if you're sure.",
+		accept = "Shop anyway",
+		onAccept = function() wipe(p) thenDo() end,
+	})
+end
+
+local mailEv = CreateFrame("Frame")
+local wonLeft
+for _, e in ipairs({ "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "COMMODITY_PURCHASE_SUCCEEDED", "AUCTION_HOUSE_PURCHASE_COMPLETED" }) do
+	pcall(mailEv.RegisterEvent, mailEv, e)
+end
+mailEv:SetScript("OnEvent", function(_, event)
+	if event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
+		RememberPurchase()
+		if Update then Update() end
+	elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
+		-- count the "auction won" mails still in the inbox
+		local n = GetInboxNumItems and GetInboxNumItems() or 0
+		local won = 0
+		for i = 1, n do
+			local kind = GetInboxInvoiceInfo and GetInboxInvoiceInfo(i)
+			if kind == "buyer" then won = won + 1 end
+		end
+		wonLeft = won
+	elseif event == "MAIL_CLOSED" then
+		if wonLeft == 0 then wipe(Pending()) else Prune() end
+		wonLeft = nil
+	end
+end)
+
 function ns.StartBuying(all)
 	if ns.ScanRunning and ns.ScanRunning() then return ns.say("wait for the price scan to finish (or cancel it) first.") end
+	MailCheck(function()
 	local list = ns.AHBuyList(all)
 	if #list == 0 then
 		return ns.say("nothing to buy: you have the mats for " .. (all and "the rest of your routes" or "your current steps") .. " (vials, thread and other vendor items aren't included).")
 	end
-	local lines, total, unknown = {}, 0, 0
-	for i, it in ipairs(list) do
-		if it.price then total = total + it.price * it.qty else unknown = unknown + 1 end
-		if i <= 14 then
-			table.insert(lines, ("%s x%d  %s"):format(ns.ItemName(it.id), it.qty, it.cap and ("max " .. ns.Money(it.cap) .. " each") or "|cffff5050no price: you check it before paying|r"))
-		end
+	local rows, total, unknown = {}, 0, 0
+	for _, it in ipairs(list) do
+		local est = it.price and it.price * it.qty
+		if est then total = total + est else unknown = unknown + 1 end
+		table.insert(rows, { id = it.id, cells = {
+			Quality(it.id) .. ns.ItemName(it.id) .. "|r",
+			"x" .. it.qty,
+			it.price and ns.Coins(it.price) or "|cffff5050no price|r",
+			it.cap and ns.Coins(it.cap) or "|cffa0a0a0-|r",
+			est and ns.Coins(est) or "|cffa0a0a0?|r",
+		} })
 	end
-	if #list > 14 then table.insert(lines, "and " .. (#list - 14) .. " more") end
-	ns.Confirm(("CowCraft: shop for %s (" .. ns.BuyProfLabel() .. ")?\n\n%s\n\nAbout %s total%s. Nothing is bought until you click Confirm on each item, and never above the max price unless you click Buy anyway."):format(
-		all and "the route to 300" or "your current steps", table.concat(lines, "\n"), ns.Money(total), unknown > 0 and (" + " .. unknown .. " without a price") or ""),
-		function()
+	ShowDialog({
+		icon = "Interface\\Icons\\INV_Misc_Coin_02",
+		title = "Shop for " .. (all and "the route to 300" or "your current steps"),
+		sub = "For " .. ns.BuyProfLabel() .. ": " .. #list .. " item" .. (#list == 1 and "" or "s") .. " missing.",
+		cols = { { "Item", 190 }, { "Need", 50, "RIGHT" }, { "Usual", 90, "RIGHT" }, { "Max each", 90, "RIGHT" }, { "About", 100, "RIGHT" } },
+		rows = rows,
+		foot = "About " .. ns.Coins(total, 14) .. " in total" .. (unknown > 0 and ("|cffff5050 + " .. unknown .. " without a price|r") or "") .. ".",
+		note = "Nothing is bought until you click Confirm on each item, and never above the max price unless you click Buy anyway. Hover an item for its tooltip.",
+		accept = "Start shopping",
+		onAccept = function()
 			q = { list = list, i = 0, bought = 0, spent = 0, all = all }
 			Advance()
-		end)
+		end,
+	})
+	end)
 end
 
 function ns.StopBuying()
 	if q then
-		ns.say(("shopping stopped: bought %d item%s for %s."):format(q.bought, q.bought == 1 and "" or "s", ns.Money(q.spent)))
+		ns.say(("shopping stopped: bought %d item%s for %s."):format(q.bought, q.bought == 1 and "" or "s", ns.Coins(q.spent)))
 		if q.state == "quote" or q.state == "confirm" or q.state == "toohigh" then pcall(AH().CancelCommoditiesPurchase) end
 	end
 	q = nil
@@ -224,7 +358,7 @@ local function Build(panel)
 	title:SetPoint("TOPLEFT", 10, top - 8)
 	title:SetText("Buy missing mats")
 	ui.prof = Btn(panel, "For: all", 150,
-		"Which profession to buy for. Click to switch between your professions and all of them. Bank Withdraw and the vendor reagent button use the same choice.",
+		"Which profession to buy for. Starts with what you're leveling (the professions whose Withdraw button you used at the bank). Click to switch between your professions and all of them; with all, what you're leveling comes first.",
 		function() ns.CycleBuyProf() Update() if ns.UpdateBankPanel then ns.UpdateBankPanel() end end)
 	ui.prof:SetHeight(20)
 	ui.prof:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -10, top - 4)
@@ -272,7 +406,12 @@ Update = function()
 		ui.step:Show() ui.route:Show()
 		local ok, now = pcall(ns.AHBuyList, false)
 		local ok2, all = pcall(ns.AHBuyList, true)
-		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your " .. (ns.BuyProf() and (ns.BuyProf() .. " ") or "") .. "current steps|r" .. (ok2 and (", " .. #all .. " for the route to 300") or "") .. ".")
+		Prune()
+		local waiting = #Pending()
+		if waiting > 0 then
+			ui.cap:SetText("|cffffd100" .. waiting .. " purchase" .. (waiting == 1 and " is" or "s are") .. " waiting in your mailbox: collect before shopping.|r")
+		end
+		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your " .. (ns.BuyFocus() and (ns.BuyProfLabel() .. " ") or "") .. "current steps|r" .. (ok2 and (", " .. #all .. " for the route to 300") or "") .. ".")
 			or (GOOD .. "You have the mats for your current steps.|r" .. ((ok2 and #all > 0) and (" " .. #all .. " missing for the route to 300.") or "")))
 		return
 	end
@@ -287,20 +426,20 @@ Update = function()
 		txt = DIM .. (s == "wait" and "waiting for the price scan..." or "looking it up...") .. "|r"
 		label, enabled = "Looking...", false
 	elseif s == "ready" then
-		txt = ("%d available for ~%s%s"):format(q.avail, ns.Money(q.availCost), q.avail < it.qty and (BAD .. " (only these are under your max price)|r") or "")
-		label = ("Buy %d (~%s)"):format(q.avail, ns.Money(q.availCost))
+		txt = ("%d available for ~%s%s"):format(q.avail, ns.Coins(q.availCost), q.avail < it.qty and (BAD .. " (only these are under your max price)|r") or "")
+		label = ("Buy %d (~%s)"):format(q.avail, ns.Coins(q.availCost, 10))
 	elseif s == "quote" then
 		txt, label, enabled = DIM .. "getting the exact price...|r", "Please wait...", false
 	elseif s == "confirm" then
-		txt = ("Exact price: %s for %d (%s each)."):format(ns.Money(q.total or 0), q.buyQty, ns.Money(q.unit or 0))
-		label = "Confirm " .. ns.Money(q.total or 0)
+		txt = ("Exact price: %s for %d (%s each)."):format(ns.Coins(q.total or 0), q.buyQty, ns.Coins(q.unit or 0))
+		label = "Confirm " .. ns.Coins(q.total or 0, 10)
 	elseif s == "toohigh" then
-		txt = BAD .. ("The price went up to %s each (your max is %s)."):format(ns.Money(q.unit or 0), ns.Money(it.cap or 0)) .. "|r"
+		txt = BAD .. ("The price went up to %s each (your max is %s)."):format(ns.Coins(q.unit or 0), ns.Coins(it.cap or 0)) .. "|r"
 		label = "Buy anyway"
 	elseif s == "buying" then
 		txt, label, enabled = DIM .. "buying...|r", "Buying...", false
 	elseif s == "pricey" then
-		txt = BAD .. ("None under your max (%s). Cheapest is %s each."):format(ns.Money(it.cap or 0), ns.Money(q.cheapest or 0)) .. "|r Skip it, or ignore the max."
+		txt = BAD .. ("None under your max (%s). Cheapest is %s each."):format(ns.Coins(it.cap or 0), ns.Coins(q.cheapest or 0)) .. "|r Skip it, or ignore the max."
 		label = "Ignore max price"
 	elseif s == "none" then
 		txt, label = BAD .. "None for sale right now.|r", "Look again"
@@ -327,7 +466,7 @@ local function OnEvent(_, event, a1, a2)
 	elseif event == "COMMODITY_PRICE_UNAVAILABLE" or event == "COMMODITY_PURCHASE_FAILED" then OnFail()
 	elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then OnSuccess()
 	elseif event == "AUCTION_HOUSE_CLOSED" then
-		if q then ns.say(("auction house closed: shopping stopped after %d item%s (%s)."):format(q.bought, q.bought == 1 and "" or "s", ns.Money(q.spent))) end
+		if q then ns.say(("auction house closed: shopping stopped after %d item%s (%s)."):format(q.bought, q.bought == 1 and "" or "s", ns.Coins(q.spent))) end
 		q = nil
 	end
 end

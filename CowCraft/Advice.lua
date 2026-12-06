@@ -194,6 +194,14 @@ function ns.BuyProf()
 	local mine = {}
 	for _, p in ipairs(ns.MyCraftProfs()) do mine[p] = true end
 	if pick and mine[pick] then return pick end
+	-- what you're leveling (bank Withdraw buttons), when it's one profession
+	local focus = ns.BankFocus and ns.BankFocus()
+	if focus then
+		local only
+		for p in pairs(focus) do if only then only = nil break end only = p end
+		if only then return only end
+		return nil
+	end
 	local last = st.lastProf and st.lastProf[ns.charKey]
 	if last and mine[last] then return last end
 	return nil
@@ -212,7 +220,25 @@ function ns.CycleBuyProf()
 	return ns.BuyProf()
 end
 
+-- the professions to buy for: the "For:" button's pick, else what you're leveling (bank), else the
+-- last profession window you opened. A set of names, or nil for all of them.
+function ns.BuyFocus()
+	local st = ns.db.settings
+	local pick = st.buyProf and st.buyProf[ns.charKey]
+	if pick == "all" then return nil end
+	local p = ns.BuyProf()
+	if p then return { [p] = true } end
+	return ns.BankFocus and ns.BankFocus() or nil
+end
+
 function ns.BuyProfLabel()
+	local f = ns.BuyFocus()
+	if f then
+		local names = {}
+		for p in pairs(f) do table.insert(names, p) end
+		table.sort(names)
+		return table.concat(names, " + ")
+	end
 	local p = ns.BuyProf()
 	if p then return p end
 	return #ns.MyCraftProfs() > 1 and "all professions" or (ns.MyCraftProfs()[1] or "all professions")
@@ -280,6 +306,47 @@ function ns.RecipeMatCost(mats)
 	return cost
 end
 
+-- Is this item's price likely an asking price nobody pays? Without TSM's sale data, CowCraft
+-- looks for the usual signs: gear listed far above its vendor value (crafted gear rarely sells
+-- that high), only a listing or two (one seller's price), a sudden jump over recent scans, nothing
+-- selling between scans, or a profit far above the mats' cost. Returns a list of reasons, or nil.
+local RISK_VENDOR_X, RISK_JUMP_X, RISK_PROFIT_X = 8, 2, 5
+function ns.PriceRisk(id, cost)
+	local price = id and ns.Price(id)
+	if not price then return nil end
+	local why = {}
+	local classID = select(6, ns.GetItemInfoInstant(id))
+	local vendor = ns.VendorPrice(id)
+	if (classID == 2 or classID == 4) and vendor and price >= vendor * RISK_VENDOR_X then
+		table.insert(why, ("listed at %dx its vendor price: crafted gear rarely sells that high"):format(math.floor(price / vendor + 0.5)))
+	end
+	local _, age, own
+	if ns.OwnPrice then _, age, own = ns.OwnPrice(id) end
+	if own and age and age < 48 * 3600 then
+		if own.n and own.n > 0 and own.n <= 2 then
+			table.insert(why, own.n == 1 and "only 1 auction up: the price is one seller's asking price" or "only 2 auctions up: the price is what a couple of sellers ask")
+		end
+		local h = own.h
+		if h and #h >= 4 and own.min then
+			local past = {}
+			for i = 1, #h - 1 do if (h[i][3] or 0) > 0 then table.insert(past, h[i][3]) end end
+			table.sort(past)
+			local med = past[math.ceil(#past / 2)]
+			if med and own.min >= med * RISK_JUMP_X then
+				table.insert(why, ("jumped to %dx its usual price in your recent scans (usually %s)"):format(math.floor(own.min / med + 0.5), ns.Money(med)))
+			end
+		end
+	end
+	local d = ns.Demand(id)
+	if d and d.local_ and d.perDay == 0 and (d.listed or 0) > 0 then
+		table.insert(why, "none of the listings sold between your scans")
+	end
+	if cost and cost > 0 and price >= cost * RISK_PROFIT_X then
+		table.insert(why, ("sells for %dx the mats' cost: that's usually an asking price, not a selling price"):format(math.floor(price / cost + 0.5)))
+	end
+	return #why > 0 and why or nil
+end
+
 function ns.GoodProfit(profit, cost)
 	return profit and cost and profit >= 10 and profit >= cost * 0.10 or false
 end
@@ -300,23 +367,39 @@ function ns.GoldCrafts(key)
 					local d = ns.Demand(rec.out)
 					local dead = d and (d.slow or (d.cap and d.cap <= 0))
 					if ns.GoodProfit(profit, cost) and not dead then
-						table.insert(out, { rid = rid, rec = rec, prof = prof, profit = profit, made = made,
-							cap = d and d.cap and math.max(math.floor(d.cap / made), 1) or nil })
+						local risk = ns.PriceRisk(rec.out, cost / made)
+						local cap = d and d.cap and math.max(math.floor(d.cap / made), 1) or nil
+						-- risky price: only a couple, to test the market
+						if risk then cap = math.min(cap or 2, 2) end
+						table.insert(out, { rid = rid, rec = rec, prof = prof, profit = profit, made = made, cap = cap, risk = risk })
 					end
 				end
 			end
 		end
 	end
-	table.sort(out, function(a, b) return a.profit > b.profit end)
+	table.sort(out, function(a, b)
+		if (a.risk ~= nil) ~= (b.risk ~= nil) then return b.risk ~= nil end
+		return a.profit > b.profit
+	end)
 	return out
 end
 
 
-function ns.Money(c)
-	if not c then return "?" end
-	if GetCoinTextureString then return GetCoinTextureString(math.floor(c + 0.5)) end
-	local g, s, cp = math.floor(c / 10000), math.floor(c / 100) % 100, math.floor(c) % 100
-	return (g > 0 and (g .. "g ") or "") .. ((g > 0 or s > 0) and (s .. "s ") or "") .. cp .. "c"
+-- money everywhere in CowCraft: coin icons and coin-coloured numbers (see ns.Coins below)
+function ns.Money(c) return ns.Coins(c) end
+
+-- money with coin icons and coin-coloured numbers (works without GetCoinTextureString)
+local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:%d:%d:1:0|t"   -- size 0 = the text's height
+function ns.Coins(c, size)
+	if not c then return "|cffa0a0a0?|r" end
+	c = math.floor(c + 0.5)
+	size = size or 0
+	local g, s, cp = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+	local out = {}
+	if g > 0 then table.insert(out, "|cffffd700" .. (BreakUpLargeNumbers and BreakUpLargeNumbers(g) or g) .. "|r" .. COIN:format("Gold", size, size)) end
+	if s > 0 then table.insert(out, "|cffd8d8e0" .. s .. "|r" .. COIN:format("Silver", size, size)) end
+	if cp > 0 or #out == 0 then table.insert(out, "|cffeda55f" .. cp .. "|r" .. COIN:format("Copper", size, size)) end
+	return table.concat(out, " ")
 end
 
 -- ---------------------------------------------------------------------------
@@ -695,12 +778,20 @@ function ns.LiveRecipes(key, prof)
 				local have = ns.Owned(m[1])
 				can = math.min(can, math.floor(have / m[2]))
 			end
-			table.insert(list, { rid = rid, rec = rec, can = can })
+			-- real cost of a skill-up: mats minus what the product brings back (AH or vendor)
+			local net = ns.RecipeMatCost(rec.mats)
+			if net and rec.out then
+				net = net - math.max(ns.NetSale(rec.out, ns.Price(rec.out)) or 0, ns.VendorPrice(rec.out) or 0) * (rec.made or 1)
+			end
+			table.insert(list, { rid = rid, rec = rec, can = can, net = net })
 		end
 	end
 	table.sort(list, function(a, b)
 		if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
 		if a.rec.diff ~= b.rec.diff then return a.rec.diff < b.rec.diff end
+		-- same difficulty: cheapest skill-up first, unknown prices last (same rule as the crafting panel)
+		if (a.net ~= nil) ~= (b.net ~= nil) then return a.net ~= nil end
+		if a.net and a.net ~= b.net then return a.net < b.net end
 		return a.can > b.can
 	end)
 	return list, r.at, r.when
@@ -722,6 +813,73 @@ end
 function ns.IsMaterialItem(id)
 	local a = ns.Analyze()
 	return IsMaterial(id, a.recipeMats)
+end
+
+-- ---------------------------------------------------------------------------
+-- Map pins: coordinates in the guide are links; clicking one puts the game's map pin there
+-- (tracked on screen), and a TomTom arrow too when TomTom is installed.
+-- ---------------------------------------------------------------------------
+
+local zoneMaps
+-- the map for a zone as the data writes it: "Goldshire, Elwynn Forest", "Tanaris (Gadgetzan)",
+-- "Stormwind" (the map is "Stormwind City")
+function ns.ZoneMapID(zone)
+	if not (zone and C_Map and C_Map.GetMapChildrenInfo) then return nil end
+	if not zoneMaps then
+		zoneMaps = {}
+		for _, root in ipairs({ 946, 947 }) do
+			for _, m in ipairs(C_Map.GetMapChildrenInfo(root, nil, true) or {}) do
+				local n = m.name and m.name:lower()
+				-- zones and cities over continents and dungeons when names clash
+				if n and (not zoneMaps[n] or m.mapType == 3) then zoneMaps[n] = m.mapID end
+			end
+		end
+	end
+	local z = zone:gsub("%b()", ""):match("([^,]+)%s*$")
+	z = z and z:match("^%s*(.-)%s*$"):lower()
+	if not z or z == "" then return nil end
+	if zoneMaps[z] then return zoneMaps[z] end
+	for n, id in pairs(zoneMaps) do
+		if n:sub(1, #z + 1) == z .. " " then return id end   -- "stormwind" -> "stormwind city"
+	end
+end
+
+local pins, pinKeys = {}, {}
+-- "(x, y)" as a clickable link that pins name's spot in zone
+function ns.PinLink(name, zone, x, y)
+	if not (x and y) or x < 0 or y < 0 then return "" end   -- -1 = inside a dungeon
+	local key = (name or "") .. "|" .. (zone or "") .. "|" .. x .. "|" .. y
+	local n = pinKeys[key]
+	if not n then
+		table.insert(pins, { name = name, zone = zone, x = x, y = y })
+		n = #pins
+		pinKeys[key] = n
+	end
+	return ("|cff66bbff|Hcowcraft:pin:%d|h(%s, %s)|h|r"):format(n, x, y)
+end
+
+function ns.PinInfo(n) return pins[tonumber(n)] end
+
+function ns.SetPin(n)
+	local p = pins[tonumber(n)]
+	if not p then return end
+	local map = ns.ZoneMapID(p.zone)
+	local where = (p.name and (p.name .. ", ") or "") .. (p.zone or "?") .. " (" .. p.x .. ", " .. p.y .. ")"
+	if not map then return ns.say("couldn't find " .. (p.zone or "that zone") .. " on the map. It's at " .. where .. ".") end
+	local done = false
+	if TomTom and TomTom.AddWaypoint then
+		pcall(TomTom.AddWaypoint, TomTom, map, p.x / 100, p.y / 100, { title = p.name or "CowCraft", from = "CowCraft" })
+		done = true
+	end
+	if C_Map.SetUserWaypoint and UiMapPoint and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(map)) then
+		local ok = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(map, p.x / 100, p.y / 100))
+		if ok then
+			if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
+			done = true
+		end
+	end
+	if done then ns.say("map pin set: " .. where .. ". Open your map (M) to see it.")
+	else ns.say("couldn't set a map pin there. It's at " .. where .. ".") end
 end
 
 -- trainers that can teach a recipe needing `skill` (Forever trainers stop at their tier), for a faction
@@ -754,7 +912,7 @@ function ns.TrainerText(prof, skill, faction, minCap, max)
 	local parts = {}
 	for i = 1, math.min(max or 2, #list) do
 		local t = list[i]
-		table.insert(parts, t.name .. ", " .. t.zone .. (t.x and (" (" .. t.x .. ", " .. t.y .. ")") or ""))
+		table.insert(parts, t.name .. ", " .. t.zone .. (t.x and (" " .. ns.PinLink(t.name, t.zone, t.x, t.y)) or ""))
 	end
-	return ("an %s-level %s trainer: %s"):format(tier, prof, table.concat(parts, " or "))
+	return ("%s %s-level %s trainer: %s"):format(tier == "Journeyman" and "a" or "an", tier, prof, table.concat(parts, " or "))
 end

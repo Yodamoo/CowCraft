@@ -16,6 +16,7 @@ RecipeSources.lua
 MatSources.lua
 Core.lua
 Advice.lua
+Dialog.lua
 UI.lua
 Bank.lua
 Shop.lua

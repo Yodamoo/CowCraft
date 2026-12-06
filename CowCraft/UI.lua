@@ -1543,6 +1543,8 @@ SlashCmdList.COWCRAFT = function(msg)
 		local n = tonumber(rest)
 		if n and n >= 100 then ns.db.settings.capPct = n end
 		ns.say("shopping list price cap: " .. (ns.db.settings.capPct or 150) .. "% of the usual price.")
+	elseif cmd == "versioncheck" then
+		if ns.ToggleVersionCheck then ns.ToggleVersionCheck() end
 	elseif cmd == "scanage" then
 		local n = tonumber(rest)
 		if n and n >= 0 then ns.db.settings.scanAge = n end
@@ -1577,6 +1579,6 @@ SlashCmdList.COWCRAFT = function(msg)
 		end
 		ns.Changed()
 	else
-		ns.say("/cc opens the window. /cc guide | mats | sell | help | scan | why [item] | hold <item> [n] | unhold <item> | cap <percent> | scanage <minutes> | floor <percent> | duration <hours> | post | transmute [test|sound|snooze|on|off] | price <TSM price string> | filter on|off | tooltip | forget <name>")
+		ns.say("/cc opens the window. /cc guide | mats | sell | help | scan | why [item] | hold <item> [n] | unhold <item> | cap <percent> | scanage <minutes> | floor <percent> | duration <hours> | post | transmute [test|sound|snooze|on|off] | price <TSM price string> | filter on|off | tooltip | versioncheck | forget <name>")
 	end
 end

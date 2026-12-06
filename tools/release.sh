@@ -9,6 +9,7 @@ V="${1:?usage: tools/release.sh <version>, e.g. 1.2.0}"
 cd "$(dirname "$0")/.."
 grep -q "^## ${V}\$" CHANGELOG.md || { echo "Add a '## ${V}' section to CHANGELOG.md first."; exit 1; }
 sed -i.bak -E "s/^## Version: .*/## Version: ${V}/" CowCraft/CowCraft.toc && rm -f CowCraft/CowCraft.toc.bak
+sed -i.bak -E "s/^ns.VERSION = \"[^\"]*\"/ns.VERSION = \"${V}\"/" CowCraft/Version.lua && rm -f CowCraft/Version.lua.bak
 git add -A
 git commit -m "CowCraft ${V}"
 git push origin HEAD

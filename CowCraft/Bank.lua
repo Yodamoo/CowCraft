@@ -52,7 +52,7 @@ local function Is(only, prof)
 end
 
 -- the professions this character is leveling: the ones whose Withdraw button you used
--- (right-click a button to drop it). nil when none are marked.
+-- (click a marked button again, or right-click it, to drop it). nil when none are marked.
 local function Focus()
 	local c = ns.db.chars[ns.charKey]
 	local f = c and c.bankFocus
@@ -518,9 +518,10 @@ local function WithdrawButton(i)
 				if c then c.bankFocus = nil end
 				ns.say("cleared: Deposit keeps mats for all your professions again.")
 			else ns.DoWithdraw("all") end
-		elseif button == "RightButton" then
+		elseif button == "RightButton" or (Focus() and Focus()[p]) then
+			-- clicking a marked profession again unmarks it, so Deposit banks its mats
 			SetFocus(p, false)
-			ns.say(p .. " is no longer marked as leveling.")
+			ns.say(p .. " is no longer marked as leveling: Deposit will bank its spare mats.")
 		else
 			SetFocus(p, true)
 			ns.DoWithdraw(p)
@@ -538,7 +539,7 @@ local function WithdrawButton(i)
 			GameTooltip:SetText("Withdraw for " .. p)
 			GameTooltip:AddLine("Takes out what " .. p .. " needs for its current steps and suggested crafts, plus spare mats marked to sell on the AH. You'll see the list first.", 1, 1, 1, true)
 			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine(on and ("|cff40ff40You're leveling " .. p .. ".|r Deposit keeps its mats in your bags and banks mats only your other professions use. Right-click to stop.")
+			GameTooltip:AddLine(on and ("|cff40ff40You're leveling " .. p .. ".|r Deposit keeps its mats in your bags and banks mats only your other professions use. Click again to unmark it (nothing is withdrawn), so Deposit banks its mats too.")
 				or ("Using it marks " .. p .. " as the profession you're leveling: Deposit then keeps its mats and banks the rest."), 1, 1, 1, true)
 		end
 		GameTooltip:Show()

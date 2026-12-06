@@ -19,6 +19,16 @@ function ns.PriceSourceName()
 end
 
 local priceCache, demandCache = {}, {}
+-- items whose own-scan price was replaced by Auctionator's (the scan looked wrong): their scan data
+-- (listing counts, history) isn't trusted either
+ns.scanOverruled = {}
+local function TrustedOwn(id)
+	if not ns.OwnPrice then return end
+	ns.Price(id)
+	if ns.scanOverruled[id] then return end
+	return ns.OwnPrice(id)
+end
+ns.TrustedOwn = TrustedOwn
 
 -- How to sort an auction house search so the cheapest listings come first: stacking goods
 -- (commodities) by unit price, gear and other single items by buyout (as Auctionator does). Sorting
@@ -50,7 +60,10 @@ function ns.Price(id)
 	if v and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
 		local ok, ap = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, id)
 		local okAge, days = pcall(Auctionator.API.v1.GetAuctionAgeByItemID or function() end, ADDON, id)
-		if ok and type(ap) == "number" and ap > 0 and okAge and type(days) == "number" and days <= 1 and v > ap * 2 then v = ap end
+		if ok and type(ap) == "number" and ap > 0 and okAge and type(days) == "number" and days <= 1 and v > ap * 2 then
+			v = ap
+			ns.scanOverruled[id] = true
+		end
 	end
 	if not v and TSM_API and TSM_API.GetCustomPriceValue then
 		local ok, val = pcall(TSM_API.GetCustomPriceValue, ns.db.settings.priceSource, "i:" .. id)
@@ -65,7 +78,7 @@ function ns.Price(id)
 	return v
 end
 
-function ns.ClearPrices() wipe(priceCache) wipe(demandCache) end
+function ns.ClearPrices() wipe(priceCache) wipe(demandCache) wipe(ns.scanOverruled) end
 
 -- How well an item actually sells, from TSM (nil when TSM has nothing):
 --   rate    = region sale rate (share of auctions that sell, 0-1)
@@ -109,7 +122,7 @@ function ns.Demand(id)
 		end
 	end
 	if not d.perDay and ns.OwnPrice then
-		local _, _, own = ns.OwnPrice(id)
+		local _, _, own = TrustedOwn(id)
 		local h = own and own.h
 		if h and #h >= 2 then
 			local gone, span = 0, h[#h][1] - h[1][1]
@@ -346,8 +359,7 @@ function ns.PriceRisk(id, cost)
 	if (classID == 2 or classID == 4) and vendor and price >= vendor * RISK_VENDOR_X then
 		table.insert(why, ("listed at %dx its vendor price: crafted gear rarely sells that high"):format(math.floor(price / vendor + 0.5)))
 	end
-	local _, age, own
-	if ns.OwnPrice then _, age, own = ns.OwnPrice(id) end
+	local _, age, own = TrustedOwn(id)
 	if own and age and age < 48 * 3600 then
 		if own.n and own.n > 0 and own.n <= 2 then
 			table.insert(why, own.n == 1 and "only 1 auction up: the price is one seller's asking price" or "only 2 auctions up: the price is what a couple of sellers ask")

@@ -215,6 +215,8 @@ end
 local function OnItem(itemKey)
 	if not p or p.state ~= "search" or not itemKey then return end
 	local A = AH()
+	-- the first update can arrive before any listings are loaded: wait for the next one
+	if A.HasFullItemSearchResults and not A.HasFullItemSearchResults(itemKey) and (A.GetNumItemSearchResults(itemKey) or 0) == 0 then return end
 	local rows = {}
 	for i = 1, (A.GetNumItemSearchResults(itemKey) or 0) do
 		local r = A.GetItemSearchResultInfo(itemKey, i)

@@ -178,7 +178,9 @@ local function Finish(msg)
 	if UpdatePanel then UpdatePanel() end
 end
 
-local function Record(id, rows, total)
+-- total: all listed (commodities); count: all listed when rows are only the loaded page (gear),
+-- kept for demand tracking but not used to pick the market price
+local function Record(id, rows, total, count)
 	local P = Store()
 	local p = P[id] or {}
 	P[id] = p
@@ -202,8 +204,8 @@ local function Record(id, rows, total)
 		end
 		p.m = math.floor(sum / math.max(q, 1) + 0.5)
 		p.min = rows[1][1]
-		p.q = total
-		p.n = #rows
+		p.q = (count and count > total) and count or total
+		p.n = (count and count > #rows) and count or #rows
 		scan.got = scan.got + 1
 	end
 	p.h = p.h or {}
@@ -278,8 +280,10 @@ local function OnItem(itemKey)
 			table.insert(rows, { math.floor(r.buyoutAmount / q), q })
 		end
 	end
+	-- all the listings, not just the loaded page (gear comes back a page at a time)
+	local total = A.GetItemSearchResultsQuantity and A.GetItemSearchResultsQuantity(itemKey) or nil
 	scan.waiting = false
-	Record(scan.cur, rows)
+	Record(scan.cur, rows, nil, total)
 	Next()
 end
 

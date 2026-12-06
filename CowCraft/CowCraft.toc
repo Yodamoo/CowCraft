@@ -25,3 +25,4 @@ Cooldowns.lua
 Scan.lua
 Buy.lua
 Post.lua
+Version.lua

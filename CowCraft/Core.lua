@@ -32,13 +32,10 @@ function ns.AttachTo(f, host)
 	if host then Follow(f) else f:SetFrameStrata("HIGH") end
 end
 
--- Docking: where a panel sits next to its window. Right side goes past anything sticking out of the
--- window's right edge (the profession window's side tabs). "free" = wherever you dragged it.
-local DOCKS = {
-	{ "TR", "Right side, top" }, { "BR", "Right side, bottom" },
-	{ "TL", "Left side, top" }, { "BL", "Left side, bottom" },
-	{ "free", "Free (drag to move)" },
-}
+-- Docking: panels move freely, and snap to a corner of their window when dropped near one of its
+-- sides. The right side goes past anything sticking out of the window's right edge (the profession
+-- window's side tabs). Modes: TR/BR/TL/BL = docked at that corner, "free" = where it was dropped.
+local SNAP = 40   -- screen units from a side that count as "near"
 
 -- how far (screen units) the host's children stick out past its right edge
 local function SideTabs(host)
@@ -89,32 +86,17 @@ local function SavePos(f)
 	if l and t then ns.db.settings[f.ccPosKey] = { "TOPLEFT", "BOTTOMLEFT", l, t } end
 end
 
-local function SetDock(f, mode)
-	ns.db.settings.dock = ns.db.settings.dock or {}
-	if mode == "free" then SavePos(f) end
-	ns.db.settings.dock[f.ccDockKey] = mode
-	ns.DockPanel(f, f.ccDockHost)
-end
-
-function ns.DockMenu(f, owner)
-	if MenuUtil and MenuUtil.CreateContextMenu then
-		MenuUtil.CreateContextMenu(owner or f, function(_, root)
-			root:CreateTitle("Panel position")
-			for _, d in ipairs(DOCKS) do
-				root:CreateRadio(d[2], function() return DockMode(f) == d[1] end, function() SetDock(f, d[1]) end)
-			end
-		end)
-	else
-		-- no menu API: cycle through the positions
-		local cur = DockMode(f)
-		for i, d in ipairs(DOCKS) do
-			if d[1] == cur then
-				local nxt = DOCKS[i % #DOCKS + 1]
-				SetDock(f, nxt[1])
-				return say("panel position: " .. nxt[2])
-			end
-		end
-	end
+-- the corner to snap to when dropped here, or "free"
+local function SnapMode(f, host)
+	if not (host and host:IsShown() and host:GetLeft() and f:GetLeft()) then return "free" end
+	local fs, hs = f:GetEffectiveScale(), host:GetEffectiveScale()
+	local fl, fr, ft, fb = f:GetLeft() * fs, f:GetRight() * fs, f:GetTop() * fs, f:GetBottom() * fs
+	local hl, hr, ht, hb = host:GetLeft() * hs, host:GetRight() * hs, host:GetTop() * hs, host:GetBottom() * hs
+	if fb > ht + SNAP or ft < hb - SNAP then return "free" end   -- not beside the window
+	local top = math.abs(ft - ht) <= math.abs(fb - hb)
+	if math.abs(fl - (hr + SideTabs(host))) <= SNAP or math.abs(fl - hr) <= SNAP then return top and "TR" or "BR" end
+	if math.abs(fr - hl) <= SNAP then return top and "TL" or "BL" end
+	return "free"
 end
 
 -- key: name of this panel's dock setting; posKey: settings field for its free position;
@@ -128,23 +110,14 @@ function ns.MakeDockable(f, key, posKey, default)
 	if not f:GetScript("OnDragStop") then f:SetScript("OnDragStop", f.StopMovingOrSizing) end
 	f:HookScript("OnDragStop", function(self)
 		if self.SetUserPlaced then self:SetUserPlaced(false) end
-		SetDock(self, "free")
+		local mode = SnapMode(self, self.ccDockHost)
+		if mode == "free" then SavePos(self) end
+		ns.db.settings.dock = ns.db.settings.dock or {}
+		ns.db.settings.dock[self.ccDockKey] = mode
+		ns.DockPanel(self, self.ccDockHost)
 	end)
-	f:HookScript("OnMouseUp", function(self, button) if button == "RightButton" then ns.DockMenu(self) end end)
 	-- a resize can move a free panel: keep where it ended up
 	f:HookScript("OnHide", function(self) if DockMode(self) == "free" then SavePos(self) end end)
-	local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-	b:SetSize(22, 20)
-	b:SetText("<>")
-	b:SetScript("OnClick", function(self) ns.DockMenu(f, self) end)
-	b:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:SetText("Panel position")
-		GameTooltip:AddLine("Dock this panel to either side of its window, top or bottom, or leave it free. You can also right-click the panel, or drag it to move it.", 1, 1, 1, true)
-		GameTooltip:Show()
-	end)
-	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	return b
 end
 
 -- ---------------------------------------------------------------------------

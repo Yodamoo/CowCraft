@@ -104,6 +104,36 @@ local function SkillNeed()
 	return need
 end
 
+-- mats for the crafting panel's "Make gold" recipes (same rule as the panel: ns.GoldCrafts), as many
+-- crafts as about 3 days of sales (20 when there's no sale data) and this character's own mats allow.
+-- Recipes that would use a held mat (worth more later) are left out.
+local function GoldNeed(a)
+	local c = ns.db.chars[ns.charKey]
+	local need = {}
+	if not (c and ns.GoldCrafts) then return need end
+	local held = {}
+	for _, s in ipairs(a.surplus or {}) do if s.kind == "hold" then held[s.id] = true end end
+	for id, n in pairs(ns.db.settings.hold or {}) do held[id] = true end
+	local used = {}
+	for _, g in ipairs(ns.GoldCrafts(ns.charKey)) do
+		local ok, crafts = true, g.cap or 20
+		for _, m in ipairs(g.rec.mats) do
+			if held[m[1]] then ok = false end
+			if not ns.VENDOR_REAGENTS[m[1]] then
+				local have = (c.bags[m[1]] or 0) + (c.bank[m[1]] or 0) - (used[m[1]] or 0)
+				crafts = math.min(crafts, math.floor(math.max(have, 0) / m[2]))
+			end
+		end
+		if ok and crafts > 0 then
+			for _, m in ipairs(g.rec.mats) do
+				need[m[1]] = (need[m[1]] or 0) + m[2] * crafts
+				used[m[1]] = (used[m[1]] or 0) + m[2] * crafts
+			end
+		end
+	end
+	return need
+end
+
 local function SellSpare(a)
 	local spare = {}
 	for _, s in ipairs(a.surplus) do
@@ -124,6 +154,7 @@ function ns.PlanDeposit()
 	local spare = SellSpare(a)
 	for id, n in pairs(CraftNeed(a)) do need[id] = (need[id] or 0) + n end
 	for id, n in pairs(SkillNeed()) do need[id] = (need[id] or 0) + n end
+	for id, n in pairs(GoldNeed(a)) do need[id] = math.max(need[id] or 0, n) end
 	local kept, moves = {}, {}
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
@@ -146,6 +177,11 @@ function ns.PlanWithdraw()
 	local spare = SellSpare(a)
 	local craft = CraftNeed(a)
 	for id, n in pairs(SkillNeed()) do need[id] = (need[id] or 0) + n end
+	-- "Make gold" crafts: the larger of this and the craft-to-sell tips (they often overlap)
+	for id, n in pairs(GoldNeed(a)) do
+		local cur = (need[id] or 0) + (craft[id] or 0)
+		if n > cur then craft[id] = (craft[id] or 0) + (n - cur) end
+	end
 	local inBags = {}
 	for _, st in ipairs(Stacks(ns.BagList())) do inBags[st.id] = (inBags[st.id] or 0) + st.count end
 	local got, moves = {}, {}

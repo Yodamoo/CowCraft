@@ -142,6 +142,53 @@ local function IsBoP(id)
 	return bind == 1
 end
 
+-- Craft profit, the same rule everywhere (crafting panel "Make gold", bank Withdraw / Deposit):
+-- mats cost their AH price (vendor reagents: what the vendor charges), and a craft only counts
+-- when it earns at least 10% over its mats and at least 10 copper.
+function ns.RecipeMatCost(mats)
+	local cost = 0
+	for _, m in ipairs(mats or {}) do
+		local p
+		if ns.VENDOR_REAGENTS[m[1]] then p = ns.VendorBuyPrice(m[1]) or ns.Price(m[1])
+		else p = ns.Price(m[1]) or ns.VendorBuyPrice(m[1]) end
+		if not p then return nil end
+		cost = cost + p * m[2]
+	end
+	return cost
+end
+
+function ns.GoodProfit(profit, cost)
+	return profit and cost and profit >= 10 and profit >= cost * 0.10 or false
+end
+
+-- this character's learned recipes that make gold, from the recipes it has recorded:
+-- { rid, rec, profit, made, cap = crafts worth making (about 3 days of sales) or nil }
+function ns.GoldCrafts(key)
+	local c = ns.db.chars[key or ns.charKey]
+	local out = {}
+	for prof, r in pairs(c and c.recipes or {}) do
+		for rid, rec in pairs(r.list or {}) do
+			if not rec.unlearned and rec.out and rec.mats and #rec.mats > 0 and not IsBoP(rec.out) then
+				local value = ns.Price(rec.out)
+				local cost = ns.RecipeMatCost(rec.mats)
+				if value and cost then
+					local made = rec.made or 1
+					local profit = value * made - cost
+					local d = ns.Demand(rec.out)
+					local dead = d and (d.slow or (d.cap and d.cap <= 0))
+					if ns.GoodProfit(profit, cost) and not dead then
+						table.insert(out, { rid = rid, rec = rec, prof = prof, profit = profit, made = made,
+							cap = d and d.cap and math.max(math.floor(d.cap / made), 1) or nil })
+					end
+				end
+			end
+		end
+	end
+	table.sort(out, function(a, b) return a.profit > b.profit end)
+	return out
+end
+
+
 function ns.Money(c)
 	if not c then return "?" end
 	if GetCoinTextureString then return GetCoinTextureString(math.floor(c + 0.5)) end

@@ -49,6 +49,7 @@ local function CanMake(sch)
 	if not sch or not sch.reagentSlotSchematics then return nil end
 	local can, withBank, noVendor, any
 	local short = {}
+	local bankMat, bankN
 	for _, slot in ipairs(sch.reagentSlotSchematics) do
 		local r = slot.reagents and slot.reagents[1]
 		local basic = slot.required ~= false
@@ -58,7 +59,9 @@ local function CanMake(sch)
 		if r and r.itemID and basic then
 			local q = math.max(slot.quantityRequired or 1, 1)
 			local inBank = ItemCount(r.itemID, true)
-			local n, b = math.floor(ItemCount(r.itemID, false) / q), math.floor(inBank / q)
+			local inBags = ItemCount(r.itemID, false)
+			local n, b = math.floor(inBags / q), math.floor(inBank / q)
+			if b > n and (not bankMat or n == 0) then bankMat, bankN = r.itemID, inBank - inBags end
 			can = can and math.min(can, n) or n
 			withBank = withBank and math.min(withBank, b) or b
 			if ns.VENDOR_REAGENTS[r.itemID] then
@@ -76,7 +79,7 @@ local function CanMake(sch)
 	for _, v in ipairs(short) do
 		if math.floor(v[3] / v[2]) < noVendor then table.insert(lacking, v) end
 	end
-	return can, withBank, noVendor, lacking
+	return can, withBank, noVendor, lacking, bankMat, bankN
 end
 ns.CanMakeSchematic = CanMake
 
@@ -107,10 +110,10 @@ local function Collect()
 		if ri and ri.learned then
 			local ok, sch = pcall(T.GetRecipeSchematic, id, false)
 			-- Forever leaves numAvailable at 0, so count from the reagents in your bags ourselves
-			local can, withBank, noVendor, lacking = CanMake(ok and sch)
+			local can, withBank, noVendor, lacking, bankMat, bankN = CanMake(ok and sch)
 			can = math.max(can or 0, ri.numAvailable or 0)
 			local e = { id = id, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = can, bank = withBank or can, guide = (ri.name == guideName),
-				noVendor = noVendor or 0, lacking = lacking, out = ok and sch and sch.outputItemID }
+				noVendor = noVendor or 0, lacking = lacking, out = ok and sch and sch.outputItemID, bankMat = bankMat, bankN = bankN }
 			if ri.relativeDifficulty and ri.relativeDifficulty <= 1 then table.insert(skillList, e) end
 			if ok and sch and sch.outputItemID then
 				local bind = select(14, ns.GetItemInfo(sch.outputItemID))
@@ -122,9 +125,9 @@ local function Collect()
 					-- skip products that hardly sell, or that you already have a few days' worth of
 					local d = ns.Demand(sch.outputItemID)
 					local dead = d and (d.slow or (d.cap and d.cap <= 0))
-					if profit > 0 and not dead then
+					if ns.GoodProfit(profit, cost) and not dead then
 						local g2 = { id = id, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = e.can, bank = e.bank, profit = profit,
-							noVendor = e.noVendor, lacking = e.lacking, out = e.out,
+							noVendor = e.noVendor, lacking = e.lacking, out = e.out, bankMat = e.bankMat, bankN = e.bankN,
 							cap = d and d.cap and math.max(math.floor(d.cap / made), 1), meh = d and d.meh }
 						table.insert(goldList, g2)
 					end
@@ -157,9 +160,9 @@ local function Collect()
 			local ri = T.GetRecipeInfo(rid)
 			if ri and ri.learned then
 				local ok, sch = pcall(T.GetRecipeSchematic, rid, false)
-				local can, withBank, noVendor, lacking = CanMake(ok and sch)
+				local can, withBank, noVendor, lacking, bankMat, bankN = CanMake(ok and sch)
 				g2 = { id = rid, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = can or 0, bank = withBank or can or 0, profit = t.perCraft,
-					noVendor = noVendor or 0, lacking = lacking, out = ok and sch and sch.outputItemID }
+					noVendor = noVendor or 0, lacking = lacking, out = ok and sch and sch.outputItemID, bankMat = bankMat, bankN = bankN }
 				table.insert(goldList, g2)
 			end
 		end
@@ -236,7 +239,7 @@ local function SetRow(r, e)
 		.. (e.tip and " |cff9fd7ff(uses spare " .. ns.ItemName(e.tipMat) .. ")|r" or "")) or ""
 	local allN = e.cap and math.min(e.can, e.cap) or e.can
 	local star = e.guide and "|cff9fd7ff* |r" or ""
-	local count = inBank and ("|cffffff00(" .. e.bank .. " in bank)|r")
+	local count = inBank and ("|cffffff00(" .. (e.bankMat and ((e.bankN or 0) .. " " .. ns.ItemName(e.bankMat) .. " in bank: makes " .. e.bank) or (e.bank .. " in bank")) .. ")|r")
 		or needVendor and ("|cffffff00(needs " .. VendorText(e.lacking, math.min(e.noVendor, e.cap or e.noVendor)) .. " from a vendor)|r")
 		or ("|cffa0a0a0(" .. e.can .. ")|r")
 	if e.profit and not fresh then extra = extra .. " |cffa0a0a0(old price)|r" end

@@ -22,6 +22,16 @@ At the bottom of the updater window:
 
 The updater also updates itself when a new version comes out.
 
+"Start with Windows" just puts a **CowCraft Updater** shortcut in your Startup folder (press Win+R, type `shell:startup`). It runs the updater from wherever it is when you tick the box, so keep it somewhere permanent (not a folder you clean out) and tick the box again if you move it.
+
+### If Windows Defender or your antivirus blocks it
+
+The updater is a small, unsigned program made by a guild member, so antivirus sometimes flags it by mistake ("false positive"). The full source code is in this repository and it only talks to GitHub and only writes to `AddOns\CowCraft`, its settings file (`%APPDATA%\CowCraftUpdater`) and the Startup shortcut if you ask for one.
+
+- **To allow it:** open **Windows Security → Virus & threat protection → Protection history**, click the CowCraft Updater entry, then **Actions → Allow on device** (or **Restore**). Download it again if it was deleted.
+- **To help get it unflagged for everyone:** submit it to Microsoft as a false positive at [microsoft.com/wdsi/filesubmission](https://www.microsoft.com/en-us/wdsi/filesubmission): choose **Home customer**, upload `CowCraftUpdater.exe`, pick **Incorrectly detected as malware/malicious**, and enter the detection name shown in Protection history. Microsoft usually clears it within a few days.
+- **Or skip the updater:** install by hand with the zip (below).
+
 **Manual install:** download `CowCraft-x.y.z.zip` from Releases and unzip it into `World of Warcraft\_forever_\Interface\AddOns`, so that you end up with `AddOns\CowCraft\CowCraft.toc`.
 
 ## First time in game

@@ -47,7 +47,15 @@ jobs:
       - name: Build the updater
         if: steps.ver.outputs.skip != '1'
         working-directory: updater
-        run: GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=${VERSION}" -o ../dist/CowCraftUpdater.exe .
+        run: |
+          IFS=. read -r MA MI PA <<< "${VERSION}"
+          go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.4.1 -64 -o resource_windows_amd64.syso \
+            -file-version "${VERSION}" -product-version "${VERSION}" \
+            -ver-major "${MA}" -ver-minor "${MI}" -ver-patch "${PA:-0}" -ver-build 0 \
+            -product-ver-major "${MA}" -product-ver-minor "${MI}" -product-ver-patch "${PA:-0}" -product-ver-build 0 \
+            res/versioninfo.json
+          # no -s -w: stripped Go binaries trip antivirus heuristics more often
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -X main.version=${VERSION}" -o ../dist/CowCraftUpdater.exe .
 
       - name: Release notes from CHANGELOG.md
         if: steps.ver.outputs.skip != '1'

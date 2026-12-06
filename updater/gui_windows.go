@@ -9,7 +9,6 @@ import (
 	_ "embed"
 	"fmt"
 	"image/png"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -142,10 +141,10 @@ func (a *app) build(hidden bool) error {
 			},
 			GroupBox{
 				Title:  "Version",
-				Layout: Grid{Columns: 2, Spacing: 6},
+				Layout: Grid{Columns: 3, Spacing: 6},
 				Children: []Widget{
-					Label{Text: "Installed:"}, Label{AssignTo: &a.lblHave, Text: "…", Font: Font{Family: "Segoe UI", PointSize: 9, Bold: true}},
-					Label{Text: "Newest:"}, Label{AssignTo: &a.lblNew, Text: "checking…", Font: Font{Family: "Segoe UI", PointSize: 9, Bold: true}},
+					Label{Text: "Installed:"}, Label{AssignTo: &a.lblHave, Text: "…", Font: Font{Family: "Segoe UI", PointSize: 9, Bold: true}}, HSpacer{},
+					Label{Text: "Newest:"}, Label{AssignTo: &a.lblNew, Text: "checking…", Font: Font{Family: "Segoe UI", PointSize: 9, Bold: true}}, HSpacer{},
 				},
 			},
 			Label{AssignTo: &a.status, Text: "Checking for updates…"},
@@ -178,6 +177,7 @@ func (a *app) build(hidden bool) error {
 					CheckBox{AssignTo: &a.cbTray, Text: "Keep running in the system tray and check for updates every few hours", OnCheckedChanged: a.onTray},
 					CheckBox{AssignTo: &a.cbAuto, Text: "Install updates automatically (otherwise just tell me)", OnCheckedChanged: a.onOptions},
 					CheckBox{AssignTo: &a.cbStart, Text: "Start with Windows (in the tray)", OnCheckedChanged: a.onStart},
+					HSpacer{},
 				},
 			},
 			Composite{
@@ -361,6 +361,11 @@ func (a *app) onStart() {
 		return
 	}
 	a.cfg.StartWithWin = on
+	if on {
+		if exe, err := os.Executable(); err == nil {
+			_ = a.status.SetText("Windows will start it from " + filepath.Dir(exe) + ". If you move the updater, tick this box again.")
+		}
+	}
 	if on && !a.cbTray.Checked() {
 		a.cbTray.SetChecked(true) // fires onTray
 	}
@@ -488,65 +493,46 @@ func (a *app) restart() {
 	_ = a.mw.Close()
 }
 
-// ---- Windows startup (HKCU Run key, no admin needed) ----
+// ---- Windows startup: a plain shortcut in the user's Startup folder ----
+// (visible in the Startup folder and Task Manager's Startup apps, no admin rights, no copying)
 
-// a stable copy of the updater for startup, so it still works if the download is deleted
-func stableExe() (string, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return "", err
+func startupShortcut() string {
+	dir, err := windows.KnownFolderPath(windows.FOLDERID_Startup, 0)
+	if err != nil || dir == "" {
+		dir = filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup")
 	}
-	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "CowCraftUpdater")
-	dst := filepath.Join(dir, "CowCraftUpdater.exe")
-	if strings.EqualFold(filepath.Clean(exe), filepath.Clean(dst)) {
-		return dst, nil
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	in, err := os.Open(exe)
-	if err != nil {
-		return "", err
-	}
-	defer in.Close()
-	out, err := os.Create(dst)
-	if err != nil {
-		return exe, nil // in use (already running from there): keep the current path
-	}
-	defer out.Close()
-	if _, err := io.Copy(out, in); err != nil {
-		return "", err
-	}
-	return dst, nil
+	return filepath.Join(dir, "CowCraft Updater.lnk")
 }
 
-func autostartOn() bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer k.Close()
-	_, _, err = k.GetStringValue(runValue)
-	return err == nil
-}
+func autostartOn() bool { return exists(startupShortcut()) }
 
 func setAutostart(on bool) error {
-	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE|registry.QUERY_VALUE)
-	if err != nil {
-		return err
-	}
-	defer k.Close()
+	removeLegacyRunKey()
+	p := startupShortcut()
 	if !on {
-		if err := k.DeleteValue(runValue); err != nil && err != registry.ErrNotExist {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		return nil
 	}
-	exe, err := stableExe()
+	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	return k.SetStringValue(runValue, `"`+exe+`" --tray`)
+	if q, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = q
+	}
+	return os.WriteFile(p, makeShortcut(exe, "--tray", "CowCraft Updater"), 0o644)
+}
+
+// test builds used the Run registry key; clear it if it's there
+func removeLegacyRunKey() {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	_ = k.DeleteValue(runValue)
 }
 
 func openURL(u string) {

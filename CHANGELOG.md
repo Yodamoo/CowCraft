@@ -4,6 +4,7 @@
 - New updater: a proper window instead of a command prompt, with an Install/Update button, progress bar, what's new and your WoW folder.
 - Updater can stay in the system tray, check for updates every 6 hours, install them automatically if you want, and start with Windows (all optional, off by default).
 - The updater now updates itself.
+- "Start with Windows" is a normal shortcut in your Startup folder. The updater has version details and isn't stripped, to make antivirus false alarms less likely.
 - Crafting panel: wider, long rows wrap onto two lines, and hovering a row shows everything: what to do first (bank, vendor reagents), the spare mat it uses, sell price after the AH cut and deposit, mat cost, profit, demand and how old the prices are.
 
 ## 1.0.0

@@ -1,0 +1,21 @@
+{
+  "FixedFileInfo": {
+    "FileVersion": {"Major": 1, "Minor": 0, "Patch": 1, "Build": 0},
+    "ProductVersion": {"Major": 1, "Minor": 0, "Patch": 1, "Build": 0},
+    "FileFlagsMask": "3f", "FileFlags ": "00", "FileOS": "040004", "FileType": "01", "FileSubType": "00"
+  },
+  "StringFileInfo": {
+    "Comments": "Installs and updates the CowCraft add-on for WoW: Forever. Source: https://github.com/Yodamoo/CowCraft",
+    "CompanyName": "Cow Tippers",
+    "FileDescription": "CowCraft Updater",
+    "FileVersion": "1.0.1",
+    "InternalName": "CowCraftUpdater",
+    "LegalCopyright": "Cow Tippers guild",
+    "OriginalFilename": "CowCraftUpdater.exe",
+    "ProductName": "CowCraft Updater",
+    "ProductVersion": "1.0.1"
+  },
+  "VarFileInfo": {"Translation": {"LangID": "0409", "CharsetID": "04B0"}},
+  "IconPath": "res/cowcraft.ico",
+  "ManifestPath": "res/updater.manifest"
+}

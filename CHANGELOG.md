@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+- Bank panel shows what stays in your bags and why (hover it), and `/cc why [item]` explains any material.
+- New 'CowCraft: sell spare' button at vendors: sells spare mats that pay more at a vendor than on the AH (shows the list first; never tools, held items or anything you need).
+
 ## 1.0.2
 - Profession tools (Arclight Spanner, Blacksmith Hammer, Mining Pick, Skinning Knife, enchanting rods, fishing poles, Philosopher's Stone, Flint and Tinder...) are never suggested for selling, posting or banking. If you have extra copies, only the extras can be sold.
 - Sell tab: right-click an item to keep it (never suggest selling it); right-click it in 'Your hold list' to undo.

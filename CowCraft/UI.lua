@@ -1493,6 +1493,21 @@ SlashCmdList.COWCRAFT = function(msg)
 			ns.say(ns.ItemLink(id) .. " is no longer on hold.")
 		end
 		ns.Changed()
+	elseif cmd == "why" then
+		local name = rest and rest:match("^%s*(.-)%s*$") or ""
+		local id = tonumber(name) or tonumber(name:match("item:(%d+)") or "")
+		if not id and name ~= "" then
+			local _, l = ns.GetItemInfo(name)
+			id = l and tonumber(l:match("item:(%d+)"))
+		end
+		local found = false
+		for _, r in ipairs(ns.BagReasons and ns.BagReasons() or {}) do
+			if not id or r.id == id then
+				ns.say(ns.ItemLink(r.id) .. " x" .. r.count .. ": " .. r.why)
+				found = true
+			end
+		end
+		if not found then ns.say(id and "that item isn't a material in your bags." or "no materials in your bags.") end
 	elseif cmd == "post" or cmd == "tsm" then
 		ns.ShowTSMExport()
 	elseif cmd == "transmute" or cmd == "tm" or cmd == "cd" then
@@ -1535,6 +1550,6 @@ SlashCmdList.COWCRAFT = function(msg)
 		end
 		ns.Changed()
 	else
-		ns.say("/cc opens the window. /cc guide | mats | sell | help | scan | hold <item> [n] | unhold <item> | cap <percent> | scanage <minutes> | floor <percent> | duration <hours> | post | transmute [test|sound|snooze|on|off] | price <TSM price string> | filter on|off | tooltip | forget <name>")
+		ns.say("/cc opens the window. /cc guide | mats | sell | help | scan | why [item] | hold <item> [n] | unhold <item> | cap <percent> | scanage <minutes> | floor <percent> | duration <hours> | post | transmute [test|sound|snooze|on|off] | price <TSM price string> | filter on|off | tooltip | forget <name>")
 	end
 end

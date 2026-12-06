@@ -425,7 +425,7 @@ Update = function()
 		ui.start:Show()
 		local ok, list = pcall(ns.PostList)
 		ui.info:SetText((ok and #list > 0) and (#list .. " thing" .. (#list == 1 and "" or "s") .. " in your bags to sell. " .. DIM .. "Floor: " .. (S().floorPct or 70) .. "% of the usual price (/cc floor).|r")
-			or (DIM .. "Nothing to sell in your bags. Spare mats in the bank? Withdraw them first.|r"))
+			or (DIM .. "Nothing to post from your bags." .. (ns.VendorSellList and #ns.VendorSellList() > 0 and " Some spare mats pay more at a vendor: use 'CowCraft: sell spare' there." or " Spare mats in the bank? Withdraw them first.") .. "|r"))
 		return
 	end
 	ui.start:Hide()

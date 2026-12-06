@@ -699,6 +699,60 @@ local function MerchantButton()
 	-- only when this vendor sells something your own professions need
 	local plan = ns.PlanReagents(nil)
 	mbtn:SetShown(#plan > 0)
+	ns.VendorSellButton()
+end
+
+-- sell spare mats that pay more at a vendor than on the AH (list and confirm first)
+local sbtn, selling
+function ns.VendorSellButton()
+	if not MerchantFrame or not ns.VendorSellList then return end
+	if not sbtn then
+		sbtn = CreateFrame("Button", nil, MerchantFrame, "UIPanelButtonTemplate")
+		sbtn:SetSize(130, 22)
+		sbtn:SetText("CowCraft: sell spare")
+		sbtn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -164, -28)
+		sbtn:SetFrameStrata("HIGH")
+		sbtn:SetScript("OnClick", function() ns.SellSpareToVendor() end)
+		sbtn:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetText("Sell spare mats to this vendor")
+			GameTooltip:AddLine("Spare materials that pay more here than on the auction house. Never tools, held items, or anything your steps or crafts need. Shows the list first.", 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		sbtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	end
+	sbtn:SetShown(#ns.VendorSellList() > 0)
+end
+
+function ns.SellSpareToVendor()
+	if selling then return end
+	local list = ns.VendorSellList()
+	if #list == 0 then ns.say("nothing spare to sell to a vendor.") return end
+	local per, order, total = {}, {}, 0
+	for _, st in ipairs(list) do
+		if not per[st.id] then per[st.id] = 0 table.insert(order, st.id) end
+		per[st.id] = per[st.id] + st.count
+		total = total + (ns.VendorPrice(st.id) or 0) * st.count
+	end
+	local parts = {}
+	for _, id in ipairs(order) do table.insert(parts, ns.ItemName(id) .. " x" .. per[id]) end
+	ns.Confirm(("CowCraft: sell these to the vendor for about %s?\n\n%s"):format(ns.Money(total), table.concat(parts, ", ")), function()
+		selling = { i = 0 }
+		local function step()
+			selling.i = selling.i + 1
+			local st = list[selling.i]
+			if not st or not merchantOpen or InCombatLockdown() then
+				selling = nil
+				ns.say(st and "vendor closed, stopped selling." or "sold your spare mats.")
+				ns.ScanBags()
+				return
+			end
+			local id, count = ns.SlotItem(st.bag, st.slot)
+			if id == st.id and count == st.count then C_Container.UseContainerItem(st.bag, st.slot) end
+			C_Timer.After(0.25, step)
+		end
+		step()
+	end)
 end
 
 local mev = CreateFrame("Frame")

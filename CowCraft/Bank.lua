@@ -168,6 +168,60 @@ end
 
 ns.NeedNow, ns.CraftNeed, ns.SkillNeed = NeedNow, CraftNeed, SkillNeed
 
+-- Why is each material in your bags staying there? Same rules as Deposit, in words.
+-- Returns { {id=, count=, why=, tag=} } for every material in this character's bags.
+function ns.BagReasons()
+	local a = ns.Analyze()
+	local now = NeedNow()
+	local skill, craft, gold = SkillNeed(), CraftNeed(a), GoldNeed(a)
+	local kind = {}
+	for _, s in ipairs(a.surplus) do kind[s.id] = s end
+	local hold = ns.db.settings.hold or {}
+	local deposit = {}
+	for _, m in ipairs(ns.PlanDeposit()) do deposit[m.id] = (deposit[m.id] or 0) + m.count end
+	local total = {}
+	for _, st in ipairs(Stacks(ns.BagList())) do total[st.id] = (total[st.id] or 0) + st.count end
+	local out = {}
+	for id, n in pairs(total) do
+		local why, tag
+		if ns.ToolKeep(id) then why, tag = "profession tool, always kept", "keep"
+		elseif not ns.IsMaterialItem(id) then why = nil
+		elseif hold[id] then why, tag = "on your hold list (/cc unhold or right-click it on the Sell tab)", "hold"
+		elseif deposit[id] and deposit[id] >= n then why, tag = "not needed now: Deposit puts it in the bank", "bank"
+		elseif not a.relevant(id) then why, tag = "not for this character's professions: CowCraft leaves it to you (mail it to the alt that uses it)", "mail"
+		elseif now[id] then why, tag = "needed for your current guide step", "now"
+		elseif skill[id] then why, tag = "for a skill-up recipe you know (orange/yellow)", "craft"
+		elseif craft[id] then why, tag = "craft it into something worth more (Sell tab tip)", "craft"
+		elseif gold[id] then why, tag = "for a 'Make gold' craft in the crafting panel", "craft"
+		elseif kind[id] and kind[id].kind == "vendor" then why, tag = "spare: sell it to a vendor (the AH pays less)", "vendor"
+		elseif kind[id] and (kind[id].kind == "ah" or kind[id].kind == "vendor_or_ah" or kind[id].kind == "noprice") then why, tag = "spare: post it on the AH", "sell"
+		else why, tag = "kept (no rule moves it)", "keep" end
+		if why then
+			if deposit[id] and deposit[id] < n then why = why .. " (" .. deposit[id] .. " extra go to the bank)" end
+			table.insert(out, { id = id, count = n, why = why, tag = tag })
+		end
+	end
+	table.sort(out, function(x, y) if x.tag ~= y.tag then return x.tag < y.tag end return ns.ItemName(x.id) < ns.ItemName(y.id) end)
+	return out
+end
+
+-- spare mats in bags that are worth more at a vendor than on the AH: whole stacks only
+function ns.VendorSellList()
+	local a = ns.Analyze()
+	local spare = {}
+	for _, s in ipairs(a.surplus) do if s.kind == "vendor" and a.relevant(s.id) then spare[s.id] = s.count end end
+	local hold = ns.db.settings.hold or {}
+	local list, used = {}, {}
+	for _, st in ipairs(Stacks(ns.BagList())) do
+		local id = st.id
+		if spare[id] and not hold[id] and not ns.ToolKeep(id) and (used[id] or 0) + st.count <= spare[id] then
+			used[id] = (used[id] or 0) + st.count
+			table.insert(list, st)
+		end
+	end
+	return list
+end
+
 function ns.PlanWithdraw()
 	local need, a = NeedNow()
 	local spare = SellSpare(a)
@@ -318,7 +372,7 @@ end
 
 local function BuildPanel()
 	panel = CreateFrame("Frame", "CowCraftBankPanel", UIParent, "BackdropTemplate")
-	panel:SetSize(420, 64)
+	panel:SetSize(420, 84)
 	local pos = ns.db.settings.bankPanel
 	if pos then panel:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else panel:SetPoint("TOP", UIParent, "TOP", 0, -90) end
 	panel:SetFrameStrata("HIGH")
@@ -351,6 +405,30 @@ local function BuildPanel()
 		"Takes out what this character needs for its current steps, the mats for crafts CowCraft suggests selling, and spare mats marked to sell on the AH (never held ones). You'll see the list first.",
 		ns.DoWithdraw)
 	w:SetPoint("BOTTOMRIGHT", -10, 8)
+	-- "why is this still in my bags?"
+	local why = CreateFrame("Button", nil, panel)
+	why:SetPoint("TOPLEFT", 10, -26)
+	why:SetSize(400, 16)
+	why.text = why:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	why.text:SetAllPoints()
+	why.text:SetJustifyH("LEFT")
+	why:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:SetText("Why these mats stay in your bags")
+		local list = ns.BagReasons()
+		local n = 0
+		for _, r in ipairs(list) do
+			if r.tag ~= "bank" then
+				n = n + 1
+				if n <= 30 then GameTooltip:AddDoubleLine(ns.ItemName(r.id) .. " x" .. r.count, r.why, 1, 1, 1, 1, 0.82, 0.5) end
+			end
+		end
+		if n == 0 then GameTooltip:AddLine("Nothing: every material in your bags goes to the bank.", 1, 1, 1, true) end
+		if n > 30 then GameTooltip:AddLine("and " .. (n - 30) .. " more (/cc why <item>)", 0.7, 0.7, 0.7) end
+		GameTooltip:Show()
+	end)
+	why:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	panel.why = why
 end
 
 local function UpdateStatus()
@@ -358,6 +436,17 @@ local function UpdateStatus()
 	local ok1, dep = pcall(ns.PlanDeposit)
 	local ok2, wd = pcall(ns.PlanWithdraw)
 	panel.status:SetText(("|cffa0a0a0to deposit: %s  to withdraw: %s|r"):format(ok1 and #dep or "?", ok2 and #wd or "?"))
+	local ok3, reasons = pcall(ns.BagReasons)
+	if ok3 and panel.why then
+		local c = {}
+		for _, r in ipairs(reasons) do c[r.tag] = (c[r.tag] or 0) + 1 end
+		local parts = {}
+		local names = { now = "for your step", craft = "to craft", vendor = "to vendor", sell = "to post", mail = "other professions", hold = "held", keep = "kept" }
+		for _, t in ipairs({ "now", "craft", "vendor", "sell", "mail", "hold", "keep" }) do
+			if c[t] then table.insert(parts, c[t] .. " " .. names[t]) end
+		end
+		panel.why.text:SetText(#parts > 0 and ("|cff9fd7ffStaying in bags:|r " .. table.concat(parts, ", ") .. " |cffa0a0a0(hover for why)|r") or "|cffa0a0a0Nothing extra stays in your bags.|r")
+	end
 end
 ns.UpdateBankPanel = UpdateStatus
 

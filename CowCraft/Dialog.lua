@@ -68,9 +68,10 @@ local function BuildDialog()
 end
 
 -- t = { icon, title, sub, cols = { {label, width, "LEFT"/"RIGHT"} }, rows = { {id=, cells={...}} },
---       foot, note, accept, onAccept, rowAction = { text, tip, fn(row) } }. A row with id gets that
---       item's icon in the first column and its tooltip on hover. rowAction adds a small button at the
---       end of each row (fn gets the row's table). Many rows scroll.
+--       foot, note, accept, onAccept, info, rowAction = { text, tip, fn(row) } }. info = just one OK
+--       button (nothing to confirm). A row with id gets that item's icon in the first column and its
+--       tooltip on hover. rowAction adds a small button at the end of each row (fn gets the row's
+--       table). Many rows scroll.
 function ns.Dialog(t)
 	if not dlg then BuildDialog() end
 	dlg.icon:SetTexture(t.icon)
@@ -186,6 +187,14 @@ function ns.Dialog(t)
 	y = y - dlg.note:GetStringHeight() - 16
 	dlg:SetHeight(-y + 24 + 16)
 	dlg.ok:SetText(t.accept or (OKAY or "OK"))
+	dlg.ok:ClearAllPoints()
+	if t.info then
+		dlg.no:Hide()
+		dlg.ok:SetPoint("BOTTOM", dlg, "BOTTOM", 0, 16)
+	else
+		dlg.no:Show()
+		dlg.ok:SetPoint("BOTTOMRIGHT", dlg, "BOTTOM", -4, 16)
+	end
 	dlg.ok:SetScript("OnClick", function() dlg:Hide() if t.onAccept then t.onAccept() end end)
 	dlg:Show()
 	dlg:Raise()

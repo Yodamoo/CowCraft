@@ -24,14 +24,19 @@ function ns.AHBuyList(all, only)
 	if type(only) == "string" then only = { [only] = true } end
 	local lead = ns.BankFocus and ns.BankFocus() or {}
 	local c = ns.db.chars[ns.charKey]
-	local by, order = {}, {}
+	local by, order, have, haveSeen = {}, {}, {}, {}
 	for prof in pairs(c and c.profs or {}) do
 		local p = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
 		if ns.CRAFT_GUIDES[p] and (not only or only[p]) then
 			local pr = c.profs[prof]
 			local capped = pr.max and pr.max < 300 and pr.skill >= pr.max
 			if not capped then
-				for _, it in ipairs(ns.BuyList(ns.charKey, p, all)) do
+				local missing, covered = ns.BuyList(ns.charKey, p, all)
+				for _, it in ipairs(covered or {}) do
+					if not haveSeen[it.id] then haveSeen[it.id] = it table.insert(have, it)
+					else haveSeen[it.id].qty = math.max(haveSeen[it.id].qty, it.qty) end
+				end
+				for _, it in ipairs(missing) do
 					local e = by[it.id]
 					if not e then
 						e = { id = it.id, qty = 0, cap = it.cap, price = it.price, prof = p }
@@ -50,7 +55,11 @@ function ns.AHBuyList(all, only)
 		if (x.lead or false) ~= (y.lead or false) then return x.lead == true end
 		return x.n < y.n
 	end)
-	return order
+	-- mats these steps need that you already have enough of (short of something else still missing
+	-- for another profession: then it isn't covered)
+	local covered = {}
+	for _, it in ipairs(have) do if not by[it.id] then table.insert(covered, it) end end
+	return order, covered
 end
 
 local Update
@@ -282,9 +291,35 @@ end)
 function ns.StartBuying(all)
 	if ns.ScanRunning and ns.ScanRunning() then return ns.say("wait for the price scan to finish (or cancel it) first.") end
 	MailCheck(function()
-	local list = ns.AHBuyList(all)
+	local list, covered = ns.AHBuyList(all)
+	-- what you already have: confirms CowCraft sees it (e.g. just taken out of the mailbox)
+	local function HaveRows(rows)
+		for _, it in ipairs(covered or {}) do
+			table.insert(rows, { id = it.id, cells = {
+				Quality(it.id) .. ns.ItemName(it.id) .. "|r",
+				"x" .. it.qty,
+				"|cff40ff40have it|r",
+				"|cffa0a0a0" .. ns.WhereText(it.id) .. "|r",
+				"",
+			} })
+		end
+	end
 	if #list == 0 then
-		return ns.say("nothing to buy: you have the mats for " .. (all and "the rest of your routes" or "your current steps") .. " (vials, thread and other vendor items aren't included).")
+		if not covered or #covered == 0 then
+			return ns.say("nothing to buy for " .. (all and "the rest of your routes" or "your current steps") .. " (vials, thread and other vendor items aren't included).")
+		end
+		local rows = {}
+		HaveRows(rows)
+		return ShowDialog({
+			icon = "Interface\\Icons\\Achievement_Quests_Completed_08",
+			title = "Nothing to buy",
+			sub = "You already have the mats for " .. (all and "the rest of your routes" or "your current steps") .. ":",
+			cols = { { "Item", 190 }, { "Need", 50, "RIGHT" }, { "", 90, "RIGHT" }, { "Where", 110, "RIGHT" }, { "", 10 } },
+			rows = rows,
+			note = "Vials, thread and other vendor items aren't included.",
+			accept = "OK",
+			info = true,
+		})
 	end
 	local rows, total, unknown = {}, 0, 0
 	for _, it in ipairs(list) do
@@ -297,6 +332,10 @@ function ns.StartBuying(all)
 			it.cap and ns.Coins(it.cap) or "|cffa0a0a0-|r",
 			est and ns.Coins(est) or "|cffa0a0a0?|r",
 		} })
+	end
+	if covered and #covered > 0 then
+		table.insert(rows, { cells = { "|cffa0a0a0Already have:|r", "", "", "", "" } })
+		HaveRows(rows)
 	end
 	ShowDialog({
 		icon = "Interface\\Icons\\INV_Misc_Coin_02",

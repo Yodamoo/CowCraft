@@ -25,9 +25,12 @@ function ns.BuyList(key, prof, all)
 			total[m[1]] = (total[m[1]] or 0) + math.ceil(m[2] * left)
 		end
 	end
-	local list = {}
+	local list, covered = {}, {}
 	for _, id in ipairs(order) do
 		local missing = total[id] - ns.Owned(id)
+		if missing <= 0 and total[id] > 0 and not ns.VENDOR_REAGENTS[id] then
+			table.insert(covered, { id = id, qty = total[id] })
+		end
 		if missing > 0 and not ns.VENDOR_REAGENTS[id] then
 			local price = ns.Price(id)
 			local minBuy
@@ -39,7 +42,22 @@ function ns.BuyList(key, prof, all)
 			table.insert(list, { id = id, qty = missing, price = price, cap = cap, high = (price and minBuy and minBuy > price * 1.25) or false })
 		end
 	end
-	return list
+	return list, covered
+end
+
+-- where you keep an item, short: "bags", "bank", "bags + bank", an alt's name
+function ns.WhereText(id)
+	local _, where = ns.Owned(id)
+	local parts = {}
+	for _, w in ipairs(where or {}) do
+		if w.key == ns.charKey then
+			if w.bags > 0 then table.insert(parts, "bags") end
+			if w.bank > 0 then table.insert(parts, "bank") end
+		else
+			table.insert(parts, w.name or w.key)
+		end
+	end
+	return #parts > 0 and table.concat(parts, " + ") or "?"
 end
 
 function ns.SendToAuctionator(key, prof, all)

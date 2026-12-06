@@ -516,6 +516,7 @@ local function OnEvent(_, event, arg)
 	if event == "AUCTION_HOUSE_SHOW" then
 		ahOpen = true
 		if not panel then BuildPanel() end
+		ns.AttachTo(panel, AuctionHouseFrame)
 		panel:Show()
 		if ns.UpdateBuy then ns.UpdateBuy() end
 		UpdatePanel()

@@ -11,6 +11,20 @@ ns.DEFAULT_PRICE = "first(dbmarket, dbminbuyout, dbregionmarketavg)"
 local function say(msg) print("|cff66ccffCowCraft:|r " .. msg) end
 ns.say = say
 
+-- Put a CowCraft panel on the same layer as the window it sits next to, so clicking either
+-- window brings both forward together instead of the panel floating over everything.
+-- Falls back to its own high layer when there is no host window.
+function ns.AttachTo(f, host, lift)
+	if host then
+		if f:GetParent() ~= host then f:SetParent(host) end
+		f:SetFrameStrata(host:GetFrameStrata())
+		f:SetFrameLevel(host:GetFrameLevel() + (lift or 30))
+	else
+		if f:GetParent() ~= UIParent then f:SetParent(UIParent) end
+		f:SetFrameStrata("HIGH")
+	end
+end
+
 -- ---------------------------------------------------------------------------
 -- Small API shims (Forever runs the modern client with Classic data)
 -- ---------------------------------------------------------------------------

@@ -319,6 +319,20 @@ function ns.Money(c)
 	return (g > 0 and (g .. "g ") or "") .. ((g > 0 or s > 0) and (s .. "s ") or "") .. cp .. "c"
 end
 
+-- money with coin icons and coin-coloured numbers, for windows (works without GetCoinTextureString)
+local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:%d:%d:1:0|t"
+function ns.Coins(c, size)
+	if not c then return "|cffa0a0a0?|r" end
+	c = math.floor(c + 0.5)
+	size = size or 12
+	local g, s, cp = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+	local out = {}
+	if g > 0 then table.insert(out, "|cffffd700" .. (BreakUpLargeNumbers and BreakUpLargeNumbers(g) or g) .. "|r" .. COIN:format("Gold", size, size)) end
+	if s > 0 then table.insert(out, "|cffd8d8e0" .. s .. "|r" .. COIN:format("Silver", size, size)) end
+	if cp > 0 or #out == 0 then table.insert(out, "|cffeda55f" .. cp .. "|r" .. COIN:format("Copper", size, size)) end
+	return table.concat(out, " ")
+end
+
 -- ---------------------------------------------------------------------------
 -- Item names and links (works before the client has cached the item)
 -- ---------------------------------------------------------------------------

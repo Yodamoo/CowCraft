@@ -397,6 +397,10 @@ local function BuildPanel()
 		local p, _, r, x, y = panel:GetPoint()
 		ns.db.settings.ahPanel = { p, r, x, y }
 	end)
+	ns.MakeScalable(panel, "ah", function(f)
+		local p, _, r, x, y = f:GetPoint()
+		ns.db.settings.ahPanel = { p, r, x, y }
+	end)
 	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	title:SetPoint("TOPLEFT", 10, -8)
 	title:SetText("CowCraft prices")
@@ -464,6 +468,8 @@ local function BuildPanel()
 	local ft = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	ft:SetPoint("LEFT", force, "RIGHT", 2, 0)
 	ft:SetText("Force full rescan")
+	-- a position dragged before docking existed stays where it was
+	ns.MakeDockable(panel, "ah", "ahPanel", ns.db.settings.ahPanel and "free" or "TR"):SetPoint("TOPRIGHT", -40, -5)
 	ns.AHPanel = panel
 	if ns.OnAHPanelBuilt then for _, f in ipairs(ns.OnAHPanelBuilt) do f(panel) end end
 end
@@ -528,6 +534,8 @@ local function OnEvent(_, event, arg)
 	if event == "AUCTION_HOUSE_SHOW" then
 		ahOpen = true
 		if not panel then BuildPanel() end
+		ns.AttachTo(panel, AuctionHouseFrame)
+		ns.DockPanel(panel, AuctionHouseFrame)
 		panel:Show()
 		if ns.UpdateBuy then ns.UpdateBuy() end
 		UpdatePanel()

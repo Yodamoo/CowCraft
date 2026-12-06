@@ -193,16 +193,34 @@ if C_AuctionHouse and hooksecurefunc then
 	pcall(hooksecurefunc, C_AuctionHouse, "PlaceBid", function() lastQuote = { item = true } end)
 end
 
+local function Have(id)
+	return (GetItemCount and GetItemCount(id, true)) or 0   -- bags + bank
+end
+
+-- a commodity purchase fires both COMMODITY_PURCHASE_SUCCEEDED and AUCTION_HOUSE_PURCHASE_COMPLETED:
+-- count it once (the second one finds no pending quote and is ignored)
 local function RememberPurchase()
-	local p = Pending()
-	local qd = lastQuote or {}
+	local qd = lastQuote
 	lastQuote = nil
+	if not qd then return end
+	local p = Pending()
 	if qd.id then
 		for _, e in ipairs(p) do
-			if e.id == qd.id then e.qty, e.t = e.qty + (qd.qty or 0), time() return end
+			if e.id == qd.id then e.qty, e.t = (e.qty or 0) + (qd.qty or 0), time() return end
 		end
 	end
-	table.insert(p, { id = qd.id, qty = qd.qty, t = time() })
+	-- remember how many you had, so the entry clears once they're in your bags or bank
+	table.insert(p, { id = qd.id, qty = qd.qty, t = time(), item = qd.item, had = qd.id and Have(qd.id) or nil })
+end
+
+-- drop purchases that have arrived in your bags or bank (and blanks left by older versions)
+local function Prune()
+	local p = Pending()
+	for i = #p, 1, -1 do
+		local e = p[i]
+		if not e.id and not e.item then table.remove(p, i)
+		elseif e.id and e.had and e.qty and Have(e.id) >= e.had + e.qty then table.remove(p, i) end
+	end
 end
 
 local function Ago(t)
@@ -215,6 +233,7 @@ end
 
 -- warn before shopping when purchases are still in the mailbox; then(): carry on
 local function MailCheck(thenDo)
+	Prune()
 	local p = Pending()
 	if #p == 0 then return thenDo() end
 	local rows, other = {}, 0
@@ -256,7 +275,7 @@ mailEv:SetScript("OnEvent", function(_, event)
 		end
 		wonLeft = won
 	elseif event == "MAIL_CLOSED" then
-		if wonLeft == 0 then wipe(Pending()) end
+		if wonLeft == 0 then wipe(Pending()) else Prune() end
 		wonLeft = nil
 	end
 end)
@@ -387,6 +406,7 @@ Update = function()
 		ui.step:Show() ui.route:Show()
 		local ok, now = pcall(ns.AHBuyList, false)
 		local ok2, all = pcall(ns.AHBuyList, true)
+		Prune()
 		local waiting = #Pending()
 		if waiting > 0 then
 			ui.cap:SetText("|cffffd100" .. waiting .. " purchase" .. (waiting == 1 and " is" or "s are") .. " waiting in your mailbox: collect before shopping.|r")

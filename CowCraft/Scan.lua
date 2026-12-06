@@ -453,7 +453,7 @@ local function BuildPanel()
 	ft:SetPoint("LEFT", force, "RIGHT", 2, 0)
 	ft:SetText("Force full rescan")
 	-- a position dragged before docking existed stays where it was
-	ns.MakeDockable(panel, "ah", "ahPanel", ns.db.settings.ahPanel and "free" or "TR")
+	ns.MakeDockable(panel, "ah", "ahPanel", ns.db.settings.ahPanel and "free" or "TR"):SetPoint("TOPRIGHT", -40, -5)
 	ns.AHPanel = panel
 	if ns.OnAHPanelBuilt then for _, f in ipairs(ns.OnAHPanelBuilt) do f(panel) end end
 end

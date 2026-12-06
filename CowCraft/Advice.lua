@@ -845,13 +845,13 @@ function ns.ZoneMapID(zone)
 end
 
 local pins, pinKeys = {}, {}
--- "(x, y)" as a clickable link that pins name's spot in zone
-function ns.PinLink(name, zone, x, y)
+-- "(x, y)" as a clickable link that pins name's spot in zone (map: the game's map id, when known)
+function ns.PinLink(name, zone, x, y, map)
 	if not (x and y) or x < 0 or y < 0 then return "" end   -- -1 = inside a dungeon
 	local key = (name or "") .. "|" .. (zone or "") .. "|" .. x .. "|" .. y
 	local n = pinKeys[key]
 	if not n then
-		table.insert(pins, { name = name, zone = zone, x = x, y = y })
+		table.insert(pins, { name = name, zone = zone, x = x, y = y, map = map })
 		n = #pins
 		pinKeys[key] = n
 	end
@@ -863,7 +863,7 @@ function ns.PinInfo(n) return pins[tonumber(n)] end
 function ns.SetPin(n)
 	local p = pins[tonumber(n)]
 	if not p then return end
-	local map = ns.ZoneMapID(p.zone)
+	local map = p.map or ns.ZoneMapID(p.zone)
 	local where = (p.name and (p.name .. ", ") or "") .. (p.zone or "?") .. " (" .. p.x .. ", " .. p.y .. ")"
 	if not map then return ns.say("couldn't find " .. (p.zone or "that zone") .. " on the map. It's at " .. where .. ".") end
 	local done = false
@@ -880,6 +880,13 @@ function ns.SetPin(n)
 	end
 	if done then ns.say("map pin set: " .. where .. ". Open your map (M) to see it.")
 	else ns.say("couldn't set a map pin there. It's at " .. where .. ".") end
+end
+
+-- a trainer's zone: from the data, or the game's name for its map (Forever-only zones)
+function ns.TrainerZone(t)
+	if t.zone then return t.zone end
+	local info = t.map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(t.map)
+	return info and info.name or "?"
 end
 
 -- trainers that can teach a recipe needing `skill` (Forever trainers stop at their tier), for a faction
@@ -912,7 +919,8 @@ function ns.TrainerText(prof, skill, faction, minCap, max)
 	local parts = {}
 	for i = 1, math.min(max or 2, #list) do
 		local t = list[i]
-		table.insert(parts, t.name .. ", " .. t.zone .. (t.x and (" " .. ns.PinLink(t.name, t.zone, t.x, t.y)) or ""))
+		local zone = ns.TrainerZone(t)
+		table.insert(parts, t.name .. ", " .. zone .. (t.x and (" " .. ns.PinLink(t.name, zone, t.x, t.y, t.map)) or ""))
 	end
 	return ("%s %s-level %s trainer: %s"):format(tier == "Journeyman" and "a" or "an", tier, prof, table.concat(parts, " or "))
 end

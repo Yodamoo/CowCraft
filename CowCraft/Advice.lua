@@ -815,6 +815,73 @@ function ns.IsMaterialItem(id)
 	return IsMaterial(id, a.recipeMats)
 end
 
+-- ---------------------------------------------------------------------------
+-- Map pins: coordinates in the guide are links; clicking one puts the game's map pin there
+-- (tracked on screen), and a TomTom arrow too when TomTom is installed.
+-- ---------------------------------------------------------------------------
+
+local zoneMaps
+-- the map for a zone as the data writes it: "Goldshire, Elwynn Forest", "Tanaris (Gadgetzan)",
+-- "Stormwind" (the map is "Stormwind City")
+function ns.ZoneMapID(zone)
+	if not (zone and C_Map and C_Map.GetMapChildrenInfo) then return nil end
+	if not zoneMaps then
+		zoneMaps = {}
+		for _, root in ipairs({ 946, 947 }) do
+			for _, m in ipairs(C_Map.GetMapChildrenInfo(root, nil, true) or {}) do
+				local n = m.name and m.name:lower()
+				-- zones and cities over continents and dungeons when names clash
+				if n and (not zoneMaps[n] or m.mapType == 3) then zoneMaps[n] = m.mapID end
+			end
+		end
+	end
+	local z = zone:gsub("%b()", ""):match("([^,]+)%s*$")
+	z = z and z:match("^%s*(.-)%s*$"):lower()
+	if not z or z == "" then return nil end
+	if zoneMaps[z] then return zoneMaps[z] end
+	for n, id in pairs(zoneMaps) do
+		if n:sub(1, #z + 1) == z .. " " then return id end   -- "stormwind" -> "stormwind city"
+	end
+end
+
+local pins, pinKeys = {}, {}
+-- "(x, y)" as a clickable link that pins name's spot in zone
+function ns.PinLink(name, zone, x, y)
+	if not (x and y) then return "" end
+	local key = (name or "") .. "|" .. (zone or "") .. "|" .. x .. "|" .. y
+	local n = pinKeys[key]
+	if not n then
+		table.insert(pins, { name = name, zone = zone, x = x, y = y })
+		n = #pins
+		pinKeys[key] = n
+	end
+	return ("|cff66bbff|Hcowcraft:pin:%d|h(%s, %s)|h|r"):format(n, x, y)
+end
+
+function ns.PinInfo(n) return pins[tonumber(n)] end
+
+function ns.SetPin(n)
+	local p = pins[tonumber(n)]
+	if not p then return end
+	local map = ns.ZoneMapID(p.zone)
+	local where = (p.name and (p.name .. ", ") or "") .. (p.zone or "?") .. " (" .. p.x .. ", " .. p.y .. ")"
+	if not map then return ns.say("couldn't find " .. (p.zone or "that zone") .. " on the map. It's at " .. where .. ".") end
+	local done = false
+	if TomTom and TomTom.AddWaypoint then
+		pcall(TomTom.AddWaypoint, TomTom, map, p.x / 100, p.y / 100, { title = p.name or "CowCraft", from = "CowCraft" })
+		done = true
+	end
+	if C_Map.SetUserWaypoint and UiMapPoint and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(map)) then
+		local ok = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(map, p.x / 100, p.y / 100))
+		if ok then
+			if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
+			done = true
+		end
+	end
+	if done then ns.say("map pin set: " .. where .. ". Open your map (M) to see it.")
+	else ns.say("couldn't set a map pin there. It's at " .. where .. ".") end
+end
+
 -- trainers that can teach a recipe needing `skill` (Forever trainers stop at their tier), for a faction
 function ns.TrainersFor(prof, skill, faction, minCap)
 	local list = ns.TRAINERS and ns.TRAINERS[prof]
@@ -845,7 +912,7 @@ function ns.TrainerText(prof, skill, faction, minCap, max)
 	local parts = {}
 	for i = 1, math.min(max or 2, #list) do
 		local t = list[i]
-		table.insert(parts, t.name .. ", " .. t.zone .. (t.x and (" (" .. t.x .. ", " .. t.y .. ")") or ""))
+		table.insert(parts, t.name .. ", " .. t.zone .. (t.x and (" " .. ns.PinLink(t.name, t.zone, t.x, t.y)) or ""))
 	end
 	return ("an %s-level %s trainer: %s"):format(tier, prof, table.concat(parts, " or "))
 end

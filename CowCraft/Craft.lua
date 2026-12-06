@@ -466,7 +466,7 @@ local function ShowToggle()
 		toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		p:HookScript("OnHide", function() if panel then panel:Hide() end end)
 	end
-	ns.AttachTo(toggle, p)
+	toggle:SetFrameLevel(p:GetFrameLevel() + 30)
 	toggle:Show()
 	if ns.db.settings.craftPanel ~= false then ns.ToggleCraftPanel(true) end
 end

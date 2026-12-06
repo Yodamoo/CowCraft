@@ -13,16 +13,23 @@ ns.say = say
 
 -- Put a CowCraft panel on the same layer as the window it sits next to, so clicking either
 -- window brings both forward together instead of the panel floating over everything.
+-- The panel stays a child of UIParent (as a child of the window, window movers would treat it as
+-- part of that window) and follows the window's layer while shown.
 -- Falls back to its own high layer when there is no host window.
-function ns.AttachTo(f, host, lift)
-	if host then
-		if f:GetParent() ~= host then f:SetParent(host) end
-		f:SetFrameStrata(host:GetFrameStrata())
-		f:SetFrameLevel(host:GetFrameLevel() + (lift or 30))
-	else
-		if f:GetParent() ~= UIParent then f:SetParent(UIParent) end
-		f:SetFrameStrata("HIGH")
+local function Follow(self)
+	local h = self.ccHost
+	if not h then return end
+	local strata, level = h:GetFrameStrata(), h:GetFrameLevel() + 1
+	if self:GetFrameStrata() ~= strata then self:SetFrameStrata(strata) end
+	if self:GetFrameLevel() ~= level then self:SetFrameLevel(level) end
+end
+function ns.AttachTo(f, host)
+	f.ccHost = host
+	if not f.ccFollow then
+		f.ccFollow = true
+		f:HookScript("OnUpdate", Follow)
 	end
+	if host then Follow(f) else f:SetFrameStrata("HIGH") end
 end
 
 -- ---------------------------------------------------------------------------

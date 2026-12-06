@@ -196,7 +196,7 @@ function ns.BuyProf()
 	if pick and mine[pick] then return pick end
 	-- what you're leveling (bank Withdraw buttons), when it's one profession
 	local focus = ns.BankFocus and ns.BankFocus()
-	if focus then
+	if focus and next(focus) then
 		local only
 		for p in pairs(focus) do if only then only = nil break end only = p end
 		if only then return only end
@@ -228,7 +228,8 @@ function ns.BuyFocus()
 	if pick == "all" then return nil end
 	local p = ns.BuyProf()
 	if p then return { [p] = true } end
-	return ns.BankFocus and ns.BankFocus() or nil
+	local f = ns.BankFocus and ns.BankFocus()
+	return f and next(f) and f or nil
 end
 
 function ns.BuyProfLabel()

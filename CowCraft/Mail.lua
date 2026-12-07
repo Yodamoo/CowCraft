@@ -26,6 +26,94 @@ local function ConfirmOn() return Settings().mailConfirm ~= false end
 local function Short(name) return name and (Ambiguate and Ambiguate(name, "none") or name:gsub("%-.*", "")) end
 local function Lower(s) return s and s:lower() or "" end
 
+-- Forever names are "Firstname Surname", and mail needs both. Forever realms have no name, and where
+-- other versions of the game put the realm (UnitFullName, "Name-Realm" in guild and friends lists
+-- and addon messages) Forever puts the surname. So what CowCraft saved as a character's realm is
+-- its surname there.
+local function RealmName()
+	local r = GetNormalizedRealmName and GetNormalizedRealmName() or ""
+	if r == "" then r = ((GetRealmName and GetRealmName()) or ""):gsub("[%s%-]", "") end
+	return r
+end
+local function IsForever()
+	local toc = select(4, GetBuildInfo())
+	return (toc and toc >= 16000 and toc < 20000) or RealmName() == ""
+end
+local function Sep()
+	local c = Constants and Constants.CharacterNameSeparatorConsts
+	local s = c and c.CHARACTERNAME_SURNAME_SEPARATOR
+	return (type(s) == "string" and s ~= "") and s or " "
+end
+-- a name as Forever's lists and messages give it, tidied to "First Surname": a realm tag on the end
+-- ("-camwow...realm..." or your own realm) is dropped, and "First-Surname" gets its space
+local function Tidy(name)
+	if type(name) ~= "string" or name == "" then return nil end
+	local rest, tag = name:match("^(.+)%-([^%-]+)$")
+	if tag then
+		local plain = tag:lower():gsub("[%s%-]", "")
+		if plain:match("^camwow%a+%d+realm%d+%a+$") or (RealmName() ~= "" and plain == RealmName():lower()) then name = rest end
+	end
+	local first, surname = name:match("^([^%s%-]+)[%s%-]+([^%s%-]+)$")
+	if first then return first .. Sep() .. surname end
+	return name
+end
+
+-- Full names of people you know, by first name: your friends list, guild roster and any players
+-- around you, kept for the session. A first name that two people share isn't guessed.
+local known, knownAt = {}, 0
+local function Learn(name)
+	local full = Tidy(name)
+	local first = full and full:match("^(%S+)%s")
+	if not first then return end
+	local k = first:lower()
+	if known[k] == nil or known[k] == full then known[k] = full else known[k] = false end
+end
+local function LearnLists()
+	if GetTime() - knownAt < 30 then return end
+	knownAt = GetTime()
+	if C_FriendList and C_FriendList.GetNumFriends then
+		for i = 1, C_FriendList.GetNumFriends() or 0 do
+			local info = C_FriendList.GetFriendInfoByIndex(i)
+			if info and info.name then Learn(info.name) end
+		end
+	end
+	if IsInGuild and IsInGuild() and GetNumGuildMembers then
+		for i = 1, GetNumGuildMembers() or 0 do Learn((GetGuildRosterInfo(i))) end
+	end
+end
+-- a player's full name from a unit you can see (party, raid, target): UnitName gives first, surname
+function ns.LearnUnitName(unit)
+	if not (UnitExists and UnitExists(unit) and UnitIsPlayer and UnitIsPlayer(unit)) then return end
+	local first, surname = UnitName(unit)
+	if type(first) == "string" and type(surname) == "string" and surname ~= "" then Learn(first .. "-" .. surname) end
+end
+
+-- a name from a guild or friends list, an addon message or typed in, as mail needs it: with the
+-- surname, looked up in your friends list and guild when only the first name is known
+local function FullName(name)
+	if not name or name == "" then return name end
+	if not IsForever() then return Short(name) end
+	local full = Tidy(name)
+	if full and not full:find("%s") then
+		LearnLists()
+		local hit = known[full:lower()]
+		if hit then return hit end
+	end
+	return full
+end
+ns.MailFullName = FullName
+
+-- one of your characters, as mail needs it
+function ns.CharMailName(key)
+	local c = key and ns.db.chars[key]
+	if not c or not c.name then return nil end
+	if c.name:find("%s") then return c.name end   -- already "First Surname"
+	if IsForever() and c.realm and c.realm ~= "" and c.realm:gsub("[%s%-]", "") ~= RealmName() then
+		return c.name .. Sep() .. c.realm
+	end
+	return c.name
+end
+
 -- ---------------------------------------------------------------------------
 -- What each of your characters still needs for leveling (whole route), per profession:
 -- { [key] = { [prof] = { [id] = qty } } }, counting only what that character holds itself
@@ -98,8 +186,7 @@ local function NetWants()
 			for _, u in ipairs(uses) do
 				if left <= 0 then break end
 				local amt = math.min(left, u.amount)
-				local c = ns.db.chars[u.key]
-				local name = c and c.name
+				local name = ns.CharMailName(u.key)
 				if name then
 					local p = Canon(u.prof)
 					want[name] = want[name] or {}
@@ -123,7 +210,7 @@ local function SendNeeds(channel, target)
 		local c = ns.db.chars[k]
 		local parts = {}
 		for prof, p in pairs(c.profs or {}) do table.insert(parts, Canon(prof) .. "=" .. (p.skill or 0)) end
-		if #parts > 0 then Queue("C:" .. c.name .. ":" .. table.concat(parts, ","), channel, target) end
+		if #parts > 0 then Queue("C:" .. ns.CharMailName(k) .. ":" .. table.concat(parts, ","), channel, target) end
 	end
 	for name, profs in pairs(NetWants()) do
 		for prof, items in pairs(profs) do
@@ -158,6 +245,7 @@ local function OnNeeds(text, channel, sender)
 	if not SyncOn() or not text or not sender then return end
 	local from = Short(sender)
 	if from == UnitName("player") then return end
+	Learn(sender)   -- a Forever sender is "First Surname" (maybe with a realm tag)
 	if text == "Q" then
 		local key = channel == "WHISPER" and "WHISPER" .. sender or channel
 		if channel == "WHISPER" then SendNeeds("WHISPER", sender) else SendNeeds(channel) end
@@ -167,6 +255,9 @@ local function OnNeeds(text, channel, sender)
 	if kind == "C" then
 		local name, list = rest:match("^([^:]+):(.*)$")
 		if not name or ns.OwnCharByName(name) then return end
+		-- an older CowCraft sent the first name alone: the full name replaces that entry
+		local first = name:match("^(%S+) ")
+		if first and Friends()[first] and Friends()[first].from == from then Friends()[first] = nil end
 		local f = Friends()[name] or {}
 		f.profs, f.from, f.seen = {}, from, time()
 		for p, sk in list:gmatch("([^=,]+)=(%d+)") do f.profs[p] = tonumber(sk) end
@@ -200,7 +291,9 @@ end
 -- your own character with that name (any realm), its key
 function ns.OwnCharByName(name)
 	local low = Lower(name)
-	for key, c in pairs(ns.db.chars) do if c.name and Lower(c.name) == low then return key end end
+	for key, c in pairs(ns.db.chars) do
+		if c.name and (Lower(c.name) == low or Lower(ns.CharMailName(key)) == low) then return key end
+	end
 end
 
 -- a friend's remaining need for an item (minus what you've mailed since their list), per profession
@@ -220,7 +313,8 @@ end
 function ns.MailRecipient(prof)
 	local typed = MailTo()[prof]
 	if typed and typed ~= "" then
-		return typed, ns.OwnCharByName(typed), false
+		local own = ns.OwnCharByName(typed)
+		return own and ns.CharMailName(own) or FullName(typed), own, false
 	end
 	local best, bestSkill
 	for _, key in ipairs(ns.Chars()) do
@@ -231,7 +325,7 @@ function ns.MailRecipient(prof)
 			end
 		end
 	end
-	if best then return ns.db.chars[best].name, best, true end
+	if best then return ns.CharMailName(best), best, true end
 	return nil
 end
 
@@ -269,7 +363,8 @@ function ns.PlanMail()
 		n = math.min(n, avail[id] or 0)
 		if n <= 0 then return 0 end
 		avail[id] = avail[id] - n
-		table.insert(sends, { to = to, key = key, id = id, count = n, why = why })
+		-- friends: mail goes to the full name; their CowCraft entry stays under the name it came with
+		table.insert(sends, { to = key and to or FullName(to), friend = not key and to or nil, key = key, id = id, count = n, why = why })
 		return n
 	end
 	-- 2. your other characters' leveling, routed by each profession's recipient
@@ -287,7 +382,7 @@ function ns.PlanMail()
 						for id, q in pairs(items) do give(to, toKey, id, q, prof .. " leveling") end
 					end
 				else
-					local name = ns.db.chars[key].name
+					local name = ns.CharMailName(key)
 					for id, q in pairs(items) do give(name, key, id, q, prof .. " leveling") end
 				end
 			end
@@ -334,7 +429,7 @@ function ns.PlanMail()
 					for _, m in ipairs(g.rec.mats) do
 						if avail[m[1]] and avail[m[1]] > 0 and not myGold[m[1]] and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[m[1]]) then
 							local q = m[2] * crafts - ((alt.bags[m[1]] or 0) + (alt.bank[m[1]] or 0))
-							if q > 0 then give(alt.name, key, m[1], q, "to craft " .. ns.ItemName(g.rec.out) .. " for profit") end
+							if q > 0 then give(ns.CharMailName(key), key, m[1], q, "to craft " .. ns.ItemName(g.rec.out) .. " for profit") end
 						end
 					end
 				end
@@ -347,7 +442,7 @@ function ns.PlanMail()
 	local order = {}
 	for _, s in ipairs(sends) do
 		local key = Lower(s.to)
-		if not per[key] then per[key] = { to = s.to, key = s.key, items = {} } table.insert(order, key) end
+		if not per[key] then per[key] = { to = s.to, friend = s.friend, key = s.key, items = {} } table.insert(order, key) end
 		local left = s.count
 		local list = slots[s.id]
 		while left > 0 and list and #list > 0 do
@@ -368,7 +463,7 @@ function ns.PlanMail()
 		local cur
 		for _, it in ipairs(r.items) do
 			if not cur or #cur.items >= MAX_ATTACH then
-				cur = { to = r.to, key = r.key, items = {} }
+				cur = { to = r.to, friend = r.friend, key = r.key, items = {} }
 				table.insert(mails, cur)
 			end
 			table.insert(cur.items, it)
@@ -562,12 +657,12 @@ end
 function ns.MailNameList()
 	local list, seen = {}, {}
 	local function add(name, label)
-		name = Short(name)
+		name = FullName(name)
 		if not name or name == "" or seen[Lower(name)] then return end
 		seen[Lower(name)] = true
 		table.insert(list, { name = name, label = label })
 	end
-	for _, key in ipairs(ns.Chars()) do add(ns.db.chars[key].name, "your character") end
+	for _, key in ipairs(ns.Chars()) do add(ns.CharMailName(key), "your character") end
 	for name, f in pairs(Friends()) do if f.t then add(name, "CowCraft friend") end end
 	if C_FriendList and C_FriendList.GetNumFriends then
 		for i = 1, C_FriendList.GetNumFriends() or 0 do
@@ -689,6 +784,8 @@ function ns.ShowRecipients()
 			e:SetScript("OnTextChanged", function(self, userInput)
 				AutoComplete(self, userInput)
 				local v = (self:GetText() or ""):match("^%s*(.-)%s*$")
+				-- saved with the surname when your friends list or guild knows it
+				if v ~= "" and not ns.OwnCharByName(v) then v = FullName(v) or v end
 				MailTo()[prof] = v ~= "" and v or nil
 				UpdateRecipients()
 				if ns.UpdateMailPanel then ns.UpdateMailPanel() end
@@ -843,9 +940,15 @@ ns.UpdateMailPanel = UpdatePanel
 -- Events
 -- ---------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_LOGIN", "GROUP_JOINED", "CHAT_MSG_ADDON", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED" }) do ev:RegisterEvent(e) end
+for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "PLAYER_LOGIN", "GROUP_JOINED", "CHAT_MSG_ADDON", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED" }) do ev:RegisterEvent(e) end
 local function OnEvent(_, event, a1, a2, a3, a4)
-	if event == "PLAYER_LOGIN" then
+	if event == "PLAYER_TARGET_CHANGED" then
+		ns.LearnUnitName("target")
+	elseif event == "GROUP_ROSTER_UPDATE" then
+		local n = GetNumGroupMembers and GetNumGroupMembers() or 0
+		local unit = IsInRaid and IsInRaid() and "raid" or "party"
+		for i = 1, n do ns.LearnUnitName(unit .. i) end
+	elseif event == "PLAYER_LOGIN" then
 		if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(NPREFIX) end
 		C_Timer.After(30, function() Broadcast(true) end)
 	elseif event == "GROUP_JOINED" then
@@ -853,6 +956,10 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 	elseif event == "CHAT_MSG_ADDON" and a1 == NPREFIX then
 		OnNeeds(a2, a3, a4)
 	elseif event == "MAIL_SHOW" then
+		-- ask for a fresh guild roster, so first names can be matched to surnames
+		if IsInGuild and IsInGuild() then
+			if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) elseif GuildRoster then pcall(GuildRoster) end
+		end
 		if not panel then BuildPanel() end
 		if MailFrame then ns.AttachTo(panel, MailFrame) ns.DockPanel(panel, MailFrame) end
 		panel:Show()
@@ -865,7 +972,7 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 			-- remember what friends got, so their old list doesn't ask for it again
 			local m = run.cur
 			if m and not m.key then
-				local f = Friends()[m.to]
+				local f = Friends()[m.friend or m.to]
 				if f then
 					f.mailed = f.mailed or {}
 					for _, it in ipairs(m.items) do

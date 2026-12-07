@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.35
+- Recipes are the one exception to typed Recipients names: a recipe always goes to (or stays with) your own character who has the profession and hasn't learned it, then to a friend who can learn it. A typed name never takes a recipe. The mail panel shows a recipe kept for the character at the mailbox as "learn it here".
+
 ## 1.0.34
 - A name typed under Recipients now overrides everything for that profession, including leveling needs of the character at the mailbox and of your alts. Example: Cooking and Fishing typed to Airlia Luna sends all raw fish and cooking mats from your warlock to Airlia, even though the warlock could level cooking with them. Typing the character at the mailbox keeps them there. Mats another of your professions also uses (an herb alchemy wants too) still follow the normal needs unless that profession is typed to the same name. Vendor mats are still never mailed.
 - The Lockboxes and Waylaid crates lines work the same way: a typed name gets them even if this character could open or fill them.

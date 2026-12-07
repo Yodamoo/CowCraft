@@ -443,8 +443,12 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 				local left = avail[id]
 				for _, n in ipairs(ns.RecipeOwnNeeders(prof, craft, id, st and st.bag, st and st.slot)) do
 					if left <= 0 then break end
-					if n.key == me then left = left - 1   -- it stays: learn it here
+					if n.key == me then
+						-- it stays: learn it here (recipes ignore typed names: only a character who can learn one gets it)
+						left = left - 1
+						if ns.mailKept then ns.mailKept[id] = { n = 1, why = "learn it here (" .. prof .. " " .. n.skill .. ")" } end
 					else left = left - give(ns.CharMailName(n.key), n.key, id, 1, "recipe to learn (" .. prof .. " " .. n.skill .. ")") end
+
 				end
 				if left > 0 and friendsOn then
 					local wanted = ns.db.recipeWanted and ns.db.recipeWanted[id] or {}

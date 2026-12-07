@@ -131,7 +131,18 @@ function ns.CheapestRoutes(order)
 	return out
 end
 
--- missing mats for every crafting profession of this character: this step, or the route to 300.
+-- what a buy covers, in words: true = the route, a number = that many steps, else the current step
+function ns.StepsText(all)
+	if all == true then return "the route to 300" end
+	if type(all) == "number" and all > 1 then return "your next " .. all .. " steps" end
+	return "your current steps"
+end
+
+-- how many steps "Buy" covers (the arrows in the AH panel), 1-10
+local MAX_STEPS = 10
+local function BuySteps() return math.max(1, math.min(MAX_STEPS, ns.db.settings.buySteps or 1)) end
+
+-- missing mats for every crafting profession of this character: this step, the next few, or the route to 300.
 -- The same item for two professions counts once, at the larger amount (never buys too much).
 -- only: a profession, a set of them, false for all, nil for ns.BuyFocus(). Mats for what you're
 -- leveling (bank Withdraw buttons) come first.
@@ -440,14 +451,14 @@ function ns.StartBuying(all)
 	end
 	if #list == 0 then
 		if not covered or #covered == 0 then
-			return ns.say("nothing to buy for " .. (all and "the rest of your routes" or "your current steps") .. " (vials, thread and other vendor items aren't included).")
+			return ns.say("nothing to buy for " .. ns.StepsText(all) .. " (vials, thread and other vendor items aren't included).")
 		end
 		local rows = {}
 		HaveRows(rows)
 		return ShowDialog({
 			icon = "Interface\\Icons\\Achievement_Quests_Completed_08",
 			title = "Nothing to buy",
-			sub = "You already have the mats for " .. (all and "the rest of your routes" or "your current steps") .. ":",
+			sub = "You already have the mats for " .. ns.StepsText(all) .. ":",
 			cols = { { "Item", 190 }, { "Need", 50, "RIGHT" }, { "", 90, "RIGHT" }, { "Where", 110, "RIGHT" }, { "", 10 } },
 			rows = rows,
 			note = "Vials, thread and other vendor items aren't included.",
@@ -473,7 +484,7 @@ function ns.StartBuying(all)
 	end
 	ShowDialog({
 		icon = "Interface\\Icons\\INV_Misc_Coin_02",
-		title = "Shop for " .. (all and "the route to 300" or "your current steps"),
+		title = "Shop for " .. ns.StepsText(all),
 		sub = "For " .. ns.BuyProfLabel() .. ": " .. #list .. " item" .. (#list == 1 and "" or "s") .. " missing.",
 		cols = { { "Item", 190 }, { "Need", 50, "RIGHT" }, { "Usual", 90, "RIGHT" }, { "Max each", 90, "RIGHT" }, { "About", 100, "RIGHT" } },
 		rows = rows,
@@ -538,12 +549,38 @@ local function Build(panel)
 	ui.info:SetPoint("TOPLEFT", 10, top - 26)
 	ui.info:SetWidth(280)
 	ui.info:SetJustifyH("LEFT")
-	ui.step = Btn(panel, "Current steps", 137,
-		"The mats this character is missing for the step it's on in each crafting profession. You see the list and prices first.", function() ns.StartBuying(false) end)
-	ui.step:SetPoint("TOPLEFT", 10, top - 62)
+	-- [<] Next 2 steps [>]: the arrows pick how many steps the button buys for
+	ui.step = Btn(panel, "Current steps", 101,
+		"The mats this character is missing for its next steps in each crafting profession (the arrows pick how many, starting with the one it's on). You see the list and prices first.",
+		function() local n = BuySteps() ns.StartBuying(n > 1 and n or false) end)
+	ui.step:SetPoint("TOPLEFT", 28, top - 62)
+	local function Arrow(dir)
+		local a = CreateFrame("Button", nil, panel)
+		a:SetSize(20, 20)
+		local tex = dir < 0 and "Interface\\Buttons\\UI-SpellbookIcon-PrevPage" or "Interface\\Buttons\\UI-SpellbookIcon-NextPage"
+		a:SetNormalTexture(tex .. "-Up") a:SetPushedTexture(tex .. "-Down") a:SetDisabledTexture(tex .. "-Disabled")
+		a:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+		a:SetScript("OnClick", function()
+			ns.db.settings.buySteps = math.max(1, math.min(MAX_STEPS, BuySteps() + dir))
+			Update()
+		end)
+		a:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetText(dir < 0 and "Fewer steps" or "More steps")
+			GameTooltip:AddLine("How many guide steps to buy mats for, from the one you're on (1-" .. MAX_STEPS .. ").", 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		a:SetScript("OnLeave", GameTooltip_Hide)
+		return a
+	end
+	ui.less = Arrow(-1)
+	ui.less:SetPoint("RIGHT", ui.step, "LEFT", -1, 0)
+	ui.more = Arrow(1)
+	ui.more:SetPoint("LEFT", ui.step, "RIGHT", 1, 0)
 	ui.route = Btn(panel, "Route to 300", 137,
 		"Everything still missing from here to 300. You see the list and prices first.", function() ns.StartBuying(true) end)
-	ui.route:SetPoint("LEFT", ui.step, "RIGHT", 6, 0)
+	ui.route:SetPoint("LEFT", ui.more, "RIGHT", 4, 0)
+	ui.route:SetWidth(127)
 	ui.go = Btn(panel, "Buy", 200, "", function()
 		if not q then return end
 		local it = Cur()
@@ -575,19 +612,23 @@ Update = function()
 	ui.prof:SetShown(#ns.MyCraftProfs() > 1 and not q)
 	if not q then
 		ui.go:Hide() ui.skip:Hide() ui.stop:Hide()
-		ui.step:Show() ui.route:Show()
-		local ok, now = pcall(ns.AHBuyList, false)
+		ui.step:Show() ui.route:Show() ui.less:Show() ui.more:Show()
+		local steps = BuySteps()
+		ui.step:SetText(steps == 1 and "Current step" or ("Next " .. steps .. " steps"))
+		ui.less:SetEnabled(steps > 1) ui.more:SetEnabled(steps < MAX_STEPS)
+		local ok, now = pcall(ns.AHBuyList, steps > 1 and steps or false)
 		local ok2, all = pcall(ns.AHBuyList, true)
 		Prune()
 		local waiting = #Pending()
 		if waiting > 0 then
 			ui.cap:SetText("|cffffd100" .. waiting .. " purchase" .. (waiting == 1 and " is" or "s are") .. " waiting in your mailbox: collect before shopping.|r")
 		end
-		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your " .. (ns.BuyFocus() and (ns.BuyProfLabel() .. " ") or "") .. "current steps|r" .. (ok2 and (", " .. #all .. " for the route to 300") or "") .. ".")
-			or (GOOD .. "You have the mats for your current steps.|r" .. ((ok2 and #all > 0) and (" " .. #all .. " missing for the route to 300.") or "")))
+		local which = ns.StepsText(steps > 1 and steps or false):gsub("^your ", "")
+		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your " .. (ns.BuyFocus() and (ns.BuyProfLabel() .. " ") or "") .. which .. "|r" .. (ok2 and (", " .. #all .. " for the route to 300") or "") .. ".")
+			or (GOOD .. "You have the mats for your " .. which .. ".|r" .. ((ok2 and #all > 0) and (" " .. #all .. " missing for the route to 300.") or "")))
 		return
 	end
-	ui.step:Hide() ui.route:Hide()
+	ui.step:Hide() ui.route:Hide() ui.less:Hide() ui.more:Hide()
 	ui.go:Show() ui.skip:Show() ui.stop:Show()
 	local it = Cur()
 	if not it then return end

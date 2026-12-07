@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.42
+- Recipe banking refined: a recipe only stays in your bags if you can use it before your next even (training) level. Level 14 or 15 keeps recipes up to level 15 and banks 16 and up; level 16 keeps up to 17 and banks 18 and up. You'll be back in town at the next even level to pick up the rest.
+
 ## 1.0.41
 - Recipe banking now follows training levels. A recipe stays in your bags if you can use it by your next even level (when you're back in town to train): level 14 or 15 keeps level 16 recipes and banks level 17 and up; level 16 keeps up to 18.
 

@@ -50,6 +50,7 @@ ns.AuctionatorAge = AuctionatorAge
 function ns.PriceFresh(id)
 	local _, age = ns.OwnPrice(id)
 	if age ~= nil and age < 48 * 3600 then return true end
+	if ns.SharedPrice and ns.SharedPrice(id) then return true end
 	local days = AuctionatorAge(id)
 	return days ~= nil and days <= 1
 end
@@ -173,6 +174,7 @@ local function Finish(msg)
 	if ns.Changed then ns.Changed() end
 	ns.db.settings.lastScan = ns.db.settings.lastScan or {}
 	if s.i >= #s.list then ns.db.settings.lastScan[ns.charKey .. ":" .. s.scope] = time() end
+	if s.got > 0 and ns._OfferAll then ns._OfferAll() end   -- share the new prices
 	ns.say(("%s %d prices updated, %d not listed right now%s."):format(msg or "scan done:", s.got, s.none,
 		s.skipped > 0 and (", " .. s.skipped .. " got no answer") or ""))
 	if UpdatePanel then UpdatePanel() end
@@ -559,3 +561,212 @@ ev:SetScript("OnEvent", OnEvent)
 
 -- for the test harness
 ns._ScanEvent = function(event, arg) OnEvent(ev, event, arg) end
+
+-- ---------------------------------------------------------------------------
+-- Shared prices: CowCraft users in your guild (and group, or a friend you name) share their latest
+-- scans. Kept apart from your own scans (ns.db.shared) and used only when they're recent and newer
+-- than yours. Light on traffic: an offer when your scan finishes, one request per 10 minutes,
+-- at most 400 prices per transfer, one small message a second. /cc share on|off|<name>.
+-- ---------------------------------------------------------------------------
+
+local SPREFIX = "CowCraftAH"
+local SHARE_FRESH = 48 * 3600     -- shared prices older than this are ignored
+local MAX_SEND, MAX_KEEP = 400, 3000
+local sh = { out = {}, sending = false, offered = {}, asked = {}, served = {}, incoming = {} }
+
+local function ShareOn() return not (ns.db and ns.db.settings and ns.db.settings.sharePrices == false) end
+local function Faction() return (UnitFactionGroup and UnitFactionGroup("player")) or "?" end
+local function SharedStore()
+	ns.db.shared = ns.db.shared or {}
+	local k = RealmKey() .. "-" .. Faction()
+	ns.db.shared[k] = ns.db.shared[k] or {}
+	return ns.db.shared[k]
+end
+local function B36(n) n = math.floor(n) local s, d = "", "0123456789abcdefghijklmnopqrstuvwxyz" repeat local r = n % 36 s = d:sub(r + 1, r + 1) .. s n = (n - r) / 36 until n == 0 return s end
+local function N36(s) return s and tonumber(s, 36) end
+
+-- newest own scan, in minutes ago (nil = none)
+local function NewestAge()
+	local newest
+	for _, p in pairs(Store()) do if p.t and (not newest or p.t > newest) then newest = p.t end end
+	return newest and math.floor((time() - newest) / 60)
+end
+
+-- one message a second (well under the addon-message limits)
+local function Pump()
+	if sh.sending then return end
+	local m = table.remove(sh.out, 1)
+	if not m then return end
+	sh.sending = true
+	if C_ChatInfo and C_ChatInfo.SendAddonMessage then pcall(C_ChatInfo.SendAddonMessage, SPREFIX, m[1], m[2], m[3]) end
+	C_Timer.After(1, function() sh.sending = false Pump() end)
+end
+local function Queue(msg, channel, target)
+	if #sh.out > 200 then return end
+	table.insert(sh.out, { msg, channel, target })
+	Pump()
+end
+
+-- tell others how fresh your prices are: "O:<realm>:<faction>:<minutes ago>:<count>"
+local function Offer(channel, target)
+	if not ShareOn() then return end
+	local age = NewestAge()
+	if not age or age * 60 > SHARE_FRESH then return end
+	local key = channel .. (target or "")
+	if sh.offered[key] and GetTime() - sh.offered[key] < 600 then return end
+	sh.offered[key] = GetTime()
+	local n = 0
+	for _ in pairs(Store()) do n = n + 1 end
+	Queue(("O:%s:%s:%d:%d"):format(RealmKey(), Faction(), age, n), channel, target)
+end
+ns.OfferPrices = Offer
+
+local function OfferAll()
+	if IsInGuild and IsInGuild() then Offer("GUILD") end
+	if IsInRaid and IsInRaid() then Offer("RAID") elseif IsInGroup and IsInGroup() then Offer("PARTY") end
+end
+
+-- send prices newer than <since> minutes ago (the asker's newest), newest first:
+-- "S:<count>", then "D:" + "id,price,qty,minutes ago;" entries, then "E"
+local function Serve(sender, sinceMin)
+	if sh.served[sender] and GetTime() - sh.served[sender] < 600 then return end
+	sh.served[sender] = GetTime()
+	local now, list = time(), {}
+	for id, p in pairs(Store()) do
+		local age = p.t and (now - p.t) or math.huge
+		if p.m and p.m > 0 and age < SHARE_FRESH and (not sinceMin or age < sinceMin * 60) then
+			table.insert(list, { id = id, m = p.m, q = p.q or 0, age = math.floor(age / 60) })
+		end
+	end
+	table.sort(list, function(x, y) return x.age < y.age end)
+	while #list > MAX_SEND do table.remove(list) end
+	if #list == 0 then return end
+	Queue("S:" .. #list, "WHISPER", sender)
+	local buf = "D:"
+	for _, e in ipairs(list) do
+		local part = B36(e.id) .. "," .. B36(e.m) .. "," .. B36(math.min(e.q, 99999)) .. "," .. B36(e.age) .. ";"
+		if #buf + #part > 245 then Queue(buf, "WHISPER", sender) buf = "D:" end
+		buf = buf .. part
+	end
+	if #buf > 2 then Queue(buf, "WHISPER", sender) end
+	Queue("E", "WHISPER", sender)
+end
+
+-- a received price is kept only if it's believable: positive, not from the future, and within
+-- 5x of your own price for it (when you have one)
+local function Accept(from, id, m, q, ageMin)
+	if not (id and m and ageMin) or m <= 0 or m > 1e9 or ageMin < 0 or ageMin * 60 > SHARE_FRESH then return false end
+	local own = Store()[id]
+	if own and own.m and own.m > 0 and (m > own.m * 5 or m < own.m / 5) then return false end
+	local S = SharedStore()
+	local t = time() - ageMin * 60
+	local cur = S[id]
+	if cur and cur.t and cur.t >= t then return false end
+	if own and own.t and own.t >= t then return false end
+	if not cur then
+		local n = 0
+		for _ in pairs(S) do n = n + 1 end
+		if n >= MAX_KEEP then return false end
+	end
+	S[id] = { m = m, q = q, t = t, from = from }
+	return true
+end
+
+local function OnShare(text, channel, sender)
+	if not ShareOn() or not text or not sender then return end
+	local who = Ambiguate and Ambiguate(sender, "none") or sender
+	if who == UnitName("player") then return end
+	local kind, rest = text:match("^(%u):?(.*)$")
+	if kind == "O" then
+		local realm, faction, age = rest:match("^([^:]+):([^:]+):(%d+)")
+		age = tonumber(age)
+		if realm ~= RealmKey() or faction ~= Faction() or not age then return end
+		local mine = NewestAge()
+		-- ask only when theirs is at least 30 minutes newer than yours, once per 10 minutes overall
+		if mine and mine - age < 30 then return end
+		if sh.lastAsk and GetTime() - sh.lastAsk < 600 then return end
+		sh.lastAsk = GetTime()
+		sh.incoming[who] = { got = 0, kept = 0 }
+		Queue("R:" .. (mine or 0), "WHISPER", sender)
+	elseif kind == "R" then
+		local since = tonumber(rest)
+		Serve(sender, since and since > 0 and since or nil)
+	elseif kind == "S" then
+		if sh.incoming[who] then sh.incoming[who].expect = math.min(tonumber(rest) or 0, MAX_SEND) end
+	elseif kind == "D" then
+		local inc = sh.incoming[who]
+		if not inc then return end   -- only what we asked for
+		for a, b, c, d in rest:gmatch("(%w+),(%w+),(%w+),(%w+);") do
+			inc.got = inc.got + 1
+			if inc.got > MAX_SEND then break end
+			if Accept(who, N36(a), N36(b), N36(c), N36(d)) then inc.kept = inc.kept + 1 end
+		end
+	elseif kind == "E" then
+		local inc = sh.incoming[who]
+		sh.incoming[who] = nil
+		if inc and inc.kept > 0 then
+			ns.ClearPrices() ns.cache = nil
+			if ns.Changed then ns.Changed() end
+			ns.say(("got %d newer price%s from %s's scan."):format(inc.kept, inc.kept == 1 and "" or "s", who))
+		end
+	end
+end
+
+-- a shared price for an item, when it's recent and newer than your own: price, from, seconds ago
+function ns.SharedPrice(id)
+	if not ShareOn() or not ns.db or not ns.db.shared then return nil end
+	local p = SharedStore()[id]
+	if not p or not p.m then return nil end
+	local age = time() - (p.t or 0)
+	if age >= SHARE_FRESH then return nil end
+	local own = Store()[id]
+	if own and own.t and own.t >= p.t then return nil end
+	return p.m, p.from, age
+end
+
+function ns.AgeText(sec)
+	if sec < 3600 then return math.max(1, math.floor(sec / 60)) .. " min ago" end
+	if sec < 86400 then return math.floor(sec / 3600) .. "h ago" end
+	return math.floor(sec / 86400) .. "d ago"
+end
+
+-- /cc share [on|off|<player>]
+function ns.ShareCommand(arg)
+	arg = arg and arg:match("^%s*(.-)%s*$") or ""
+	if arg == "on" or arg == "off" then
+		ns.db.settings.sharePrices = (arg == "on")
+		ns.say("price sharing " .. arg .. (arg == "on" and ": guild and group CowCraft users swap their latest AH scans." or "."))
+		if arg == "on" then OfferAll() end
+	elseif arg ~= "" then
+		if not ShareOn() then return ns.say("price sharing is off (/cc share on).") end
+		local age = NewestAge()
+		if not age then return ns.say("scan the auction house first, then share.") end
+		sh.offered["WHISPER" .. arg] = nil
+		Offer("WHISPER", arg)
+		ns.say("offered your prices to " .. arg .. " (they need CowCraft, same realm and faction).")
+	else
+		local n, newest = 0, nil
+		for _, p in pairs(ns.db.shared and SharedStore() or {}) do n = n + 1 if not newest or p.t > newest.t then newest = p end end
+		ns.say("price sharing is " .. (ShareOn() and "on" or "off") .. ". " .. n .. " shared prices kept"
+			.. (newest and (", newest from " .. newest.from .. " " .. ns.AgeText(time() - newest.t)) or "")
+			.. ". /cc share off, /cc share on, /cc share <name> (send yours to a friend).")
+	end
+end
+
+local sev = CreateFrame("Frame")
+sev:RegisterEvent("PLAYER_LOGIN")
+sev:RegisterEvent("GROUP_JOINED")
+sev:RegisterEvent("CHAT_MSG_ADDON")
+local function OnShareEvent(_, event, a1, a2, a3, a4)
+	if event == "PLAYER_LOGIN" then
+		if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(SPREFIX) end
+		C_Timer.After(20, OfferAll)
+	elseif event == "GROUP_JOINED" then
+		C_Timer.After(5, OfferAll)
+	elseif event == "CHAT_MSG_ADDON" and a1 == SPREFIX then
+		OnShare(a2, a3, a4)
+	end
+end
+sev:SetScript("OnEvent", OnShareEvent)
+ns._ShareEvent = function(...) OnShareEvent(sev, ...) end
+ns._OfferAll = OfferAll

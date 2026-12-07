@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.15
+- Shared prices: CowCraft users in your guild or group share their latest auction house scans. When someone's scan is newer than yours (same realm and faction), CowCraft asks for it in the background and uses those prices until your own scan catches up. Item tooltips say "shared from <name>, 2h ago".
+- Kept separate from your own scans, ignored after 2 days, and checked first: a shared price more than 5x off your own is thrown away. At most 400 prices per transfer, one small message a second, one request every 10 minutes.
+- /cc share shows what you've received. /cc share off turns it off. /cc share <name> sends your prices to a friend outside the guild (they need CowCraft too).
+- No WoW restart needed for this one: /reload is enough.
+
 ## 1.0.14
 - Buy missing mats picks the cheapest way to get each material. If you can make it yourself (smelting, bolts, cured hides, or any recipe you've learned and opened), it compares buying it ready-made with buying its raw materials and making it, up to a few steps deep (ore, then bars, then bronze), using AH prices. Materials you already own count as free.
 - The shopping window has a "Cheaper to make yourself" line for each switch, like "make 90 Bronze Bar yourself (first 45 Copper Bar, 45 Tin Bar), saves 84s vs buying Bronze Bar". While buying, the ore shows which bar it's for.

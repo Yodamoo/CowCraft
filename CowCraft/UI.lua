@@ -923,6 +923,7 @@ local function ViewHelp()
 		L("/cc filter on|off  only this character's professions, or everything.")
 		L("/cc hold [item] 40  keep 40 (or all) of an item off the sell list.  /cc unhold [item]")
 		L("/cc cap 150  most you'll pay when buying, in % of the usual price.  /cc floor 70  least you'll post for.  /cc duration 24  auction length.  /cc scanage 60  skip prices scanned in the last 60 min.")
+		L("/cc share  guildmates with CowCraft share their latest AH scans (on by default).  /cc share off  stop.  /cc share Name  send yours to a friend.")
 		L("/cc transmute  transmute cooldown alarm.  /cc scan  rescan.  /cc tooltip  item tooltip lines on/off.")
 	end
 end
@@ -1436,6 +1437,8 @@ local function AddTooltip(tt, id)
 	if have == 0 and not need then return end
 	tt:AddLine(" ")
 	if have > 0 then tt:AddLine("|cff66ccffCowCraft:|r you have " .. have .. "  |cffa0a0a0" .. WhereText(where) .. "|r", 1, 1, 1, true) end
+	local sp, from, age = ns.SharedPrice and ns.SharedPrice(id)
+	if sp then tt:AddLine("  Price " .. ns.Money(sp) .. "  |cffa0a0a0shared from " .. from .. ", " .. ns.AgeText(age) .. "|r", 1, 1, 1) end
 	if need then
 		local per = {}
 		for _, u in ipairs(need.uses) do
@@ -1556,6 +1559,8 @@ SlashCmdList.COWCRAFT = function(msg)
 		local n = tonumber(rest)
 		if n and n >= 100 then ns.db.settings.capPct = n end
 		ns.say("shopping list price cap: " .. (ns.db.settings.capPct or 150) .. "% of the usual price.")
+	elseif cmd == "share" then
+		if ns.ShareCommand then ns.ShareCommand(rest) end
 	elseif cmd == "versioncheck" then
 		if ns.ToggleVersionCheck then ns.ToggleVersionCheck() end
 	elseif cmd == "scanage" then

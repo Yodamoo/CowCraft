@@ -55,6 +55,11 @@ function ns.Price(id)
 	local own, age = nil, nil
 	if ns.OwnPrice then own, age = ns.OwnPrice(id) end
 	if own and own > 0 and age < 48 * 3600 then v = own end
+	-- a guildmate's newer scan (Scan.lua: shared prices) beats your own older one
+	if ns.SharedPrice then
+		local sp = ns.SharedPrice(id)
+		if sp then v = sp end
+	end
 	-- sanity check: a fresh Auctionator price far below our own scan means our scan misread the
 	-- listings (older versions sorted gear searches wrong); trust Auctionator then
 	if v and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then

@@ -924,7 +924,7 @@ local function ViewHelp()
 		L("/cc hold [item] 40  keep 40 (or all) of an item off the sell list.  /cc unhold [item]")
 		L("/cc cap 150  most you'll pay when buying, in % of the usual price.  /cc floor 70  least you'll post for.  /cc duration 24  auction length.  /cc scanage 60  skip prices scanned in the last 60 min.")
 		L("/cc mailto  who gets each profession's mats (/cc mailto leatherworking Bertha, or clear).  /cc mailconfirm  list before mailing on/off.  /cc mailfriends  friends included automatically on/off.  /cc needs  friends' needs (off|on to stop sharing yours).")
-		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).")
+		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).  /cc metalfirst engineering|blacksmithing  who gets bars first.")
 		L("/cc share  guildmates with CowCraft share their latest AH scans (on by default).  /cc share off  stop.  /cc share Name  send yours to a friend.")
 		L("/cc transmute  transmute cooldown alarm.  /cc scan  rescan.  /cc tooltip  item tooltip lines on/off.")
 	end
@@ -1561,7 +1561,7 @@ SlashCmdList.COWCRAFT = function(msg)
 		local n = tonumber(rest)
 		if n and n >= 100 then ns.db.settings.capPct = n end
 		ns.say("shopping list price cap: " .. (ns.db.settings.capPct or 150) .. "% of the usual price.")
-	elseif cmd == "mailto" or cmd == "mailconfirm" or cmd == "mailfriends" or cmd == "needs" or cmd == "request" or cmd == "requests" or cmd == "ask" then
+	elseif cmd == "mailto" or cmd == "mailconfirm" or cmd == "mailfriends" or cmd == "needs" or cmd == "request" or cmd == "requests" or cmd == "ask" or cmd == "metalfirst" then
 		if ns.MailCommand then ns.MailCommand(cmd, rest) end
 	elseif cmd == "dock" then
 		if ns.DockReport then ns.DockReport() end

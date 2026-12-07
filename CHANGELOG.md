@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.38
+- Mat priority when several of your characters need the same mat for leveling:
+  - Cloth and bolts: Tailoring, then Leatherworking, Engineering, Blacksmithing.
+  - Leather and hides: Leatherworking, then Tailoring, Engineering, Blacksmithing.
+  - Bars and stones: Engineering, then Blacksmithing (your group's choice; /cc metalfirst blacksmithing switches it).
+  - Ore: Mining (smelting) first.
+  - Herbs: Alchemy first.
+  - Dust, essences and shards: Enchanting first.
+  - Elemental mats and gems: whoever is furthest from 300.
+  - Any other primary profession comes after the listed ones, and Cooking, First Aid and Fishing always come last.
+- Friends' recipe requests now come before your alts' profit crafts, still after all of your characters' leveling.
+
 ## 1.0.37
 - Ask friends for mats: the new "Ask friends..." button at the mailbox (or /cc request) opens a window where you pick a recipe this character knows and how many crafts you want. CowCraft asks your friends' CowCraft for only the mats you're still missing (counting everything on your account), never vendor mats.
 - Friends fill requests from what's left after their own characters: their characters' leveling stock is never touched. Requests come before friends' general leveling needs. The mail preview shows them as "requested for <item> x10 (<name>)", and the mail panel lists who is asking for what.

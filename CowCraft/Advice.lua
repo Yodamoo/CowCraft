@@ -1426,7 +1426,35 @@ function ns.ProfItems(prof)
 	return t
 end
 
--- the profession a mat belongs to first when several of your characters want it (Bob: cloth goes to
--- the tailor before an engineer or leatherworker). Secondary professions always come last.
-ns.MAT_HOME = {}
-for _, id in ipairs({ 2589, 2592, 4306, 4338, 14047, 2996, 2997, 4305, 4339, 14048 }) do ns.MAT_HOME[id] = "Tailoring" end
+-- Who gets a mat first when several of your characters want it for leveling (Bob's order, 2026-12-07).
+-- Each family lists professions best first; any other primary profession comes after them, and
+-- Cooking, First Aid and Fishing always come last. Metal: settings.metalFirst ("Engineering", Bob's
+-- group, or "Blacksmithing"; /cc metalfirst). Elemental mats and gems: whoever is furthest from 300.
+local FAMILY = {
+	cloth = { ids = { 2589, 2592, 4306, 4338, 14047, 2996, 2997, 4305, 4339, 14048 }, order = { "Tailoring", "Leatherworking", "Engineering", "Blacksmithing" } },
+	leather = { ids = { 2934, 2318, 2319, 4234, 4304, 8170, 783, 4232, 4235, 8169, 8171, 4231, 4233, 4236, 8172 }, order = { "Leatherworking", "Tailoring", "Engineering", "Blacksmithing" } },
+	metal = { ids = { 2840, 3576, 2841, 2842, 3575, 3577, 3859, 3860, 6037, 12359, 11371, 12360, 2835, 2836, 2838, 7912, 12365 }, order = "metal" },
+	ore = { ids = { 2770, 2771, 2775, 2772, 2776, 3858, 7911, 10620, 11370 }, order = { "Mining" } },
+	enchanting = { ids = { 10938, 10939, 10940, 10978, 10998, 11082, 11083, 11084, 11134, 11135, 11137, 11138, 11139, 11174, 11175, 11176, 11177, 11178, 14343, 14344, 16202, 16203, 16204 }, order = { "Enchanting" } },
+	elemental = { ids = { 7067, 7068, 7069, 7070, 7075, 7076, 7077, 7078, 7079, 7080, 7081, 7082, 7972, 12803, 12808, 774, 818, 1210, 1206, 1705, 1529, 3864, 7909, 7910, 7971, 5500, 5498, 13926, 12364, 12361, 12799, 12800 }, order = "skill" },
+}
+ns.MAT_FAMILY = {}
+for name, f in pairs(FAMILY) do for _, id in ipairs(f.ids) do ns.MAT_FAMILY[id] = name end end
+for id, g in pairs(ns.GATHERED or {}) do if g[1] == "Herbalism" then ns.MAT_FAMILY[id] = "herbs" end end
+FAMILY.herbs = { order = { "Alchemy" } }
+
+local SECONDARY_PROF = { Cooking = true, ["First Aid"] = true, Fishing = true }
+-- rank of a profession's claim on a mat: lower goes first; "skill" = tie-break by skill (elemental)
+function ns.MatRank(prof, id)
+	if SECONDARY_PROF[prof] then return 100 end
+	local fam = FAMILY[ns.MAT_FAMILY[id] or ""]
+	if not fam then return 50 end
+	local order = fam.order
+	if order == "skill" then return 50, true end
+	if order == "metal" then
+		local first = ns.db and ns.db.settings and ns.db.settings.metalFirst or "Engineering"
+		order = first == "Blacksmithing" and { "Blacksmithing", "Engineering" } or { "Engineering", "Blacksmithing" }
+	end
+	for i, p in ipairs(order) do if p == prof then return i end end
+	return #order + 1
+end

@@ -634,11 +634,11 @@ function ns.PlanMail()
 	-- 1+2. leveling needs: this character's own and your alts', one claim per profession. Primary
 	-- professions come before cooking, first aid and fishing, and a mat's own profession (cloth: tailoring)
 	-- before the others; within the same rank this character keeps its own first, then your alts get theirs.
-	local SECONDARY = { Cooking = true, ["First Aid"] = true, Fishing = true }
-	local function Rank(prof, id)
-		if SECONDARY[prof] then return 3 end
-		if ns.MAT_HOME and ns.MAT_HOME[id] == prof then return 1 end
-		return 2
+	local function Rank(prof, id) return (ns.MatRank(prof, id)) end
+	local function BySkill(id) return select(2, ns.MatRank("", id)) end
+	local function SkillOf(key, prof)
+		for p, pr in pairs(ns.db.chars[key] and ns.db.chars[key].profs or {}) do if Canon(p) == prof then return pr.skill or 0 end end
+		return 0
 	end
 	local claims = {}
 	for id, n in pairs(need) do
@@ -657,7 +657,7 @@ function ns.PlanMail()
 			for _, p in ipairs(ps) do
 				local b = math.min(bank, per[p])
 				bank = bank - b
-				if per[p] - b > 0 then table.insert(claims, { id = id, prof = p, rank = Rank(p, id), mine = true, amount = per[p] - b }) end
+				if per[p] - b > 0 then table.insert(claims, { id = id, prof = p, rank = Rank(p, id), mine = true, amount = per[p] - b, skill = SkillOf(me, p) }) end
 			end
 		end
 	end
@@ -672,7 +672,7 @@ function ns.PlanMail()
 				if typedFor[prof] then name, nameKey = (toKey == key) and to or nil, toKey end
 				if name then
 					for id, q in pairs(items) do
-						if avail[id] then table.insert(claims, { id = id, prof = prof, rank = Rank(prof, id), to = name, key = nameKey, amount = q }) end
+						if avail[id] then table.insert(claims, { id = id, prof = prof, rank = Rank(prof, id), to = name, key = nameKey, amount = q, skill = SkillOf(key, prof) }) end
 					end
 				end
 			end
@@ -680,6 +680,8 @@ function ns.PlanMail()
 	end
 	table.sort(claims, function(a, b)
 		if a.rank ~= b.rank then return a.rank < b.rank end
+		-- elemental mats and gems: whoever is furthest from 300 first
+		if a.id == b.id and BySkill(a.id) and a.skill ~= b.skill then return a.skill < b.skill end
 		if (a.mine or false) ~= (b.mine or false) then return a.mine == true end
 		if a.id ~= b.id then return a.id < b.id end
 		return (a.to or "") < (b.to or "")
@@ -706,6 +708,29 @@ function ns.PlanMail()
 			kk.why = "your own " .. table.concat(ps, "/") .. " leveling"
 		end
 	end
+	-- 2b. friends' requests for a recipe they want to craft: after your characters' leveling (never that
+	-- stock), but before your alts' profit crafts (Bob: helping a friend craft beats a little gold)
+	if Settings().mailFriends ~= false then
+		local names = {}
+		for name, f in pairs(Friends()) do if f.requests and next(f.requests) and not ns.OwnCharByName(name) then table.insert(names, name) end end
+		table.sort(names)
+		for _, name in ipairs(names) do
+			local f = Friends()[name]
+			local full = FullName(name)
+			if full and (not IsForever() or full:find("%s")) then
+				friendKey = name
+				for rid, r in pairs(f.requests) do
+					for id, q in pairs(r.mats or {}) do
+						local sent = r.sent and r.sent[id] or 0
+						if q - sent > 0 and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) then
+							give(full, nil, id, q - sent, "requested for " .. ns.ItemName(r.out or 0) .. " x" .. (r.qty or 1) .. " (" .. name .. ")", rid)
+						end
+					end
+				end
+				friendKey = nil
+			end
+		end
+	end
 	-- 3. your alts' profitable crafts (your own characters always come before friends), when this character has no profitable use for it itself
 	local myGold = {}
 	for _, g in ipairs(ns.GoldCrafts(me)) do for _, m in ipairs(g.rec.mats) do myGold[m[1]] = true end end
@@ -730,29 +755,6 @@ function ns.PlanMail()
 	end
 	-- 4. recipes, lockboxes and Waylaid Crates (your characters first, then friends)
 	PlanBoxes(me, avail, special, give, typedFor, time(), slots)
-	-- 4b. friends' requests for a recipe they want to craft (only from what's left after your own
-	-- characters: never your leveling stock)
-	if Settings().mailFriends ~= false then
-		local names = {}
-		for name, f in pairs(Friends()) do if f.requests and next(f.requests) and not ns.OwnCharByName(name) then table.insert(names, name) end end
-		table.sort(names)
-		for _, name in ipairs(names) do
-			local f = Friends()[name]
-			local full = FullName(name)
-			if full and (not IsForever() or full:find("%s")) then
-				friendKey = name
-				for rid, r in pairs(f.requests) do
-					for id, q in pairs(r.mats or {}) do
-						local sent = r.sent and r.sent[id] or 0
-						if q - sent > 0 and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) then
-							give(full, nil, id, q - sent, "requested for " .. ns.ItemName(r.out or 0) .. " x" .. (r.qty or 1) .. " (" .. name .. ")", rid)
-						end
-					end
-				end
-				friendKey = nil
-			end
-		end
-	end
 	-- 5. friends' leveling (from their CowCraft), typed recipients first
 	local now = time()
 	local flist = {}
@@ -1421,6 +1423,11 @@ ns._OnNeeds = OnNeeds
 function ns.MailCommand(cmd, rest)
 	if cmd == "request" or cmd == "requests" or cmd == "ask" then
 		ns.ShowRequests()
+	elseif cmd == "metalfirst" then
+		local v = (rest or ""):lower()
+		if v:find("^black") or v:find("^bs") then Settings().metalFirst = "Blacksmithing"
+		elseif v:find("^eng") then Settings().metalFirst = "Engineering" end
+		Say("bars, stones and metal go to " .. (Settings().metalFirst or "Engineering") .. " first (/cc metalfirst engineering|blacksmithing).")
 	elseif cmd == "mailfriends" then
 		Settings().mailFriends = Settings().mailFriends == false
 		Say("mailing to friends automatically: " .. (Settings().mailFriends and "on (friends whose CowCraft needs a material get it, after your own characters)." or "off (only your own characters, plus names you typed in the recipients)."))

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.22
+- The CowCraft mail panel also checks twice a second whether the mailbox is still open and closes itself (and the recipients, name list and preview windows) when it isn't, on top of the close handling from 1.0.19.
+- The mail panel grows to fit its text, so a long "Friends' needs from" list no longer runs past the buttons.
+
 ## 1.0.21
 - "Clear out" button in the bank panel, next to the Withdraw buttons. It takes out everything this character doesn't need for any of its professions (leveling to 300, skill-ups, crafts to sell), so you can mail it to whoever needs it, post it or vendor it in one go. Held items, tools and your drinks stay in the bank. You see the list first; each row says whether it's to sell or to mail away.
 

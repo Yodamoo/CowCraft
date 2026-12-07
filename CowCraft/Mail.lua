@@ -743,6 +743,14 @@ local function BuildPanel()
 		local p, _, r, x, y = panel:GetPoint()
 		Settings().mailPanel = { p, r, x, y }
 	end)
+	-- belt and braces: if the mailbox is gone (walked away, closed by another addon), so are we
+	local since = 0
+	panel:SetScript("OnUpdate", function(self, el)
+		since = since + el
+		if since < 0.5 then return end
+		since = 0
+		if not (MailFrame and MailFrame:IsShown()) then ns.CloseMailWindows() end
+	end)
 	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	title:SetPoint("TOPLEFT", 10, -8)
 	title:SetText("CowCraft mail")
@@ -833,6 +841,7 @@ local function UpdatePanel()
 	panel.send:SetText(n > 0 and ("Mail mats (" .. n .. " mail" .. (n == 1 and "" or "s") .. ")") or "Mail mats")
 	panel.info:SetText((n > 0 and (GOOD .. items .. " stack" .. (items == 1 and "" or "s") .. " for " .. table.concat(names, ", ") .. "|r") or (DIM .. "Nothing in your bags is needed by anyone else.|r"))
 		.. "\n" .. DIM .. (#friends > 0 and ("Friends' needs from: " .. table.concat(friends, ", ")) or "No friends' needs yet (they need CowCraft 1.0.16+).") .. "|r")
+	panel:SetHeight(math.floor(26 + panel.info:GetStringHeight() + 8 + 24 + 4 + 22 + 4 + 26 + 0.5))
 end
 ns.UpdateMailPanel = UpdatePanel
 

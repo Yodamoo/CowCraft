@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.23
+- The mail panel now docks to the mailbox like the other CowCraft panels do to their host windows (Ruga's docking): it snaps to the nearest side of the mailbox when you drag it (outline preview, "Snap" tick box to turn it off), remembers where you put it, and resizes with the corner grip (right-click the grip to reset).
+- The "Recipients per profession" window does the same, docked to the mailbox's left side by default.
+
 ## 1.0.22
 - The CowCraft mail panel also checks twice a second whether the mailbox is still open and closes itself (and the recipients, name list and preview windows) when it isn't, on top of the close handling from 1.0.19.
 - The mail panel grows to fit its text, so a long "Friends' needs from" list no longer runs past the buttons.

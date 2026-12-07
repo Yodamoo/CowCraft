@@ -664,9 +664,6 @@ function ns.ShowRecipients()
 		rwin:SetFrameStrata("DIALOG")
 		rwin:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
 		rwin:SetBackdropColor(0.05, 0.05, 0.08, 0.97)
-		rwin:SetMovable(true) rwin:EnableMouse(true) rwin:RegisterForDrag("LeftButton")
-		rwin:SetScript("OnDragStart", rwin.StartMoving)
-		rwin:SetScript("OnDragStop", rwin.StopMovingOrSizing)
 		tinsert(UISpecialFrames, "CowCraftMailRecipients")
 		local t = rwin:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		t:SetPoint("TOPLEFT", 12, -10)
@@ -676,6 +673,8 @@ function ns.ShowRecipients()
 		sub:SetText(DIM .. "Type a name (an alt or a friend), or leave it blank for your own character with that profession.|r")
 		local close = CreateFrame("Button", nil, rwin, "UIPanelCloseButton")
 		close:SetPoint("TOPRIGHT", -2, -2)
+		ns.MakeDockable(rwin, "mailRecipients", "mailRecipientsPos", "TL"):SetPoint("TOPRIGHT", -36, -6)
+		ns.MakeScalable(rwin, "mailRecipients")
 		rwin.rows = {}
 		for i, prof in ipairs(ns.PROF_ORDER) do
 			local y = -48 - (i - 1) * 26
@@ -719,6 +718,8 @@ function ns.ShowRecipients()
 		end
 	end
 	UpdateRecipients()
+	if MailFrame and MailFrame:IsShown() then ns.AttachTo(rwin, MailFrame) ns.DockPanel(rwin, MailFrame)
+	else ns.AttachTo(rwin, nil) ns.DockPanel(rwin, nil) end
 	rwin:Show()
 end
 
@@ -729,20 +730,13 @@ local panel
 local function BuildPanel()
 	panel = CreateFrame("Frame", "CowCraftMailPanel", UIParent, "BackdropTemplate")
 	panel:SetSize(260, 132)
-	local pos = Settings().mailPanel
-	if pos then panel:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-	elseif MailFrame then panel:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 6, 0)
-	else panel:SetPoint("CENTER") end
+	panel:SetPoint("CENTER")
 	panel:SetFrameStrata("HIGH")
 	panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
 	panel:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
-	panel:SetMovable(true) panel:EnableMouse(true) panel:RegisterForDrag("LeftButton")
-	panel:SetScript("OnDragStart", panel.StartMoving)
-	panel:SetScript("OnDragStop", function()
-		panel:StopMovingOrSizing()
-		local p, _, r, x, y = panel:GetPoint()
-		Settings().mailPanel = { p, r, x, y }
-	end)
+	-- docks to the mailbox like the other CowCraft panels (snap, drag, resize with the corner grip)
+	ns.MakeDockable(panel, "mail", "mailPanelPos", "TR"):SetPoint("TOPRIGHT", -40, -5)
+	ns.MakeScalable(panel, "mail")
 	-- belt and braces: if the mailbox is gone (walked away, closed by another addon), so are we
 	local since = 0
 	panel:SetScript("OnUpdate", function(self, el)
@@ -768,7 +762,7 @@ local function BuildPanel()
 	end)
 	panel.stop = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 	panel.stop:SetSize(60, 20)
-	panel.stop:SetPoint("TOPRIGHT", -8, -6)
+	panel.stop:SetPoint("TOPRIGHT", -100, -5)
 	panel.stop:SetText("Stop")
 	panel.stop:SetScript("OnClick", function() Stop("mailing stopped.") end)
 	panel.stop:Hide()
@@ -860,6 +854,7 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 		OnNeeds(a2, a3, a4)
 	elseif event == "MAIL_SHOW" then
 		if not panel then BuildPanel() end
+		if MailFrame then ns.AttachTo(panel, MailFrame) ns.DockPanel(panel, MailFrame) end
 		panel:Show()
 		C_Timer.After(0.5, UpdatePanel)
 	elseif event == "MAIL_CLOSED" then

@@ -598,6 +598,31 @@ end
 
 ns.BuildDemand = function() return BuildDemand() end
 
+-- Trainer-taught recipes (ns.ALL_RECIPES + ns.RSRC) a character almost surely knows: it has the
+-- profession at or above the recipe's skill. out -> { prof, made, mats }. key = one character, or
+-- nil for any of yours. Recipes from drops, vendors or quests (and transmutes) aren't assumed.
+function ns.AutoProducers(key)
+	local out = {}
+	if not (ns.ALL_RECIPES and ns.RSRC) then return out end
+	local skill = {}
+	for _, k in ipairs(key and { key } or ns.Chars()) do
+		local c = ns.db.chars[k]
+		for prof, p in pairs(c and c.profs or {}) do
+			local cp = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
+			skill[cp] = math.max(skill[cp] or 0, p.skill or 0)
+		end
+	end
+	for sid, r in pairs(ns.ALL_RECIPES) do
+		local src = ns.RSRC[sid]
+		local out1 = r[2]
+		if out1 and out1 > 0 and #r[4] > 0 and src and src[2] == "T" and skill[r[1]] and skill[r[1]] >= (src[1] or 999) then
+			local cur = out[out1]
+			if not cur or (src[1] or 0) < cur.skill then out[out1] = { prof = r[1], made = r[3] or 1, mats = r[4], skill = src[1] or 0 } end
+		end
+	end
+	return out
+end
+
 -- Material chains: what a needed material is made from (ore -> bar -> bronze, cloth -> bolt,
 -- hide -> cured hide, light -> medium -> heavy leather). Used only when one of your characters
 -- has the profession that makes it; recipes your characters have recorded are added too.
@@ -649,6 +674,7 @@ function ns.ExpandChains(need)
 	for out, ch in pairs(ns.CHAINS) do
 		if profChars[ch[1]] then producers[out] = { prof = ch[1], made = ch[2], mats = ch[3] } end
 	end
+	for out, pr in pairs(ns.AutoProducers()) do if not producers[out] then producers[out] = pr end end
 	local function has(key, prof)
 		for _, k in ipairs(profChars[prof] or {}) do if k == key then return true end end
 		return false
@@ -699,7 +725,7 @@ end
 
 -- Material ids: everything in a guide, in a scanned recipe, or a Trade Goods item anyone owns
 local function IsMaterial(id, recipeMats)
-	if ns.ITEM_NAMES[id] or recipeMats[id] then return true end
+	if ns.ITEM_NAMES[id] or recipeMats[id] or (ns.REAGENTS and ns.REAGENTS[id]) then return true end
 	local classID = select(6, ns.GetItemInfoInstant(id))
 	return classID == 7 -- Tradeskill / Trade Goods
 end
@@ -728,6 +754,12 @@ ns.VENDOR_REAGENTS = {
 	[2880] = true, [3466] = true, [4289] = true, [2324] = true, [2678] = true, [2692] = true, [3713] = true, -- flux, salt, bleach, spices
 	[2604] = true, [2605] = true, [4340] = true, [4341] = true, [4342] = true, [6260] = true, [6261] = true, [2325] = true, [10290] = true, -- dyes
 	[4470] = true, [4399] = true, [4400] = true, [6217] = true, [247786] = true, [159] = true, [6530] = true, [7005] = true, [2901] = true, [5956] = true,
+	-- sold by many vendors in Forever (QuestieDB Forever), audit 2026-12-07
+	[3857] = true, [10648] = true, [10647] = true, [18567] = true, [4389] = true,           -- coal, parchment, ink, elemental flux, gyrochronatom
+	[2723] = true, [2594] = true, [2596] = true, [2686] = true, [2894] = true,              -- drinks for first aid / cooking
+	[1179] = true, [1205] = true, [1645] = true, [1708] = true, [8766] = true, [4536] = true, -- milk, juices, nectar, dew, apple
+	[10284] = true, [11291] = true, [17034] = true, [17035] = true, [272941] = true,        -- flour, star wood, seeds, thick logs
+	[4605] = true, [17194] = true, [17196] = true,                                           -- red-speckled mushroom, holiday spices / spirits
 }
 
 -- Best way to turn surplus of `id` into gold. Returns an advice table.

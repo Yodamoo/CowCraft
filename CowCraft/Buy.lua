@@ -32,6 +32,9 @@ local function Producers()
 			end
 		end
 	end
+	for out, pr in pairs(ns.AutoProducers and ns.AutoProducers(ns.charKey) or {}) do
+		if not prod[out] then prod[out] = pr end
+	end
 	return prod
 end
 

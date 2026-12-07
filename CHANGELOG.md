@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.17
+Completeness check against Wowhead's WoW Forever recipe lists (all 2,302 recipes in 9 professions) and Forever's QuestieDB:
+- CowCraft now knows every item any Forever recipe uses (544 of them). Before, 173 of them weren't treated as materials until someone opened the recipe's profession window: potions and elixirs used by Leatherworking and Tailoring, raw fish for Cooking, elemental essences, dragonscales, power crystals, gear used in other recipes, and so on. Now they're kept, banked and mailed like any other material.
+- Every Forever recipe (what it makes and from what) is built in. Trainer recipes your characters have the skill for count as known, so material chains and the cheapest-route buying work for things like bars, bolts, leather, bombs and tubes without opening the window first.
+- 23 more vendor-sold reagents are treated as vendor items (not bought on the AH): Coal, Blank Parchment, Engineer's Ink, Elemental Flux, Gyrochronatom, Star Wood, Simple Flour, seeds, milk, juices and the drinks First Aid and Cooking use.
+- 121 recipes still have no "where to learn it" info (they're new or missing in the source data), but CowCraft knows what they make and use.
+
 ## 1.0.16
 **New file: exit and restart WoW after updating (/reload isn't enough).**
 - Mailing: a CowCraft panel next to the mailbox with one "Mail mats" button. It sends the mats in your bags to whoever needs them for leveling, every mail one after the other (12 items per mail, stacks split to the exact amount).

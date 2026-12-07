@@ -186,15 +186,57 @@ local function TargetBags()
 	return list
 end
 
+-- The level a recipe is for. Forever patterns have no required level of their own (GetItemInfo says 0):
+-- the "Requires Level N" in their tooltip belongs to the item it makes. So read the tooltip (bag/slot when
+-- we have it, else by item id), take the highest "Requires Level", and remember it per item.
+-- Returns level (0 = no level needed), source text; nil when it can't be told yet.
+local function ReqLevelFromLines(lines)
+	if not lines or #lines == 0 then return nil end
+	local fmt = (ITEM_MIN_LEVEL or "Requires Level %d"):gsub("%%d", "(%%d+)")
+	local best = 0
+	for _, t in ipairs(lines) do
+		local n = type(t) == "string" and tonumber(t:match(fmt))
+		if n and n > best then best = n end
+	end
+	return best
+end
+local function TipLinesById(id)
+	local lines = {}
+	if C_TooltipInfo and C_TooltipInfo.GetItemByID then
+		local ok, data = pcall(C_TooltipInfo.GetItemByID, id)
+		if ok and data and data.lines then
+			for _, l in ipairs(data.lines) do table.insert(lines, l.leftText or "") end
+		end
+	end
+	return lines
+end
+function ns.RecipeReqLevel(id, bag, slot)
+	ns.db.recipeLevel = ns.db.recipeLevel or {}
+	local lv, src
+	if bag and slot and ns.TipLines then lv, src = ReqLevelFromLines(ns.TipLines(bag, slot)), "tooltip" end
+	if not lv or lv == 0 then
+		local l2 = ReqLevelFromLines(TipLinesById(id))
+		if l2 and (not lv or l2 > lv) then lv, src = l2, "tooltip (by id)" end
+	end
+	local own = select(5, ns.GetItemInfo(id))
+	if own and own > (lv or 0) then lv, src = own, "item level req" end
+	if lv and lv > 0 then
+		ns.db.recipeLevel[id] = lv
+	elseif ns.db.recipeLevel[id] then
+		lv, src = ns.db.recipeLevel[id], "remembered"
+	end
+	return lv, src
+end
+
 -- A recipe this character will learn itself but can't use before its next training level (the next
 -- even level, when you're back in town anyway; Bob: level 16 keeps a level 17 pattern, banks 18+).
 -- Unknown level = stays.
-function ns.RecipeForLater(id)
+function ns.RecipeForLater(id, bag, slot)
 	if not ns.RecipeInfo then return false end
 	local prof, craft = ns.RecipeInfo(id)
 	if not prof or prof == "?" then return false end
 	local c = ns.db.chars[ns.charKey]
-	local req = select(5, ns.GetItemInfo(id))
+	local req = ns.RecipeReqLevel(id, bag, slot)
 	-- you train at even levels: anything you can only use from your next even level on can wait in the
 	-- bank until you're back in town then (level 14 or 15 -> keep up to 15, level 16 -> keep up to 17)
 	if not req or not c or not c.level or req <= math.floor(c.level / 2) * 2 + 1 then return false end
@@ -215,7 +257,7 @@ function ns.PlanDeposit()
 	local kept, moves = {}, {}
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
-		if ns.RecipeForLater(id) then
+		if ns.RecipeForLater(id, st.bag, st.slot) then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
 		elseif not TOOLS[id] and not ns.KeepDrink(id) and not spare[id] and ns.IsMaterialItem(id) and a.relevant(id) then
 			local want = need[id] or 0
@@ -236,7 +278,7 @@ function ns.PlanDepositAll()
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
-		if (ns.RecipeForLater(id) or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
+		if (ns.RecipeForLater(id, st.bag, st.slot) or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
 		end
 	end
@@ -348,7 +390,7 @@ function ns.PlanWithdraw(prof)
 		-- profession's button (or All); ones for later wait in the bank
 		local rprof, rcraft
 		if ns.RecipeInfo then rprof, rcraft = ns.RecipeInfo(id) end
-		if rprof and rprof ~= "?" and (not only or only == "all" or only == rprof) and not ns.RecipeForLater(id) and select(5, ns.GetItemInfo(id)) then
+		if rprof and rprof ~= "?" and (not only or only == "all" or only == rprof) and ns.RecipeReqLevel(id, st.bag, st.slot) and not ns.RecipeForLater(id, st.bag, st.slot) then
 			for _, n in ipairs(ns.RecipeOwnNeeders(rprof, rcraft, id)) do
 				if n.key == ns.charKey and not got[id] then
 					table.insert(moves, { from = st, id = id, count = st.count, why = "learn" })
@@ -404,10 +446,10 @@ function ns.PlanClearOut()
 			local needers = ns.RecipeOwnNeeders(rprof, rcraft, id)
 			local why
 			-- a recipe for this character stays in the bank until it's within 2 levels of using it
-			for _, n in ipairs(needers) do if n.key == me and not ns.RecipeForLater(id) then why = "learn" end end
+			for _, n in ipairs(needers) do if n.key == me and not ns.RecipeForLater(id, st.bag, st.slot) then why = "learn" end end
 			local others = false
 			for _, n in ipairs(needers) do if n.key ~= me then others = true end end
-			if not why and ns.RecipeForLater(id) and not others then needers = {} end
+			if not why and ns.RecipeForLater(id, st.bag, st.slot) and not others then needers = {} end
 			if not why and #needers > 0 then why = "mail" end
 			if not why and ns.db.recipeWanted and ns.db.recipeWanted[id] and next(ns.db.recipeWanted[id]) and ns.db.settings.mailFriends ~= false then why = "mail" end
 			if why then table.insert(moves, { from = st, id = id, count = st.count, why = why }) end

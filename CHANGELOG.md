@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.44
+
+- Fixed: recipes didn't go to the bank with "Deposit spare mats", and a level 20 pattern came out with the Leatherworking Withdraw button. WoW: Forever patterns have no level of their own; the "Requires Level 20" in their tooltip belongs to the item they make. CowCraft now reads that level from the tooltip (and remembers it), and a recipe whose level it can't tell stays where it is.
+- New: `/cc item <link>` shows how CowCraft sees one item: recipe profession, its level and where that came from, who still has to learn it, and whether it waits in the bank or comes out.
+
 ## 1.0.43
 - Withdraw buttons now take recipes out of the bank: a profession's button (or All) pulls that profession's recipes this character still has to learn and can use before its next even level. Recipes for later stay in the bank, and "Deposit spare mats" puts them back if they're in your bags. A recipe whose required level the game hasn't shown yet isn't moved.
 

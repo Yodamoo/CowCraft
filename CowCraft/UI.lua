@@ -924,6 +924,7 @@ local function ViewHelp()
 		L("/cc hold [item] 40  keep 40 (or all) of an item off the sell list.  /cc unhold [item]")
 		L("/cc cap 150  most you'll pay when buying, in % of the usual price.  /cc floor 70  least you'll post for.  /cc duration 24  auction length.  /cc scanage 60  skip prices scanned in the last 60 min.")
 		L("/cc mailto  who gets each profession's mats (/cc mailto leatherworking Bertha, or clear).  /cc mailconfirm  list before mailing on/off.  /cc mailfriends  friends included automatically on/off.  /cc needs  friends' needs (off|on to stop sharing yours).")
+		L("/cc item <link>  how CowCraft sees one item (recipe level, who learns it, bank or bags).")
 		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).  /cc metalfirst engineering|blacksmithing  who gets bars first.")
 		L("/cc share  guildmates with CowCraft share their latest AH scans (on by default).  /cc share off  stop.  /cc share Name  send yours to a friend.")
 		L("/cc transmute  transmute cooldown alarm.  /cc scan  rescan.  /cc tooltip  item tooltip lines on/off.")
@@ -1553,6 +1554,48 @@ SlashCmdList.COWCRAFT = function(msg)
 			end
 		end
 		if not found then ns.say(id and "that item isn't a material in your bags." or "no materials in your bags.") end
+	elseif cmd == "item" then
+		-- debug: how CowCraft classifies one item, and why
+		local name = rest and rest:match("^%s*(.-)%s*$") or ""
+		local id = tonumber(name) or tonumber(name:match("item:(%d+)") or "")
+		if not id and name ~= "" then
+			local _, l = ns.GetItemInfo(name)
+			id = l and tonumber(l:match("item:(%d+)"))
+		end
+		if not id then ns.say("usage: /cc item <item id, link or name> (shift-click the item into chat)") return end
+		local bag, slot, where
+		local function look(list, label)
+			for _, b in ipairs(list or {}) do
+				for s = 1, (C_Container.GetContainerNumSlots(b) or 0) do
+					local info = not bag and C_Container.GetContainerItemInfo(b, s)
+					if info and info.itemID == id then bag, slot, where = b, s, label end
+				end
+			end
+		end
+		look(ns.BagList and ns.BagList(), "bags")
+		look(ns.BankList and ns.BankList(), "bank")
+		local classID, subID
+		if C_Item and C_Item.GetItemInfoInstant then
+			local r = { pcall(C_Item.GetItemInfoInstant, id) }
+			if r[1] then classID, subID = r[7], r[8] end
+		end
+		local c = ns.db.chars[ns.charKey] or {}
+		ns.say(ns.ItemLink(id) .. " (" .. id .. "): class " .. tostring(classID) .. "/" .. tostring(subID) .. ", found in " .. (where and (where .. " " .. bag .. ":" .. slot) or "neither bags nor open bank") .. ", own level req " .. tostring((select(5, ns.GetItemInfo(id)))))
+		local prof, craft = ns.RecipeInfo and ns.RecipeInfo(id)
+		if prof then
+			local lv, src = ns.RecipeReqLevel(id, bag, slot)
+			local later = ns.RecipeForLater(id, bag, slot)
+			local limit = c.level and (math.floor(c.level / 2) * 2 + 1)
+			local names = {}
+			for _, n in ipairs(ns.RecipeOwnNeeders(prof, craft, id, bag, slot)) do table.insert(names, ns.Short and ns.Short(n.key) or n.key) end
+			ns.say("  recipe: " .. prof .. " / " .. tostring(craft) .. ". Level " .. tostring(lv) .. " (" .. tostring(src or "unknown") .. "). You're " .. tostring(c.level) .. ", you keep up to " .. tostring(limit) .. ".")
+			ns.say("  still to learn it: " .. (#names > 0 and table.concat(names, ", ") or "nobody") .. ". " .. (later and "Bank: waits in the bank (for later)." or (lv and "Bank: may come out with its profession's Withdraw button." or "Bank: level unknown, stays where it is.")))
+		else
+			ns.say("  not a recipe. Material: " .. tostring(ns.IsMaterialItem and ns.IsMaterialItem(id)) .. ", lockbox skill " .. tostring(ns.LockboxSkill and ns.LockboxSkill(id, bag, slot)) .. ", Waylaid Crate " .. tostring(ns.CRATES and ns.CRATES[id] and true or false) .. ", vendor reagent " .. tostring(ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and true or false))
+			if ns.BagReasons then
+				for _, r in ipairs(ns.BagReasons()) do if r.id == id then ns.say("  in bags because: " .. r.why) end end
+			end
+		end
 	elseif cmd == "post" or cmd == "tsm" then
 		ns.ShowTSMExport()
 	elseif cmd == "transmute" or cmd == "tm" or cmd == "cd" then

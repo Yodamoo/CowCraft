@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.37
+- Ask friends for mats: the new "Ask friends..." button at the mailbox (or /cc request) opens a window where you pick a recipe this character knows and how many crafts you want. CowCraft asks your friends' CowCraft for only the mats you're still missing (counting everything on your account), never vendor mats.
+- Friends fill requests from what's left after their own characters: their characters' leveling stock is never touched. Requests come before friends' general leveling needs. The mail preview shows them as "requested for <item> x10 (<name>)", and the mail panel lists who is asking for what.
+- Requests have no time limit. A request goes away by itself once you have the mats, or when you press Cancel in the window. Friends need 1.0.37 to see and fill requests.
+
 ## 1.0.36
 - When several of your characters need the same mat for leveling, primary professions now always come before Cooking, First Aid and Fishing, even when the secondary one belongs to the character at the mailbox. Example: linen goes to your tailor before your own First Aid.
 - Cloth and bolts go to a tailor before an engineer, leatherworker or blacksmith.

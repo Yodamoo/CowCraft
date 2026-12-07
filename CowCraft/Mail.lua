@@ -233,12 +233,14 @@ local function SendNeeds(channel, target)
 	end
 end
 ns.SendNeeds = SendNeeds
+ns._Queue, ns._B36, ns._SyncOn = Queue, B36, SyncOn
 
 local function Broadcast(ask)
 	if not SyncOn() then return end
 	if IsInGuild and IsInGuild() then if ask then Queue("Q", "GUILD") end SendNeeds("GUILD") end
 	local g = (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
 	if g then if ask then Queue("Q", g) end SendNeeds(g) end
+	if ns.SendRequests then ns.SendRequests() end
 end
 
 -- ask friends' CowCraft who needs the recipes in your bags that none of your characters needs
@@ -275,6 +277,7 @@ local function OnNeeds(text, channel, sender)
 		return
 	end
 	local kind, rest = text:match("^(%u):(.*)$")
+	if (kind == "R" or kind == "L") and ns._OnRequestMsg then return ns._OnRequestMsg(kind, rest, from) end
 	if kind == "H" then
 		-- a friend asks which of your characters still need a recipe
 		local id = tonumber(rest, 36)
@@ -594,12 +597,12 @@ function ns.PlanMail()
 	end
 	local sends = {}   -- { to, key, id, count, why }
 	local friendKey   -- the friend entry being served (its CowCraft name), for bookkeeping after sending
-	local function give(to, key, id, n, why)
+	local function give(to, key, id, n, why, req)
 		n = math.min(n, avail[id] or 0)
 		if n <= 0 then return 0 end
 		avail[id] = avail[id] - n
 		-- friends: mail goes to the full name; their CowCraft entry stays under the name it came with
-		table.insert(sends, { to = to, friend = friendKey, key = key, id = id, count = n, why = why })
+		table.insert(sends, { to = to, friend = friendKey, key = key, id = id, count = n, why = why, req = req })
 		return n
 	end
 	-- 1b. a profession you typed a name for: everything it uses or gathers goes to that name. A typed
@@ -727,6 +730,29 @@ function ns.PlanMail()
 	end
 	-- 4. recipes, lockboxes and Waylaid Crates (your characters first, then friends)
 	PlanBoxes(me, avail, special, give, typedFor, time(), slots)
+	-- 4b. friends' requests for a recipe they want to craft (only from what's left after your own
+	-- characters: never your leveling stock)
+	if Settings().mailFriends ~= false then
+		local names = {}
+		for name, f in pairs(Friends()) do if f.requests and next(f.requests) and not ns.OwnCharByName(name) then table.insert(names, name) end end
+		table.sort(names)
+		for _, name in ipairs(names) do
+			local f = Friends()[name]
+			local full = FullName(name)
+			if full and (not IsForever() or full:find("%s")) then
+				friendKey = name
+				for rid, r in pairs(f.requests) do
+					for id, q in pairs(r.mats or {}) do
+						local sent = r.sent and r.sent[id] or 0
+						if q - sent > 0 and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) then
+							give(full, nil, id, q - sent, "requested for " .. ns.ItemName(r.out or 0) .. " x" .. (r.qty or 1) .. " (" .. name .. ")", rid)
+						end
+					end
+				end
+				friendKey = nil
+			end
+		end
+	end
 	-- 5. friends' leveling (from their CowCraft), typed recipients first
 	local now = time()
 	local flist = {}
@@ -776,11 +802,11 @@ function ns.PlanMail()
 		while left > 0 and list and #list > 0 do
 			local st = list[1]
 			if st.count <= left then
-				table.insert(per[key].items, { id = s.id, count = st.count, bag = st.bag, slot = st.slot, why = s.why })
+				table.insert(per[key].items, { id = s.id, count = st.count, bag = st.bag, slot = st.slot, why = s.why, req = s.req })
 				left = left - st.count
 				table.remove(list, 1)
 			else
-				table.insert(per[key].items, { id = s.id, count = left, bag = st.bag, slot = st.slot, split = true, why = s.why })
+				table.insert(per[key].items, { id = s.id, count = left, bag = st.bag, slot = st.slot, split = true, why = s.why, req = s.req })
 				st.count = st.count - left
 				left = 0
 			end
@@ -1214,9 +1240,21 @@ local function BuildPanel()
 	end)
 	panel.send:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	panel.rcp = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-	panel.rcp:SetSize(240, 22)
+	panel.rcp:SetSize(140, 22)
 	panel.rcp:SetPoint("BOTTOMLEFT", 10, 30)
-	panel.rcp:SetText("Recipients per profession...")
+	panel.rcp:SetText("Recipients...")
+	panel.ask = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	panel.ask:SetSize(100, 22)
+	panel.ask:SetPoint("LEFT", panel.rcp, "RIGHT", 4, 0)
+	panel.ask:SetText("Ask friends...")
+	panel.ask:SetScript("OnClick", function() ns.ShowRequests() end)
+	panel.ask:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Ask friends for mats")
+		GameTooltip:AddLine("Pick a recipe you want to craft: friends' CowCraft mails you the mats you're missing, after their own characters' needs.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	panel.ask:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	panel.rcp:SetScript("OnClick", ns.ShowRecipients)
 	panel.confirm = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
 	panel.confirm:SetSize(22, 22)
@@ -1280,6 +1318,14 @@ local function UpdatePanel()
 		txt = txt .. "\n|cffffd100Not mailed, surname unknown: " .. table.concat(miss, "; ")
 			.. ". They need CowCraft 1.0.29 or newer, or type the full name under Recipients.|r"
 	end
+	local reqs = {}
+	for name, f in pairs(Friends()) do
+		for _, r in pairs(f.requests or {}) do table.insert(reqs, name .. " (" .. ns.ItemName(r.out or 0) .. " x" .. (r.qty or 1) .. ")") end
+	end
+	if #reqs > 0 then
+		table.sort(reqs)
+		txt = txt .. "\n" .. HEAD .. "Friends ask for: " .. table.concat(reqs, ", ") .. "|r"
+	end
 	local stuck = {}
 	for id, why in pairs(ns.mailBoxesStuck or {}) do table.insert(stuck, ns.ItemName(id) .. ": " .. why) end
 	for id, k in pairs(ns.mailKept or {}) do table.insert(stuck, ns.ItemName(id) .. " x" .. k.n .. ": " .. k.why) end
@@ -1333,9 +1379,15 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 				if f then
 					f.mailed = f.mailed or {}
 					for _, it in ipairs(m.items) do
-						local e = f.mailed[it.id] or { n = 0 }
-						e.n, e.t = e.n + it.count, time()
-						f.mailed[it.id] = e
+						local r = it.req and f.requests and f.requests[it.req]
+						if r then
+							r.sent = r.sent or {}
+							r.sent[it.id] = (r.sent[it.id] or 0) + it.count
+						else
+							local e = f.mailed[it.id] or { n = 0 }
+							e.n, e.t = e.n + it.count, time()
+							f.mailed[it.id] = e
+						end
 					end
 				end
 			end
@@ -1347,6 +1399,7 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 		if run then Stop("mailing stopped: the mail didn't go through (check the name).") end
 	elseif event == "BAG_UPDATE_DELAYED" then
 		if panel and panel:IsShown() and not run then UpdatePanel() end
+		if ns.RequestsChanged then ns.RequestsChanged() end
 	end
 end
 ev:SetScript("OnEvent", OnEvent)
@@ -1366,7 +1419,9 @@ ns._OnNeeds = OnNeeds
 
 -- /cc mailto <profession> <name|clear>, /cc mailconfirm, /cc needs
 function ns.MailCommand(cmd, rest)
-	if cmd == "mailfriends" then
+	if cmd == "request" or cmd == "requests" or cmd == "ask" then
+		ns.ShowRequests()
+	elseif cmd == "mailfriends" then
 		Settings().mailFriends = Settings().mailFriends == false
 		Say("mailing to friends automatically: " .. (Settings().mailFriends and "on (friends whose CowCraft needs a material get it, after your own characters)." or "off (only your own characters, plus names you typed in the recipients)."))
 		if ns.UpdateMailPanel then ns.UpdateMailPanel() end
@@ -1403,3 +1458,282 @@ function ns.MailCommand(cmd, rest)
 	end
 end
 ns._ClickSend = function() if run and run.state == "ready" then Clicked(ns.SendPrepared) end end
+
+
+-- ---------------------------------------------------------------------------
+-- Requests: ask friends' CowCraft for the mats you're missing for one recipe. Friends fill them from
+-- what's left after their own characters (never their leveling stock), before friends' leveling needs.
+-- A request stays until the mats are in your bags/bank (account-wide) or you cancel it.
+--   "R:<char>:<recipe>:<qty>:<product>:<i>/<n>:id,q;"  what's still missing (base 36), in parts
+--   "L:<char>:<recipe>,<recipe>,..."                     the requests that character still has open
+-- ---------------------------------------------------------------------------
+local function Requests()
+	ns.db.requests = ns.db.requests or {}
+	return ns.db.requests
+end
+
+-- what a request still lacks: { [id] = qty }, vendor mats left out
+function ns.RequestMissing(r)
+	local miss = {}
+	for _, m in ipairs(r.mats or {}) do
+		local id, q = m[1], m[2] * (r.qty or 1)
+		if not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) then
+			local left = q - (ns.Owned(id) or 0)
+			if left > 0 then miss[id] = left end
+		end
+	end
+	return miss
+end
+
+local lastSig = {}
+function ns.SendRequests(force)
+	if not ns._SyncOn() then return end
+	local Q, B = ns._Queue, ns._B36
+	local channels = {}
+	if IsInGuild and IsInGuild() then table.insert(channels, "GUILD") end
+	local g = (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
+	if g then table.insert(channels, g) end
+	if #channels == 0 then return end
+	local open = {}   -- char name -> list of recipe ids
+	for k, r in pairs(Requests()) do
+		local name = ns.CharMailName(r.key)
+		local miss = ns.RequestMissing(r)
+		if not next(miss) then
+			Requests()[k] = nil
+			ns.say("request done: you have everything for " .. (r.name or "?") .. " x" .. (r.qty or 1) .. ".")
+		elseif name then
+			open[name] = open[name] or {}
+			table.insert(open[name], B(r.rid))
+			local chunks, buf = {}, ""
+			local head = "R:" .. name .. ":" .. B(r.rid) .. ":" .. (r.qty or 1) .. ":" .. B(r.out or 0) .. ":"
+			local ids = {}
+			for id in pairs(miss) do table.insert(ids, id) end
+			table.sort(ids)
+			for _, id in ipairs(ids) do
+				local e = B(id) .. "," .. B(math.min(miss[id], 99999)) .. ";"
+				if #head + 8 + #buf + #e > 250 then table.insert(chunks, buf) buf = "" end
+				buf = buf .. e
+			end
+			if buf ~= "" then table.insert(chunks, buf) end
+			local sig = table.concat(chunks, "|")
+			if force or lastSig[k] ~= sig then
+				lastSig[k] = sig
+				for _, ch in ipairs(channels) do
+					for i, part in ipairs(chunks) do Q(head .. i .. "/" .. #chunks .. ":" .. part, ch) end
+				end
+			end
+		end
+	end
+	-- every own character: its open requests (an empty list tells friends to drop old ones)
+	for _, key in ipairs(ns.Chars()) do
+		local name = ns.CharMailName(key)
+		if name then
+			local list = table.concat(open[name] or {}, ",")
+			if force or lastSig["L" .. name] ~= list then
+				lastSig["L" .. name] = list
+				for _, ch in ipairs(channels) do Q("L:" .. name .. ":" .. list, ch) end
+			end
+		end
+	end
+	if ns.UpdateRequests then ns.UpdateRequests() end
+end
+
+local pendingCheck
+function ns.RequestsChanged()
+	if not next(Requests()) or pendingCheck then return end
+	pendingCheck = true
+	C_Timer.After(20, function() pendingCheck = false ns.SendRequests() end)
+end
+
+local incomingReq = {}
+function ns._OnRequestMsg(kind, rest, from)
+	ns.db.friends = ns.db.friends or {}
+	local F = ns.db.friends
+	if kind == "R" then
+		local name, rid, qty, out, i, n, data = rest:match("^([^:]+):(%w+):(%d+):(%w+):(%d+)/(%d+):(.*)$")
+		i, n = tonumber(i), tonumber(n)
+		if not name or ns.OwnCharByName(name) or not i or n > 20 then return end
+		local pk = from .. name .. rid
+		if i == 1 then incomingReq[pk] = {} end
+		local t = incomingReq[pk]
+		if not t then return end
+		for a, b in data:gmatch("(%w+),(%w+);") do
+			local id, q = tonumber(a, 36), tonumber(b, 36)
+			if id and q and q > 0 and q < 100000 then t[id] = q end
+		end
+		if i == n then
+			incomingReq[pk] = nil
+			local f = F[name] or { profs = {}, from = from }
+			f.requests = f.requests or {}
+			local key = tonumber(rid, 36)
+			-- a fresh list already counts what you mailed before it
+			f.requests[key] = { mats = t, qty = tonumber(qty), out = tonumber(out, 36), t = time() }
+			f.from = from
+			F[name] = f
+		end
+	elseif kind == "L" then
+		local name, list = rest:match("^([^:]+):(.*)$")
+		if not name or ns.OwnCharByName(name) then return end
+		local f = F[name]
+		if not f or not f.requests then return end
+		local keep = {}
+		for a in list:gmatch("%w+") do keep[tonumber(a, 36)] = true end
+		for rid in pairs(f.requests) do if not keep[rid] then f.requests[rid] = nil end end
+	end
+	if ns.UpdateMailPanel then C_Timer.After(0.2, ns.UpdateMailPanel) end
+end
+
+-- this character's recorded recipes: { rid, prof, name, out, mats }
+local function MyRecipes(filter)
+	local c = ns.db.chars[ns.charKey]
+	local list = {}
+	filter = type(filter) == "string" and filter:lower() or ""
+	for prof, r in pairs(c and c.recipes or {}) do
+		for rid, rec in pairs(r.list or {}) do
+			if rec.name and not rec.unlearned and rec.mats and #rec.mats > 0 and (filter == "" or rec.name:lower():find(filter, 1, true)) then
+				table.insert(list, { rid = rid, prof = prof, name = rec.name, out = rec.out or rec.item, mats = rec.mats })
+			end
+		end
+	end
+	table.sort(list, function(a, b) return a.name < b.name end)
+	return list
+end
+
+function ns.AddRequest(rec, qty)
+	qty = math.max(1, math.floor(tonumber(qty) or 1))
+	local r = { key = ns.charKey, rid = rec.rid, prof = rec.prof, name = rec.name, out = rec.out, mats = rec.mats, qty = qty, t = time() }
+	local miss = ns.RequestMissing(r)
+	if not next(miss) then
+		ns.say("you already have everything for " .. rec.name .. " x" .. qty .. " (vendor mats aren't asked for).")
+		return
+	end
+	Requests()[ns.charKey .. ":" .. rec.rid] = r
+	local parts = {}
+	for id, q in pairs(miss) do table.insert(parts, q .. " " .. ns.ItemName(id)) end
+	table.sort(parts)
+	ns.say("asked friends for " .. table.concat(parts, ", ") .. " (for " .. rec.name .. " x" .. qty .. ").")
+	ns.SendRequests()
+end
+
+function ns.CancelRequest(k)
+	local r = Requests()[k]
+	Requests()[k] = nil
+	if r then ns.say("request cancelled: " .. (r.name or "?") .. ".") end
+	ns.SendRequests()
+end
+
+local qwin
+function ns.UpdateRequests()
+	if not qwin or not qwin:IsShown() then return end
+	local list = MyRecipes(qwin.search:GetText())
+	for i, row in ipairs(qwin.rrows) do
+		local e = list[i]
+		row.e = e
+		if e then
+			row.text:SetText((qwin.sel and qwin.sel.rid == e.rid and "|cff40ff40> " or "") .. e.name .. " |cffa0a0a0(" .. e.prof .. ")|r")
+			row:Show()
+		else row:Hide() end
+	end
+	local mine = {}
+	for k, r in pairs(Requests()) do if r.key == ns.charKey then table.insert(mine, { k = k, r = r }) end end
+	table.sort(mine, function(a, b) return a.r.t < b.r.t end)
+	for i, row in ipairs(qwin.qrows) do
+		local e = mine[i]
+		row.k = e and e.k
+		if e then
+			local miss = ns.RequestMissing(e.r)
+			local parts = {}
+			for id, q in pairs(miss) do table.insert(parts, q .. " " .. ns.ItemName(id)) end
+			table.sort(parts)
+			row.text:SetText(e.r.name .. " x" .. e.r.qty .. ": |cffa0a0a0" .. (#parts > 0 and ("still missing " .. table.concat(parts, ", ")) or "complete") .. "|r")
+			row:Show()
+		else row:Hide() end
+	end
+	qwin.none:SetShown(#mine == 0)
+	qwin.go:SetEnabled(qwin.sel ~= nil)
+	qwin.go:SetText(qwin.sel and ("Ask for " .. qwin.sel.name) or "Pick a recipe")
+end
+
+function ns.ShowRequests()
+	if not qwin then
+		qwin = CreateFrame("Frame", "CowCraftRequests", UIParent, "BackdropTemplate")
+		qwin:SetSize(460, 420)
+		qwin:SetPoint("CENTER")
+		qwin:SetFrameStrata("DIALOG")
+		qwin:SetMovable(true)
+		qwin:EnableMouse(true)
+		qwin:RegisterForDrag("LeftButton")
+		qwin:SetScript("OnDragStart", qwin.StartMoving)
+		qwin:SetScript("OnDragStop", qwin.StopMovingOrSizing)
+		qwin:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+		qwin:SetBackdropColor(0.05, 0.05, 0.08, 0.97)
+		tinsert(UISpecialFrames, "CowCraftRequests")
+		local t = qwin:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		t:SetPoint("TOPLEFT", 12, -10)
+		t:SetText("Ask friends for mats")
+		local sub = qwin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		sub:SetPoint("TOPLEFT", 12, -28)
+		sub:SetWidth(430)
+		sub:SetJustifyH("LEFT")
+		sub:SetText("|cffa0a0a0Pick a recipe this character knows (open its profession window once so CowCraft has it). Friends' CowCraft mails what you're missing, never vendor mats.|r")
+		local close = CreateFrame("Button", nil, qwin, "UIPanelCloseButton")
+		close:SetPoint("TOPRIGHT", -2, -2)
+		qwin.search = CreateFrame("EditBox", nil, qwin, "InputBoxTemplate")
+		qwin.search:SetSize(200, 20)
+		qwin.search:SetPoint("TOPLEFT", 18, -60)
+		qwin.search:SetAutoFocus(false)
+		qwin.search:SetScript("OnTextChanged", function() ns.UpdateRequests() end)
+		qwin.search:SetScript("OnEscapePressed", qwin.search.ClearFocus)
+		local sl = qwin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		sl:SetPoint("LEFT", qwin.search, "RIGHT", 8, 0)
+		sl:SetText("search")
+		qwin.rrows = {}
+		for i = 1, 8 do
+			local b = CreateFrame("Button", nil, qwin)
+			b:SetSize(420, 18)
+			b:SetPoint("TOPLEFT", 16, -84 - (i - 1) * 18)
+			b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+			b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			b.text:SetPoint("LEFT", 2, 0)
+			b:SetScript("OnClick", function(self) qwin.sel = self.e ns.UpdateRequests() end)
+			qwin.rrows[i] = b
+		end
+		local ql = qwin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		ql:SetPoint("TOPLEFT", 18, -238)
+		ql:SetText("How many crafts:")
+		qwin.qty = CreateFrame("EditBox", nil, qwin, "InputBoxTemplate")
+		qwin.qty:SetSize(40, 20)
+		qwin.qty:SetPoint("LEFT", ql, "RIGHT", 8, 0)
+		qwin.qty:SetAutoFocus(false)
+		qwin.qty:SetNumeric(true)
+		qwin.qty:SetText("1")
+		qwin.go = CreateFrame("Button", nil, qwin, "UIPanelButtonTemplate")
+		qwin.go:SetSize(220, 22)
+		qwin.go:SetPoint("LEFT", qwin.qty, "RIGHT", 10, 0)
+		qwin.go:SetScript("OnClick", function() if qwin.sel then ns.AddRequest(qwin.sel, qwin.qty:GetText()) ns.UpdateRequests() end end)
+		local yl = qwin:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		yl:SetPoint("TOPLEFT", 12, -268)
+		yl:SetText("Your open requests")
+		qwin.none = qwin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		qwin.none:SetPoint("TOPLEFT", 18, -288)
+		qwin.none:SetText("|cffa0a0a0None. A request goes away by itself once you have the mats.|r")
+		qwin.qrows = {}
+		for i = 1, 6 do
+			local r = CreateFrame("Frame", nil, qwin)
+			r:SetSize(430, 20)
+			r:SetPoint("TOPLEFT", 16, -286 - (i - 1) * 20)
+			r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			r.text:SetPoint("LEFT", 2, 0)
+			r.text:SetPoint("RIGHT", r, "RIGHT", -70, 0)
+			r.text:SetJustifyH("LEFT")
+			r.cancel = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
+			r.cancel:SetSize(64, 18)
+			r.cancel:SetPoint("RIGHT", 0, 0)
+			r.cancel:SetText("Cancel")
+			r.cancel:SetScript("OnClick", function() if r.k then ns.CancelRequest(r.k) ns.UpdateRequests() end end)
+			qwin.qrows[i] = r
+		end
+	end
+	qwin:Show()
+	ns.UpdateRequests()
+end

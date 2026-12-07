@@ -1389,7 +1389,7 @@ function ns.RecipeOwnNeeders(prof, craft, id, bag, slot)
 end
 
 -- does any of your characters have the profession at all?
-function ns.HasProf(prof)
+function ns.AccountHasProf(prof)
 	for _, key in ipairs(ns.Chars()) do
 		for p in pairs(ns.db.chars[key].profs or {}) do
 			if (ns.CanonicalProf(p) or p) == prof then return true end

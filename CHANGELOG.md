@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.28
+From Ruga:
+- Buy missing mats: the "Current steps" button is now "< Next N steps >". The arrows pick 1 to 10 guide steps to buy for, and CowCraft remembers your choice.
+- AH prices panel: an item counts as fresh (no rescan) when you or a guildmate scanned it recently, or Auctionator scanned it today, so full scans aren't repeated.
+- The prices panel shows where its prices come from and how old they are (e.g. "120 yours 3h · 20 Yodamoo 1h · 40 Auctionator today"), and the scan bar shows a percentage.
+
 ## 1.0.27
 - Snapped panels on the same side of a window now form one column, so they never cover each other. The mail panel and the Recipients window had snapped to different corners (top right and bottom right), and the tall Recipients window grew up over the mail panel. Panels at the top corner come first, in the order they opened, and bottom-corner panels line up under them. A bottom-corner panel on its own still sits at the bottom. The column re-lines itself whenever a panel opens or closes.
 

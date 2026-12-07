@@ -380,7 +380,9 @@ end
 -- Sending: one click starts it, each mail goes after the last one succeeded
 -- ---------------------------------------------------------------------------
 local run
+local inClick = false   -- true while a click of yours is being handled (SendMail may need one)
 local function Say(msg) ns.say(msg) end
+local function Clicked(fn) inClick = true local ok, err = pcall(fn) inClick = false if not ok then geterrorhandler()(err) end end
 
 local function MailOpen() return SendMailFrame and SendMailFrame:IsShown() or (MailFrame and MailFrame:IsShown()) end
 
@@ -451,10 +453,38 @@ SendNext = function()
 		end
 		local subject = "CowCraft: " .. table.concat(names, ", ")
 		if #subject > 60 then subject = subject:sub(1, 57) .. "..." end
-		run.state = "send"
-		run.cur = m
-		SendMail(m.to, subject, "")
+		run.cur, run.subject = m, subject
+		-- show it in Blizzard's send form too (its own Send button then works as well)
+		if SendMailNameEditBox then SendMailNameEditBox:SetText(m.to) end
+		if SendMailSubjectEditBox then SendMailSubjectEditBox:SetText(subject) end
+		if SetSendMailMoney then SetSendMailMoney(0) end
+		if SetSendMailCOD then SetSendMailCOD(0) end
+		if inClick or not run.manual then
+			ns.SendPrepared()
+		else
+			run.state = "ready"   -- waits for a click on "Send"
+			if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+		end
 	end)
+end
+
+-- send the mail that's ready. If the game doesn't confirm it in a few seconds (it can insist
+-- on a click of yours for each mail), the button turns into "Send next" for the rest.
+function ns.SendPrepared()
+	if not run or not run.cur then return end
+	run.state = "send"
+	local token = {}
+	run.token = token
+	SendMail(run.cur.to, run.subject or "CowCraft", "")
+	C_Timer.After(3, function()
+		if run and run.token == token and run.state == "send" then
+			run.manual = true
+			run.state = "ready"
+			Say("the game wants a click for each mail: click Send in the CowCraft mail panel (" .. run.i .. "/" .. #run.mails .. ").")
+			if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+		end
+	end)
+	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
 end
 
 local function Start(mails)
@@ -489,12 +519,13 @@ function ns.DoMail()
 	for _, m in ipairs(mails) do attach = attach + #m.items end
 	local postage = attach * 30
 	if GetMoney and GetMoney() < postage then return Say("not enough money for postage (" .. ns.Coins(postage) .. ").") end
-	if not ConfirmOn() then return Start(mails) end
+	if not ConfirmOn() then return Clicked(function() Start(mails) end) end
 	local to = {}
 	for _, m in ipairs(mails) do to[m.to] = true end
 	local names = {}
 	for n in pairs(to) do table.insert(names, n) end
 	table.sort(names)
+	ns._mailDialog = true
 	ns.Dialog({
 		icon = "Interface\\Icons\\INV_Letter_15",
 		title = "Mail mats",
@@ -503,7 +534,7 @@ function ns.DoMail()
 		rows = Rows(mails),
 		note = "Your own leveling mats stay. Nothing goes to anyone who doesn't need it for leveling (or, for your own characters, a profitable craft). Turn this list off with the tick box at the mailbox or /cc mailconfirm.",
 		accept = "Send all",
-		onAccept = function() Start(mails) end,
+		onAccept = function() Clicked(function() Start(mails) end) end,
 	})
 end
 
@@ -721,7 +752,17 @@ local function BuildPanel()
 	panel.send = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 	panel.send:SetSize(240, 24)
 	panel.send:SetPoint("BOTTOMLEFT", 10, 54)
-	panel.send:SetScript("OnClick", function() if run then Stop("mailing stopped.") else ns.DoMail() end end)
+	panel.send:SetScript("OnClick", function()
+		if run and run.state == "ready" then Clicked(ns.SendPrepared)
+		elseif run then Stop("mailing stopped.")
+		else ns.DoMail() end
+	end)
+	panel.stop = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	panel.stop:SetSize(60, 20)
+	panel.stop:SetPoint("TOPRIGHT", -8, -6)
+	panel.stop:SetText("Stop")
+	panel.stop:SetScript("OnClick", function() Stop("mailing stopped.") end)
+	panel.stop:Hide()
 	panel.send:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText("Mail mats")
@@ -752,10 +793,18 @@ local function UpdatePanel()
 	if not panel or not panel:IsShown() then return end
 	panel.confirm:SetChecked(ConfirmOn())
 	if run then
-		panel.send:SetText("Stop (" .. run.i .. "/" .. #run.mails .. ")")
-		panel.info:SetText(HEAD .. "Sending mail " .. run.i .. " of " .. #run.mails .. "...|r")
+		panel.stop:Show()
+		local m = run.mails[run.i]
+		if run.state == "ready" then
+			panel.send:SetText(("Send to %s (%d/%d)"):format(m and m.to or "?", run.i, #run.mails))
+			panel.info:SetText(HEAD .. "Mail " .. run.i .. " of " .. #run.mails .. " is ready: click Send.|r")
+		else
+			panel.send:SetText("Sending " .. run.i .. "/" .. #run.mails .. "...")
+			panel.info:SetText(HEAD .. "Sending mail " .. run.i .. " of " .. #run.mails .. (m and (" to " .. m.to) or "") .. "...|r")
+		end
 		return
 	end
+	panel.stop:Hide()
 	local ok, mails = pcall(ns.PlanMail)
 	local n, items, to = 0, 0, {}
 	if ok then for _, m in ipairs(mails) do n = n + 1 items = items + #m.items to[m.to] = true end end
@@ -789,11 +838,9 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 		panel:Show()
 		C_Timer.After(0.5, UpdatePanel)
 	elseif event == "MAIL_CLOSED" then
-		if run then Stop("mailing stopped: the mailbox closed.") end
-		if panel then panel:Hide() end
-		if rwin then rwin:Hide() end
+		ns.CloseMailWindows()
 	elseif event == "MAIL_SEND_SUCCESS" then
-		if run and run.state == "send" then
+		if run and (run.state == "send" or run.state == "ready") and run.cur then
 			run.sent = run.sent + 1
 			-- remember what friends got, so their old list doesn't ask for it again
 			local m = run.cur
@@ -808,7 +855,7 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 					end
 				end
 			end
-			run.state = "wait"
+			run.state, run.token, run.cur = "wait", nil, nil
 			C_Timer.After(0.6, SendNext)
 			UpdatePanel()
 		end
@@ -819,6 +866,17 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 	end
 end
 ev:SetScript("OnEvent", OnEvent)
+
+-- everything CowCraft opened for the mailbox goes away with it
+function ns.CloseMailWindows()
+	if run then Stop("mailing stopped: the mailbox closed.") end
+	if panel then panel:Hide() end
+	if rwin then rwin:Hide() end
+	if picker then picker:Hide() end
+	if ns._mailDialog and ns.HideDialog then ns.HideDialog() end
+	ns._mailDialog = nil
+end
+if MailFrame and MailFrame.HookScript then MailFrame:HookScript("OnHide", function() ns.CloseMailWindows() end) end
 ns._MailEvent = function(...) OnEvent(ev, ...) end
 ns._OnNeeds = OnNeeds
 
@@ -856,3 +914,4 @@ function ns.MailCommand(cmd, rest)
 		Broadcast(true)
 	end
 end
+ns._ClickSend = function() if run and run.state == "ready" then Clicked(ns.SendPrepared) end end

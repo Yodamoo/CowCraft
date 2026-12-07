@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.19
+Fixes from Ruga's first mailing test:
+- Mail mats now fills in the recipient and subject in the mail form. If the game doesn't confirm a mail within 3 seconds, CowCraft takes it that the game wants a click per mail. The big button then turns into "Send to <name> (2/3)": one click per mail, with everything already attached and addressed. Blizzard's own Send button works too.
+- Closing the mailbox now closes everything CowCraft opened for it: the mail panel, the recipients window, the name list and the preview list. A Stop button stops mailing part-way.
+
 ## 1.0.18
 - Mail recipients autocomplete: type the first letters of a name and the rest is filled in (Tab or Enter keeps it, keep typing to change it). It suggests your own characters, friends whose CowCraft shared its needs, your friends list and your guild.
 - A small arrow next to each name box opens a list of those names to pick from.

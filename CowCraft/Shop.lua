@@ -15,7 +15,8 @@ function ns.BuyList(key, prof, all)
 	if not g or not pr then return {} end
 	local first = ns.StepIndex(g.steps, pr.skill)
 	if not first then return {} end
-	local last = all and #g.steps or first
+	-- all: true = the route to 300, a number = that many steps from the current one, else this step
+	local last = all == true and #g.steps or (type(all) == "number" and math.min(#g.steps, first + math.max(all, 1) - 1)) or first
 	local total, order = {}, {}
 	for i = first, last do
 		local s = g.steps[i]

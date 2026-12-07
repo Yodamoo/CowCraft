@@ -26,6 +26,39 @@ local function ConfirmOn() return Settings().mailConfirm ~= false end
 local function Short(name) return name and (Ambiguate and Ambiguate(name, "none") or name:gsub("%-.*", "")) end
 local function Lower(s) return s and s:lower() or "" end
 
+-- Forever names are "Firstname Surname", and mail needs both. Forever realms have no name, and where
+-- other versions of the game put the realm (UnitFullName, "Name-Realm" in guild and friends lists
+-- and addon messages) Forever puts the surname. So what CowCraft saved as a character's realm is
+-- its surname there.
+local function RealmName()
+	local r = GetNormalizedRealmName and GetNormalizedRealmName() or ""
+	if r == "" then r = ((GetRealmName and GetRealmName()) or ""):gsub("[%s%-]", "") end
+	return r
+end
+local function IsForever()
+	local toc = select(4, GetBuildInfo())
+	return (toc and toc >= 16000 and toc < 20000) or RealmName() == ""
+end
+-- a name from a guild or friends list or an addon message, as mail needs it
+local function FullName(name)
+	if not name or name == "" then return name end
+	if not IsForever() then return Short(name) end
+	local first, second = name:match("^([^%-]+)%-(.+)$")
+	if not first then return name end      -- already "Name Surname", or a name alone
+	if second:gsub("[%s%-]", "") == RealmName() then return first end
+	return first .. " " .. second
+end
+ns.MailFullName = FullName
+-- one of your characters, as mail needs it
+function ns.CharMailName(key)
+	local c = key and ns.db.chars[key]
+	if not c or not c.name then return nil end
+	if IsForever() and c.realm and c.realm ~= "" and c.realm:gsub("[%s%-]", "") ~= RealmName() then
+		return c.name .. " " .. c.realm
+	end
+	return c.name
+end
+
 -- ---------------------------------------------------------------------------
 -- What each of your characters still needs for leveling (whole route), per profession:
 -- { [key] = { [prof] = { [id] = qty } } }, counting only what that character holds itself
@@ -98,8 +131,7 @@ local function NetWants()
 			for _, u in ipairs(uses) do
 				if left <= 0 then break end
 				local amt = math.min(left, u.amount)
-				local c = ns.db.chars[u.key]
-				local name = c and c.name
+				local name = ns.CharMailName(u.key)
 				if name then
 					local p = Canon(u.prof)
 					want[name] = want[name] or {}
@@ -123,7 +155,7 @@ local function SendNeeds(channel, target)
 		local c = ns.db.chars[k]
 		local parts = {}
 		for prof, p in pairs(c.profs or {}) do table.insert(parts, Canon(prof) .. "=" .. (p.skill or 0)) end
-		if #parts > 0 then Queue("C:" .. c.name .. ":" .. table.concat(parts, ","), channel, target) end
+		if #parts > 0 then Queue("C:" .. ns.CharMailName(k) .. ":" .. table.concat(parts, ","), channel, target) end
 	end
 	for name, profs in pairs(NetWants()) do
 		for prof, items in pairs(profs) do
@@ -167,6 +199,9 @@ local function OnNeeds(text, channel, sender)
 	if kind == "C" then
 		local name, list = rest:match("^([^:]+):(.*)$")
 		if not name or ns.OwnCharByName(name) then return end
+		-- an older CowCraft sent the first name alone: the full name replaces that entry
+		local first = name:match("^(%S+) ")
+		if first and Friends()[first] and Friends()[first].from == from then Friends()[first] = nil end
 		local f = Friends()[name] or {}
 		f.profs, f.from, f.seen = {}, from, time()
 		for p, sk in list:gmatch("([^=,]+)=(%d+)") do f.profs[p] = tonumber(sk) end
@@ -200,7 +235,9 @@ end
 -- your own character with that name (any realm), its key
 function ns.OwnCharByName(name)
 	local low = Lower(name)
-	for key, c in pairs(ns.db.chars) do if c.name and Lower(c.name) == low then return key end end
+	for key, c in pairs(ns.db.chars) do
+		if c.name and (Lower(c.name) == low or Lower(ns.CharMailName(key)) == low) then return key end
+	end
 end
 
 -- a friend's remaining need for an item (minus what you've mailed since their list), per profession
@@ -231,7 +268,7 @@ function ns.MailRecipient(prof)
 			end
 		end
 	end
-	if best then return ns.db.chars[best].name, best, true end
+	if best then return ns.CharMailName(best), best, true end
 	return nil
 end
 
@@ -287,7 +324,7 @@ function ns.PlanMail()
 						for id, q in pairs(items) do give(to, toKey, id, q, prof .. " leveling") end
 					end
 				else
-					local name = ns.db.chars[key].name
+					local name = ns.CharMailName(key)
 					for id, q in pairs(items) do give(name, key, id, q, prof .. " leveling") end
 				end
 			end
@@ -334,7 +371,7 @@ function ns.PlanMail()
 					for _, m in ipairs(g.rec.mats) do
 						if avail[m[1]] and avail[m[1]] > 0 and not myGold[m[1]] and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[m[1]]) then
 							local q = m[2] * crafts - ((alt.bags[m[1]] or 0) + (alt.bank[m[1]] or 0))
-							if q > 0 then give(alt.name, key, m[1], q, "to craft " .. ns.ItemName(g.rec.out) .. " for profit") end
+							if q > 0 then give(ns.CharMailName(key), key, m[1], q, "to craft " .. ns.ItemName(g.rec.out) .. " for profit") end
 						end
 					end
 				end
@@ -562,12 +599,12 @@ end
 function ns.MailNameList()
 	local list, seen = {}, {}
 	local function add(name, label)
-		name = Short(name)
+		name = FullName(name)
 		if not name or name == "" or seen[Lower(name)] then return end
 		seen[Lower(name)] = true
 		table.insert(list, { name = name, label = label })
 	end
-	for _, key in ipairs(ns.Chars()) do add(ns.db.chars[key].name, "your character") end
+	for _, key in ipairs(ns.Chars()) do add(ns.CharMailName(key), "your character") end
 	for name, f in pairs(Friends()) do if f.t then add(name, "CowCraft friend") end end
 	if C_FriendList and C_FriendList.GetNumFriends then
 		for i = 1, C_FriendList.GetNumFriends() or 0 do

@@ -344,6 +344,18 @@ function ns.PlanWithdraw(prof)
 	local got, moves = {}, {}
 	for _, st in ipairs(Stacks(ns.BankList())) do
 		local id = st.id
+		-- recipes this character will learn and can use before its next even level come out with their
+		-- profession's button (or All); ones for later wait in the bank
+		local rprof, rcraft
+		if ns.RecipeInfo then rprof, rcraft = ns.RecipeInfo(id) end
+		if rprof and rprof ~= "?" and (not only or only == "all" or only == rprof) and not ns.RecipeForLater(id) and select(5, ns.GetItemInfo(id)) then
+			for _, n in ipairs(ns.RecipeOwnNeeders(rprof, rcraft, id)) do
+				if n.key == ns.charKey and not got[id] then
+					table.insert(moves, { from = st, id = id, count = st.count, why = "learn" })
+					got[id] = st.count
+				end
+			end
+		end
 		local missing = (need[id] or 0) + (craft[id] or 0) - (inBags[id] or 0) - (got[id] or 0)
 		if missing > 0 then
 			table.insert(moves, { from = st, id = id, count = st.count, why = (need[id] or 0) > (inBags[id] or 0) + (got[id] or 0) and "level" or "craft" })

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.43
+- Withdraw buttons now take recipes out of the bank: a profession's button (or All) pulls that profession's recipes this character still has to learn and can use before its next even level. Recipes for later stay in the bank, and "Deposit spare mats" puts them back if they're in your bags. A recipe whose required level the game hasn't shown yet isn't moved.
+
 ## 1.0.42
 - Recipe banking refined: a recipe only stays in your bags if you can use it before your next even (training) level. Level 14 or 15 keeps recipes up to level 15 and banks 16 and up; level 16 keeps up to 17 and banks 18 and up. You'll be back in town at the next even level to pick up the rest.
 

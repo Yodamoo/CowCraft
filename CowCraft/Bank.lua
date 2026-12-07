@@ -186,15 +186,17 @@ local function TargetBags()
 	return list
 end
 
--- A recipe this character will learn itself but can't use yet: it needs more than 2 levels above
--- yours (Bob: level 14 keeps a level 16 pattern in the bags, banks level 20 ones). Unknown level = stays.
+-- A recipe this character will learn itself but can't use by its next training level (the next even
+-- level; Bob: level 14 or 15 keeps a level 16 pattern in the bags, banks level 17+). Unknown level = stays.
 function ns.RecipeForLater(id)
 	if not ns.RecipeInfo then return false end
 	local prof, craft = ns.RecipeInfo(id)
 	if not prof or prof == "?" then return false end
 	local c = ns.db.chars[ns.charKey]
 	local req = select(5, ns.GetItemInfo(id))
-	if not req or not c or not c.level or req <= c.level + 2 then return false end
+	-- you train at even levels, so you're back in town at the next even level: what you can use by
+	-- then stays in your bags (level 14 or 15 -> up to 16, level 16 -> up to 18)
+	if not req or not c or not c.level or req <= math.floor(c.level / 2) * 2 + 2 then return false end
 	for _, n in ipairs(ns.RecipeOwnNeeders(prof, craft, id)) do
 		if n.key == ns.charKey then return true, req end
 	end

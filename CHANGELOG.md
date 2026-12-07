@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.41
+- Recipe banking now follows training levels. A recipe stays in your bags if you can use it by your next even level (when you're back in town to train): level 14 or 15 keeps level 16 recipes and banks level 17 and up; level 16 keeps up to 18.
+
 ## 1.0.40
 - Recipes this character will learn itself, but that need more than 2 levels above its own, go to the bank with Deposit (and Deposit all). Example: a level 14 rogue keeps a level 16 pattern in its bags and banks the level 20 ones. Clear out leaves them in the bank until the character is within 2 levels. A recipe whose required level the game hasn't shown yet stays where it is. Recipes meant for another of your characters still come out to be mailed.
 

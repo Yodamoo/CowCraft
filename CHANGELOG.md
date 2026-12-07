@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.29
+From Ruga:
+- Mail now fills in full Forever names (first name and surname), since mail needs both. Works for your alts, friends, guildmates and group members.
+- A recipient typed with just a first name is looked up in your friends list, guild and group, and saved with the surname once found. If two people share that first name, CowCraft doesn't guess.
+
 ## 1.0.28
 From Ruga:
 - Buy missing mats: the "Current steps" button is now "< Next N steps >". The arrows pick 1 to 10 guide steps to buy for, and CowCraft remembers your choice.

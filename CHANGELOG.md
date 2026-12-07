@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.31
+From Ruga:
+- Mail never sends to a first name alone. A friend's character known only by its first name (shared by CowCraft older than 1.0.29) is no longer mailed, so mail doesn't fail.
+- The mail panel lists those characters and who shared them: they need CowCraft 1.0.29 or newer, or you can type the full name under Recipients. They're left out of the recipient picker until the full name is known.
+
 ## 1.0.30
 - Mail mats never mails vendor-bought mats (thread, vials, flux, dyes, salt, spices, coal, ink and the rest of the vendor list), the same as buying, selling and posting already skip them: everyone buys their own. They're also left out of the needs your CowCraft shares with friends.
 

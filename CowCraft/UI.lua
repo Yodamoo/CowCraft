@@ -317,11 +317,18 @@ local function SourceText(key, prof, s, long)
 	for name, id in pairs(ns.RECIPE_ITEMS) do
 		if s.learn:find(name, 1, true) then item = id break end
 	end
-	local vend = {}
+	local found = {}
 	for name, v in pairs(ns.VENDORS) do
 		if s.learn:find(name, 1, true) and (not fac or v.faction == "both" or v.faction == fac) then
-			table.insert(vend, name .. ", " .. v.zone .. (v.x and (" " .. ns.PinLink(name, v.zone, v.x, v.y)) or ""))
+			table.insert(found, { name = name, v = v })
 		end
+	end
+	table.sort(found, function(a, b) return a.name < b.name end)
+	ns.SortNearest(found, function(f) return f.v.zone, f.v.x, f.v.y end)
+	local vend = {}
+	for _, f in ipairs(found) do
+		local name, v = f.name, f.v
+		table.insert(vend, name .. ", " .. v.zone .. (v.x and (" " .. ns.PinLink(name, v.zone, v.x, v.y)) or ""))
 	end
 	if #vend == 0 and s.spell then
 		local t = ns.RecipeSourceText(prof, s.spell, key, long)
@@ -364,7 +371,10 @@ function ns.RecipeSourceText(prof, rid, key, long)
 		local fac = faction == "Horde" and "H" or (faction == "Alliance" and "A") or nil
 		if e.v then
 			local mine, any = {}, {}
-			for _, k in ipairs(e.v) do
+			local vs = {}
+			for i, k in ipairs(e.v) do vs[i] = k end
+			ns.SortNearest(vs, function(k) local n = ns.RNPC[k] if n then return n[2], n[3], n[4] end end)
+			for _, k in ipairs(vs) do
 				local n = ns.RNPC[k]
 				local t = NpcText(k)
 				if t then
@@ -388,7 +398,10 @@ function ns.RecipeSourceText(prof, rid, key, long)
 		end
 		if e.d then
 			local dn = {}
-			for i = 1, math.min(#e.d, 2) do local t = NpcText(e.d[i]) if t then table.insert(dn, t) end end
+			local ds = {}
+			for i, k in ipairs(e.d) do ds[i] = k end
+			ns.SortNearest(ds, function(k) local n = ns.RNPC[k] if n then return n[2], n[3], n[4] end end)
+			for i = 1, math.min(#ds, 2) do local t = NpcText(ds[i]) if t then table.insert(dn, t) end end
 			if #dn > 0 then table.insert(parts, "drops from " .. table.concat(dn, " or ")) end
 		end
 		if e.wd then table.insert(parts, "a world drop from monsters") end

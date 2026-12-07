@@ -945,6 +945,42 @@ function ns.SetPin(n)
 	else ns.say("couldn't set a map pin there. It's at " .. where .. ".") end
 end
 
+-- Sort places nearest-first from where you're standing. pos(item) returns map id (or zone name), x, y
+-- (0-100). Other continents come after this one, places with no known spot last; ties keep their order.
+-- Away from any map (instances, loading) the order is left alone.
+local function WorldPos(map, x, y)
+	if not (map and x and y and C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return end
+	local ok, cont, pos = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x / 100, y / 100))
+	if ok and cont and pos then return cont, pos.x, pos.y end
+end
+local lastPos   -- where you last were outdoors: used inside instances, where there's no position
+function ns.PlayerWorldPos()
+	if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+		local map = C_Map.GetBestMapForUnit("player")
+		local p = map and C_Map.GetPlayerMapPosition(map, "player")
+		if p then
+			local c, x, y = WorldPos(map, (p.x or p:GetXY()) * 100, (p.y or select(2, p:GetXY())) * 100)
+			if c then lastPos = { c, x, y } end
+		end
+	end
+	if lastPos then return lastPos[1], lastPos[2], lastPos[3] end
+end
+function ns.SortNearest(items, pos)
+	local pc, px, py = ns.PlayerWorldPos()
+	if not pc then return items end
+	local d = {}
+	for i, it in ipairs(items) do
+		local map, x, y = pos(it)
+		if type(map) == "string" then map = ns.ZoneMapID(map) end
+		local c, wx, wy = WorldPos(map, x, y)
+		if not c then d[it] = 3e9 + i
+		elseif c ~= pc then d[it] = 2e9 + i
+		else d[it] = math.sqrt((wx - px) ^ 2 + (wy - py) ^ 2) end
+	end
+	table.sort(items, function(a, b) return d[a] < d[b] end)
+	return items
+end
+
 -- a trainer's zone: from the data, or the game's name for its map (Forever-only zones)
 function ns.TrainerZone(t)
 	if t.zone then return t.zone end
@@ -968,7 +1004,13 @@ function ns.TrainersFor(prof, skill, faction, minCap)
 	for _, t in ipairs(list) do
 		if t.cap >= need and (not fac or t.faction == "both" or t.faction == fac) then table.insert(out, t) end
 	end
-	table.sort(out, function(a, b) return a.cap < b.cap end)
+	-- any of these can teach it: nearest first (lowest tier first when we can't tell where you are)
+	table.sort(out, function(a, b)
+		if a.cap ~= b.cap then return a.cap < b.cap end
+		if (a.faction == "both") ~= (b.faction == "both") then return b.faction == "both" end   -- your city's trainers before neutral ones
+		return a.name < b.name
+	end)
+	ns.SortNearest(out, function(t) return t.map or t.zone, t.x, t.y end)
 	return out, need
 end
 

@@ -94,6 +94,18 @@ local function Restack(host)
 	end
 end
 
+-- /cc dock: where every docked panel is and why (for bug reports)
+function ns.DockReport()
+	for f in pairs(docked) do
+		local snap = ns.db.settings.snap
+		local p, rel, rp, x, y = f:GetPoint()
+		local relName = rel and (rel.GetName and rel:GetName()) or tostring(rel)
+		say(("%s: %s, snap %s, %s, at %s of %s %s (%d, %d)"):format(f.ccDockKey or "?", DockMode(f),
+			(snap and snap[f.ccDockKey] == false) and "off" or "on", f:IsShown() and "shown" or "hidden",
+			tostring(p), tostring(relName), tostring(rp), math.floor(x or 0), math.floor(y or 0)))
+	end
+end
+
 function ns.DockPanel(f, host, again, restacking)
 	local mode = DockMode(f)
 	-- Snap off: the panel stays where you put it (never docked or stacked)
@@ -285,7 +297,8 @@ function ns.MakeDockable(f, key, posKey, default, onDock)
 	cb:SetHitRectInsets(0, -label:GetStringWidth() - 2, 0, 0)
 	cb:SetScript("OnClick", function(self)
 		ns.db.settings.snap = ns.db.settings.snap or {}
-		ns.db.settings.snap[key] = not self:GetChecked() and false or nil
+		-- (not "x and false or nil": that is always nil in Lua, so Snap could never be turned off)
+		if self:GetChecked() then ns.db.settings.snap[key] = nil else ns.db.settings.snap[key] = false end
 		if not self:GetChecked() then
 			SavePos(f)
 			ns.db.settings.dock = ns.db.settings.dock or {}

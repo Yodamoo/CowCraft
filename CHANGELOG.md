@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.26
+- Fixed: unticking "Snap" on a panel never saved, so panels kept snapping (a Lua slip: "x and false or nil" is always nil). It saves now, and an unticked panel stays where you put it. This was in every dockable panel (crafting, AH, mail, recipients).
+- Fixed: /cc filter without on/off could turn the profession filter off but never back on (same slip).
+- The mail and bank panels show the CowCraft version in their title, so it's easy to see which version is running.
+- /cc dock lists every docked panel, its snap setting and where it's anchored (handy for bug reports).
+
 ## 1.0.25
 - Snap off now really means off: an unticked panel stays exactly where you drag it, also the next time it opens, and other panels don't stack onto it. Unticking keeps it where it is right now. Before, the box only changed what happened when you let go of a drag, so reopening the window snapped it back.
 - Snapped panels on the same corner of a window stack below each other (from 1.0.24). Turn Snap back on and drag a panel next to the window to dock it again.

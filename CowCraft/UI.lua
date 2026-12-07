@@ -1562,6 +1562,8 @@ SlashCmdList.COWCRAFT = function(msg)
 		ns.say("shopping list price cap: " .. (ns.db.settings.capPct or 150) .. "% of the usual price.")
 	elseif cmd == "mailto" or cmd == "mailconfirm" or cmd == "mailfriends" or cmd == "needs" then
 		if ns.MailCommand then ns.MailCommand(cmd, rest) end
+	elseif cmd == "dock" then
+		if ns.DockReport then ns.DockReport() end
 	elseif cmd == "share" then
 		if ns.ShareCommand then ns.ShareCommand(rest) end
 	elseif cmd == "versioncheck" then
@@ -1583,7 +1585,8 @@ SlashCmdList.COWCRAFT = function(msg)
 	elseif cmd == "filter" then
 		if rest == "off" then ns.db.settings.filter = false
 		elseif rest == "on" then ns.db.settings.filter = nil
-		else ns.db.settings.filter = (ns.db.settings.filter == false) and nil or false end
+		elseif ns.db.settings.filter == false then ns.db.settings.filter = nil
+		else ns.db.settings.filter = false end
 		ns.cache = nil
 		ns.say(ns.db.settings.filter == false and "showing every profession's mats on every character."
 			or "showing only this character's professions (and alts that share them).")

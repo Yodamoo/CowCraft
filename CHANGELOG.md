@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.32
+- Lockboxes: Mail mats sends lockboxes, junkboxes and locked chests to your rogue whose Lockpicking can open them, otherwise to a friend's rogue (when "Friends too" is on). If the character at the mailbox can open them itself, they stay. Lockpicking comes from the skill list, or 5 x level for a rogue of 16+. CowCraft now shares each rogue's Lockpicking with friends.
+- Waylaid Crates: all 30 labeled crates (Herbs, Ore, Textiles, Curiosities, Fabrics, Ingots, Parts) go to the character that already holds a full bundle for it, or that can gather or make one (herbalist, miner, skinner, enchanter, smelter, tailor, leatherworker, engineer, at the right skill). Your own characters first, then friends. What you have of that bundle, or the raw mats to make it (ore for bars, cloth for bolts and so on), goes along in the same mail. A crate the character at the mailbox can fill itself stays.
+- Recipients has two new lines, Lockboxes and Waylaid crates, to send them all to one name instead.
+- Bank "Clear out" now takes lockboxes and Waylaid Crates out of the bank too.
+
 ## 1.0.31
 From Ruga:
 - Mail never sends to a first name alone. A friend's character known only by its first name (shared by CowCraft older than 1.0.29) is no longer mailed, so mail doesn't fail.

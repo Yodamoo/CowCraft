@@ -15,7 +15,9 @@ local GOOD, BAD, DIM, HEAD = "|cff40ff40", "|cffff5050", "|cffa0a0a0", "|cffffd1
 local NPREFIX = "CowCraftNd"
 local MAX_ATTACH = ATTACHMENTS_MAX_SEND or 12
 local FRIEND_MAX_AGE = 7 * 86400
+local LOCKBOX_KEY, CRATE_KEY = "Lockboxes", "Waylaid crates"   -- recipient rows besides the professions
 
+local PlanBoxes
 local function Canon(p) return ns.CanonicalProf and ns.CanonicalProf(p) or p end
 local function Settings() return ns.db.settings end
 local function MailTo()
@@ -210,6 +212,9 @@ local function SendNeeds(channel, target)
 		local c = ns.db.chars[k]
 		local parts = {}
 		for prof, p in pairs(c.profs or {}) do table.insert(parts, Canon(prof) .. "=" .. (p.skill or 0)) end
+		-- rogues: their Lockpicking, so friends' lockboxes can come to them
+		local lp = ns.CharLockpick and ns.CharLockpick(k)
+		if lp then table.insert(parts, "Lockpicking=" .. lp) end
 		if #parts > 0 then Queue("C:" .. ns.CharMailName(k) .. ":" .. table.concat(parts, ","), channel, target) end
 	end
 	for name, profs in pairs(NetWants()) do
@@ -329,6 +334,146 @@ function ns.MailRecipient(prof)
 	return nil
 end
 
+-- ---------------------------------------------------------------------------
+-- Lockboxes go to a rogue whose Lockpicking opens them; Waylaid Crates to a character who holds a
+-- whole bundle for them, or gathers / makes one (with what you have of that bundle, or its mats,
+-- mailed along). Your own characters first, then friends' (their CowCraft shares professions and
+-- Lockpicking) when "Friends too" is on. What this character can open or fill itself stays.
+-- ---------------------------------------------------------------------------
+local function ProfSkill(profs, prof)
+	for p, v in pairs(profs or {}) do
+		if Canon(p) == prof then return type(v) == "table" and (v.skill or 0) or tonumber(v) end
+	end
+end
+local function Held(key, id)
+	local c = key and ns.db.chars[key]
+	return c and ((c.bags[id] or 0) + (c.bank[id] or 0)) or 0
+end
+
+-- mailable friends: fresh, not yours, with a full name on Forever
+local function FriendTargets(now)
+	local list = {}
+	for name, f in pairs(Friends()) do
+		local seen = math.max(f.seen or 0, f.t or 0)
+		local full = FullName(name)
+		if now - seen < FRIEND_MAX_AGE and not ns.OwnCharByName(name) and full and (not IsForever() or full:find("%s")) then
+			table.insert(list, { name = name, full = full, profs = f.profs or {} })
+		end
+	end
+	table.sort(list, function(a, b) return a.name < b.name end)
+	return list
+end
+
+-- how well someone can fill a crate: 3 = holds a whole bundle, 2 = gathers or makes one, 0 = can't.
+-- Returns score, bundle, producer, skill
+local function CrateFit(crate, profs, held)
+	local best, bOpt, bProd, bSkill = 0
+	for _, o in ipairs(crate[2]) do
+		if held and held(o[1]) >= o[2] then return 3, o end
+		for _, p in ipairs(ns.ItemProducers(o[1])) do
+			local sk = ProfSkill(profs, p.prof)
+			if sk and sk >= p.skill and (best < 2 or sk - p.skill > bSkill) then best, bOpt, bProd, bSkill = 2, o, p, sk - p.skill end
+		end
+	end
+	return best, bOpt, bProd
+end
+
+PlanBoxes = function(me, avail, special, give, typedFor, now)
+	local friendsOn = Settings().mailFriends ~= false
+	local friends = friendsOn and FriendTargets(now) or {}
+	local function typed(k)
+		local t = typedFor[k]
+		if not t then return nil end
+		local own = ns.OwnCharByName(t)
+		return own and ns.CharMailName(own) or FullName(t), own
+	end
+	ns.mailBoxesStuck = {}
+	local ids = {}
+	for id in pairs(special) do table.insert(ids, id) end
+	table.sort(ids)
+	-- lockboxes
+	for _, id in ipairs(ids) do
+		local need = ns.LockboxSkill(id)
+		local mine = ns.CharLockpick(me)
+		if need and (avail[id] or 0) > 0 and not (mine and mine >= need) then
+			local why = "lockbox (Lockpicking " .. need .. ")"
+			local to, key = typed(LOCKBOX_KEY)
+			if not to then
+				local best
+				for _, k in ipairs(ns.Chars()) do
+					local lp = k ~= me and ns.CharLockpick(k)
+					if lp and lp >= need and (not best or lp > best) then best, to, key = lp, ns.CharMailName(k), k end
+				end
+				if not to then
+					for _, fr in ipairs(friends) do
+						local lp = tonumber(fr.profs.Lockpicking)
+						if lp and lp >= need and (not best or lp > best) then best, to, key = lp, fr.full, nil end
+					end
+				end
+			end
+			if to then give(to, key, id, avail[id], why) else ns.mailBoxesStuck[id] = "no rogue with Lockpicking " .. need end
+		end
+	end
+	-- Waylaid Crates, one at a time (each takes one bundle)
+	local reserved = {}   -- who -> item -> promised to an earlier crate
+	local function heldBy(key)
+		return function(item) return Held(key, item) - ((reserved[key] or {})[item] or 0) end
+	end
+	local function reserve(who, item, q)
+		reserved[who] = reserved[who] or {}
+		reserved[who][item] = (reserved[who][item] or 0) + q
+	end
+	for _, id in ipairs(ids) do
+		local crate = ns.CRATES[id]
+		while crate and (avail[id] or 0) > 0 do
+			local myScore, myOpt = CrateFit(crate, ns.db.chars[me].profs, heldBy(me))
+			local to, key = typed(CRATE_KEY)
+			local score, opt, prod
+			if myScore >= 2 then
+				-- you can fill it yourself: it stays (none of the rest of this kind are sent either)
+				break
+			elseif to then
+				if key then score, opt, prod = CrateFit(crate, ns.db.chars[key].profs, heldBy(key)) end
+			else
+				for _, k in ipairs(ns.Chars()) do
+					if k ~= me then
+						local s, o, p = CrateFit(crate, ns.db.chars[k].profs, heldBy(k))
+						if s > (score or 0) then score, opt, prod, to, key = s, o, p, ns.CharMailName(k), k end
+					end
+				end
+				if not to then
+					for _, fr in ipairs(friends) do
+						local s, o, p = CrateFit(crate, fr.profs, nil)
+						if s > (score or 0) then score, opt, prod, to, key = s, o, p, fr.full, nil end
+					end
+				end
+			end
+			if not to then ns.mailBoxesStuck[id] = "nobody can fill it" break end
+			local label = opt and (" with " .. opt[2] .. " " .. ns.ItemName(opt[1]) .. (prod and (" (" .. prod.prof .. ")") or "")) or ""
+			give(to, key, id, 1, "Waylaid Crate: fill" .. label)
+			if opt then
+				local who = key or to
+				-- bring along what you have of that bundle, else the mats to make it
+				local short = opt[2] - (key and heldBy(key)(opt[1]) or 0)
+				reserve(who, opt[1], opt[2])
+				if short > 0 then
+					short = short - give(to, key, opt[1], short, "for the " .. crate[1] .. " crate")
+					if short > 0 and prod and prod.mats then
+						local crafts = math.ceil(short / (prod.made or 1))
+						for _, m in ipairs(prod.mats) do
+							local q = crafts * m[2] - (key and heldBy(key)(m[1]) or 0)
+							if q > 0 and (avail[m[1]] or 0) > 0 then
+								give(to, key, m[1], q, "to make " .. ns.ItemName(opt[1]) .. " for the " .. crate[1] .. " crate")
+								reserve(who, m[1], math.min(q, crafts * m[2]))
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
 function ns.PlanMail()
 	local me = ns.charKey
 	local c = ns.db.chars[me]
@@ -337,15 +482,22 @@ function ns.PlanMail()
 	local stacks = ns.Stacks(ns.BagList())
 	local hold = Settings().hold or {}
 	-- what's in your bags that may go (materials only; never tools, your drinks, held or bound items)
-	local avail, slots = {}, {}
+	local avail, slots, special = {}, {}, {}
 	for _, st in ipairs(stacks) do
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
 		-- vendor-bought mats (thread, vials, flux, ...) are never mailed: everyone buys their own
-		if ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
+		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.LockboxSkill(id, st.bag, st.slot))
+		if not box and ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
 			avail[id] = (avail[id] or 0) + st.count
 			slots[id] = slots[id] or {}
 			table.insert(slots[id], st)
+		elseif box then
+			-- lockboxes go to a rogue, Waylaid Crates to whoever can fill them
+			avail[id] = (avail[id] or 0) + st.count
+			slots[id] = slots[id] or {}
+			table.insert(slots[id], st)
+			special[id] = true
 		end
 	end
 	if not next(avail) then return {} end
@@ -427,6 +579,8 @@ function ns.PlanMail()
 		end
 	end
 	friendKey = nil
+	-- 3b. lockboxes and Waylaid Crates
+	PlanBoxes(me, avail, special, give, typedFor, now)
 	-- 4. your alts' profitable crafts, when this character has no profitable use for it itself
 	local myGold = {}
 	for _, g in ipairs(ns.GoldCrafts(me)) do for _, m in ipairs(g.rec.mats) do myGold[m[1]] = true end end
@@ -641,7 +795,7 @@ function ns.DoMail()
 		sub = #mails .. " mail" .. (#mails == 1 and "" or "s") .. " to " .. table.concat(names, ", ") .. ", postage about " .. ns.Coins(postage) .. ".",
 		cols = { { "Item", 170 }, { "Amount", 55, "RIGHT" }, { "To", 100 }, { "Why", 170 } },
 		rows = Rows(mails),
-		note = "Your own leveling mats stay. Nothing goes to anyone who doesn't need it for leveling (or, for your own characters, a profitable craft). Turn this list off with the tick box at the mailbox or /cc mailconfirm.",
+		note = "Your own leveling mats stay. Nothing goes to anyone who doesn't need it for leveling (or, for your own characters, a profitable craft). Lockboxes go to a rogue who can open them, Waylaid Crates to someone who can fill them. Turn this list off with the tick box at the mailbox or /cc mailconfirm.",
 		accept = "Send all",
 		onAccept = function() Clicked(function() Start(mails) end) end,
 	})
@@ -660,6 +814,8 @@ local function RecipientHint(prof)
 		if f and f.t then return GOOD .. "their CowCraft shared its needs " .. (ns.AgeText and ns.AgeText(time() - f.t) or "") .. "|r" end
 		return HEAD .. "no needs from their CowCraft yet: nothing is sent until they log in with it|r"
 	end
+	if prof == LOCKBOX_KEY then return DIM .. "blank: your rogue, else a friend's, whose Lockpicking opens each box|r" end
+	if prof == CRATE_KEY then return DIM .. "blank: whoever holds, gathers or makes a bundle for each crate|r" end
 	local name = ns.MailRecipient(prof)
 	if name then return DIM .. "blank: goes to your " .. name .. "|r" end
 	return DIM .. "blank: none of your characters has it|r"
@@ -771,7 +927,11 @@ end
 function ns.ShowRecipients()
 	if not rwin then
 		rwin = CreateFrame("Frame", "CowCraftMailRecipients", UIParent, "BackdropTemplate")
-		rwin:SetSize(600, 60 + #ns.PROF_ORDER * 26)
+		local rowsFor = {}
+		for _, p in ipairs(ns.PROF_ORDER) do table.insert(rowsFor, p) end
+		table.insert(rowsFor, LOCKBOX_KEY)
+		table.insert(rowsFor, CRATE_KEY)
+		rwin:SetSize(600, 60 + #rowsFor * 26)
 		rwin:SetPoint("CENTER")
 		rwin:SetFrameStrata("DIALOG")
 		rwin:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
@@ -788,7 +948,7 @@ function ns.ShowRecipients()
 		ns.MakeDockable(rwin, "mailRecipients", "mailRecipientsPos", "TL"):SetPoint("TOPRIGHT", -36, -6)
 		ns.MakeScalable(rwin, "mailRecipients")
 		rwin.rows = {}
-		for i, prof in ipairs(ns.PROF_ORDER) do
+		for i, prof in ipairs(rowsFor) do
 			local y = -48 - (i - 1) * 26
 			local l = rwin:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 			l:SetPoint("TOPLEFT", 14, y - 4)

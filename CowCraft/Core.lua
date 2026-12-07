@@ -459,6 +459,7 @@ function ns.ScanProfessions()
 		for i = 1, GetNumSkillLines() do
 			local sname, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
 			local canon = not isHeader and ns.CanonicalProf(sname)
+			if not isHeader and rank and sname == (ns.LOCKPICKING_NAME or "Lockpicking") then me.lockpick = rank end
 			if canon and rank then
 				SetProf(canon, rank, maxRank)
 				found[canon] = true

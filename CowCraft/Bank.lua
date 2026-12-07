@@ -350,7 +350,12 @@ function ns.PlanClearOut()
 	local moves = {}
 	for _, st in ipairs(Stacks(ns.BankList())) do
 		local id = st.id
-		if ns.IsMaterialItem(id) and not TOOLS[id] and not ns.KeepDrink(id) and not hold[id] and not held[id] then
+		local lock = not hold[id] and ns.LockboxSkill and ns.LockboxSkill(id, st.bag, st.slot)
+		if lock or (not hold[id] and ns.CRATES and ns.CRATES[id]) then
+			-- lockboxes and Waylaid Crates always come out: to open / fill here, or to mail on
+			local mine = ns.CharLockpick and ns.CharLockpick(me)
+			table.insert(moves, { from = st, id = id, count = st.count, why = lock and (mine and mine >= lock and "open" or "rogue") or "crate" })
+		elseif ns.IsMaterialItem(id) and not TOOLS[id] and not ns.KeepDrink(id) and not hold[id] and not held[id] then
 			if (left[id] or 0) > 0 then
 				left[id] = left[id] - st.count   -- this stack is what you need: it stays
 			else
@@ -424,7 +429,7 @@ function ns.Confirm(text, fn)
 end
 
 -- one row per item: total count moved, and (withdraw) why
-local WHY = { level = "|cff40ff40for leveling|r", craft = "|cff9fd7ffto craft|r", sell = "|cffffd100to sell|r", mail = "|cffd0a0ffto mail away|r" }
+local WHY = { level = "|cff40ff40for leveling|r", craft = "|cff9fd7ffto craft|r", sell = "|cffffd100to sell|r", mail = "|cffd0a0ffto mail away|r", open = "|cff40ff40to open|r", rogue = "|cffd0a0fffor a rogue|r", crate = "|cffd0a0ffcrate to fill|r" }
 local function Rows(moves, withWhy)
 	local per, why, order = {}, {}, {}
 	for _, m in ipairs(moves) do
@@ -484,7 +489,7 @@ function ns.DoClearOut()
 		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " this character doesn't need for any of its professions come out.",
 		cols = { { "Item", 220 }, { "Amount", 70, "RIGHT" }, { "Why", 100, "RIGHT" } },
 		rows = Rows(moves, true),
-		note = "Then mail them (Mail mats at the mailbox), post them (AH panel) or sell to a vendor. Mats for this character's leveling, skill-ups and crafts, held items, tools and drinks stay in the bank.",
+		note = "Then mail them (Mail mats at the mailbox), post them (AH panel) or sell to a vendor. Lockboxes and Waylaid Crates come out too: Mail mats sends them to a rogue who can open them / someone who can fill them. Mats for this character's leveling, skill-ups and crafts, held items, tools and drinks stay in the bank.",
 		accept = "Withdraw",
 		onAccept = function() Run(moves, "Clear out") end,
 	})

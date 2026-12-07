@@ -1168,3 +1168,157 @@ function ns.TrainerText(prof, skill, faction, minCap, max)
 	end
 	return ("%s %s-level %s trainer: %s"):format(tier == "Journeyman" and "a" or "an", tier, prof, table.concat(parts, " or "))
 end
+
+-- ---------------------------------------------------------------------------
+-- Lockboxes (for rogues) and Waylaid Crates (Forever's Merchant's Favor turn-ins)
+-- ---------------------------------------------------------------------------
+
+-- Lockpicking skill each locked item needs (Classic values; Forever keeps Lockpicking 1-300, cap
+-- 5 x level, learned at 16). Anything else that says "Requires Lockpicking (N)" is learned from its
+-- tooltip into db.lockSkill.
+ns.LOCKBOXES = {
+	[4632] = 1, [4633] = 25, [4634] = 70, [4636] = 125, [4637] = 175, [4638] = 225,   -- Ornate Bronze .. Reinforced Steel Lockbox
+	[5758] = 225, [5759] = 225, [5760] = 225,                                          -- Mithril, Thorium, Eternium Lockbox
+	[6354] = 1, [6355] = 70, [13875] = 175, [13918] = 250,                             -- fished locked chests
+	[16882] = 1, [16883] = 70, [16884] = 175, [16885] = 250,                           -- pickpocketed junkboxes
+	[12033] = 275,                                                                     -- Thaurissan Family Jewels
+}
+
+local scanTip
+local function TipLines(bag, slot)
+	local lines = {}
+	if C_TooltipInfo and C_TooltipInfo.GetBagItem then
+		local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
+		if ok and data and data.lines then
+			for _, l in ipairs(data.lines) do table.insert(lines, l.leftText or "") end
+			return lines
+		end
+	end
+	if not CreateFrame then return lines end
+	if not scanTip then
+		scanTip = CreateFrame("GameTooltip", "CowCraftScanTip", nil, "GameTooltipTemplate")
+	end
+	scanTip:SetOwner(UIParent, "ANCHOR_NONE")
+	scanTip:ClearLines()
+	if not pcall(scanTip.SetBagItem, scanTip, bag, slot) then return lines end
+	local n = scanTip:NumLines()
+	if type(n) ~= "number" then return lines end
+	for i = 1, n do
+		local fs = _G["CowCraftScanTipTextLeft" .. i]
+		table.insert(lines, fs and fs:GetText() or "")
+	end
+	return lines
+end
+
+-- Lockpicking needed to open an item, or nil if it isn't locked. bag/slot (optional) lets the
+-- tooltip teach CowCraft a box it doesn't know yet.
+function ns.LockboxSkill(id, bag, slot)
+	if not id then return nil end
+	if ns.LOCKBOXES[id] then return ns.LOCKBOXES[id] end
+	ns.db.lockSkill = ns.db.lockSkill or {}
+	local known = ns.db.lockSkill[id]
+	if known ~= nil then return known or nil end
+	if not bag then return nil end
+	local locked, need = false, nil
+	local lines = TipLines(bag, slot)
+	if #lines == 0 then return nil end   -- tooltip not ready: ask again next time
+	for _, t in ipairs(lines) do
+		if t == (LOCKED or "Locked") then locked = true end
+		local n = t:match("Lockpicking%s*%((%d+)%)")
+		if n then need = tonumber(n) end
+	end
+	if need then ns.db.lockSkill[id] = need return need end
+	-- remembered as "not a lockbox" only for items that aren't locked at all
+	if not locked then ns.db.lockSkill[id] = false end
+	return nil
+end
+
+-- a character's Lockpicking: the skill line when seen, else the cap (5 x level) for a rogue of 16+
+function ns.CharLockpick(key)
+	local c = key and ns.db.chars[key]
+	if not c or c.class ~= "ROGUE" then return nil end
+	local cap = (c.level or 0) >= 16 and (c.level or 0) * 5 or 0
+	if c.lockpick then return c.lockpick end
+	return cap > 0 and cap or nil
+end
+
+-- Waylaid Crates: each one is filled with ONE of its bundles (item, amount), then turned in for
+-- Merchant's Favor (Dokimi at the Crossroads / Marcy Baker at Three Corners). Bundles from
+-- outof.games (Dec 2026).
+ns.CRATES = {
+	[248682] = { "Apprentice Herbs", { { 2447, 20 }, { 765, 20 }, { 2449, 10 }, { 785, 10 }, { 2450, 10 } } },
+	[248686] = { "Journeyman Herbs", { { 3820, 10 }, { 2453, 10 }, { 3355, 10 }, { 3369, 10 }, { 3356, 10 } } },
+	[248690] = { "Earthly Expert Herbs", { { 3357, 20 }, { 3818, 10 }, { 3821, 10 }, { 3358, 10 } } },
+	[248691] = { "Flowering Expert Herbs", { { 3819, 10 }, { 4625, 10 }, { 8831, 20 }, { 8836, 10 } } },
+	[248695] = { "Earthly Artisan Herbs", { { 13464, 10 }, { 8838, 20 }, { 8839, 10 }, { 8845, 10 }, { 8846, 10 } } },
+	[248696] = { "Flowering Artisan Herbs", { { 13463, 20 }, { 13465, 20 }, { 13466, 20 }, { 13467, 20 } } },
+	[248683] = { "Apprentice Ore", { { 2770, 20 }, { 2771, 20 } } },
+	[248687] = { "Journeyman Ore", { { 2775, 10 }, { 2772, 20 } } },
+	[248692] = { "Expert Ore", { { 2776, 10 }, { 3858, 20 } } },
+	[248697] = { "Artisan Ore", { { 7911, 10 }, { 10620, 20 }, { 11370, 20 } } },
+	[248684] = { "Apprentice Textiles", { { 2318, 20 }, { 2589, 40 } } },   -- 40 Linen was bugged in the beta
+	[248688] = { "Journeyman Textiles", { { 2319, 20 }, { 2592, 20 }, { 4306, 40 } } },
+	[248693] = { "Expert Textiles", { { 4234, 20 }, { 4338, 40 } } },
+	[248698] = { "Artisan Textiles", { { 4304, 20 }, { 8170, 20 }, { 14047, 40 } } },
+	[248685] = { "Apprentice Curiosities", { { 10940, 20 }, { 10939, 4 }, { 10978, 6 }, { 11084, 2 } } },
+	[248689] = { "Journeyman Curiosities", { { 11083, 20 }, { 11082, 4 }, { 11138, 6 }, { 11139, 2 } } },
+	[248694] = { "Expert Curiosities", { { 11137, 20 }, { 11135, 4 }, { 11177, 6 }, { 11178, 2 } } },
+	[248699] = { "Artisan Curiosities", { { 11176, 20 }, { 11175, 4 }, { 14343, 6 }, { 14344, 2 } } },
+	[248702] = { "Apprentice Fabrics", { { 2996, 20 }, { 4231, 2 } } },
+	[248705] = { "Journeyman Fabrics", { { 2997, 6 }, { 4305, 10 }, { 4233, 2 } } },
+	[248708] = { "Expert Fabrics", { { 4339, 8 }, { 4236, 2 } } },
+	[248711] = { "Artisan Fabrics", { { 14048, 8 }, { 8172, 2 } } },
+	[248703] = { "Apprentice Ingots", { { 2840, 20 }, { 3576, 20 }, { 2841, 10 } } },
+	[248706] = { "Journeyman Ingots", { { 2842, 10 }, { 3575, 20 } } },
+	[248709] = { "Expert Ingots", { { 3860, 20 }, { 3859, 15 }, { 3577, 10 } } },
+	[248712] = { "Artisan Ingots", { { 11371, 2 }, { 6037, 10 }, { 12359, 20 } } },
+	[248704] = { "Apprentice Parts", { { 4359, 16 }, { 4361, 16 }, { 4363, 4 } } },
+	[248707] = { "Journeyman Parts", { { 4371, 8 }, { 4375, 7 }, { 4382, 4 }, { 10558, 45 } } },
+	[248710] = { "Expert Parts", { { 4387, 8 }, { 10559, 5 }, { 10560, 12 }, { 10561, 5 } } },
+	[248713] = { "Artisan Parts", { { 15994, 5 }, { 18631, 5 }, { 16000, 2 } } },
+}
+
+-- gathered fill items: profession and the skill that gathers them (node / skinning / disenchanting
+-- skill as in Classic; disenchanting tiers are a rough guide)
+ns.GATHERED = {
+	-- herbs
+	[2447] = { "Herbalism", 1 }, [765] = { "Herbalism", 1 }, [2449] = { "Herbalism", 15 }, [785] = { "Herbalism", 50 },
+	[2450] = { "Herbalism", 70 }, [3820] = { "Herbalism", 85 }, [2453] = { "Herbalism", 100 }, [3355] = { "Herbalism", 115 },
+	[3369] = { "Herbalism", 120 }, [3356] = { "Herbalism", 125 }, [3357] = { "Herbalism", 150 }, [3818] = { "Herbalism", 160 },
+	[3821] = { "Herbalism", 170 }, [3358] = { "Herbalism", 185 }, [3819] = { "Herbalism", 195 }, [4625] = { "Herbalism", 205 },
+	[8831] = { "Herbalism", 210 }, [8836] = { "Herbalism", 220 }, [8838] = { "Herbalism", 230 }, [8839] = { "Herbalism", 235 },
+	[8845] = { "Herbalism", 245 }, [8846] = { "Herbalism", 250 }, [13464] = { "Herbalism", 260 }, [13463] = { "Herbalism", 270 },
+	[13465] = { "Herbalism", 280 }, [13466] = { "Herbalism", 285 }, [13467] = { "Herbalism", 290 },
+	-- ore
+	[2770] = { "Mining", 1 }, [2771] = { "Mining", 65 }, [2775] = { "Mining", 75 }, [2772] = { "Mining", 125 },
+	[2776] = { "Mining", 155 }, [3858] = { "Mining", 175 }, [7911] = { "Mining", 230 }, [10620] = { "Mining", 245 },
+	[11370] = { "Mining", 230 },
+	-- leather
+	[2318] = { "Skinning", 1 }, [2319] = { "Skinning", 100 }, [4234] = { "Skinning", 150 }, [4304] = { "Skinning", 200 },
+	[8170] = { "Skinning", 250 },
+	-- disenchanting
+	[10940] = { "Enchanting", 1 }, [10939] = { "Enchanting", 1 }, [10978] = { "Enchanting", 1 }, [11084] = { "Enchanting", 1 },
+	[11083] = { "Enchanting", 50 }, [11082] = { "Enchanting", 50 }, [11138] = { "Enchanting", 50 }, [11139] = { "Enchanting", 50 },
+	[11137] = { "Enchanting", 100 }, [11135] = { "Enchanting", 100 }, [11177] = { "Enchanting", 100 }, [11178] = { "Enchanting", 100 },
+	[11176] = { "Enchanting", 150 }, [11175] = { "Enchanting", 150 }, [14343] = { "Enchanting", 150 }, [14344] = { "Enchanting", 150 },
+}
+
+-- who can come by an item: { { prof, skill, recipe mats or nil, made } ... } (gathering, then crafting).
+-- Cloth has none: it drops for everyone.
+local producers = {}
+function ns.ItemProducers(id)
+	if producers[id] then return producers[id] end
+	local list = {}
+	local g = ns.GATHERED[id]
+	if g then table.insert(list, { prof = g[1], skill = g[2] }) end
+	local best = {}
+	for sid, r in pairs(ns.ALL_RECIPES or {}) do
+		if r[2] == id and r[1] ~= "Alchemy" then   -- alchemy transmutes are cooldowns: not a way to fill a crate
+			local sk = ns.RSRC and ns.RSRC[sid] and ns.RSRC[sid][1] or 1
+			if not best[r[1]] or sk < best[r[1]].skill then best[r[1]] = { prof = r[1], skill = sk, mats = r[4], made = r[3] or 1 } end
+		end
+	end
+	for _, p in pairs(best) do table.insert(list, p) end
+	producers[id] = list
+	return list
+end

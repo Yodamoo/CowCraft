@@ -3,9 +3,10 @@
 --    gets that profession's mats; left blank, your own character with that profession does; with
 --    neither, that profession's mats aren't mailed.
 --  * Order: what this character needs itself stays; then your other characters' leveling needs
---    (whole route, not just the next step); then friends' leveling needs (their CowCraft tells
---    yours what they need, over the guild / group addon channel); then your own alts' profitable
---    crafts. Anything nobody needs stays with you to sell.
+--    (whole route, not just the next step); then your alts' profitable crafts; then recipes, lockboxes
+--    and Waylaid Crates (your characters first); then friends' leveling needs (their CowCraft tells
+--    yours what they need, over the guild / group addon channel). Your own characters always come
+--    before friends. Anything nobody needs stays with you to sell.
 --  * One click sends every mail (12 attachments each), one after the other. A preview list comes
 --    first unless you turn it off.
 
@@ -240,6 +241,23 @@ local function Broadcast(ask)
 	if g then if ask then Queue("Q", g) end SendNeeds(g) end
 end
 
+-- ask friends' CowCraft who needs the recipes in your bags that none of your characters needs
+local asked = {}
+function ns.AskRecipes()
+	if not SyncOn() or Settings().mailFriends == false then return end
+	local ok = pcall(ns.PlanMail)
+	if not ok then return end
+	for id in pairs(ns.mailRecipesAsk or {}) do
+		if not asked[id] or GetTime() - asked[id] > 600 then
+			asked[id] = GetTime()
+			local msg = "H:" .. B36(id)
+			if IsInGuild and IsInGuild() then Queue(msg, "GUILD") end
+			local g = (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
+			if g then Queue(msg, g) end
+		end
+	end
+end
+
 local function Friends()
 	ns.db.friends = ns.db.friends or {}
 	return ns.db.friends
@@ -257,7 +275,27 @@ local function OnNeeds(text, channel, sender)
 		return
 	end
 	local kind, rest = text:match("^(%u):(.*)$")
-	if kind == "C" then
+	if kind == "H" then
+		-- a friend asks which of your characters still need a recipe
+		local id = tonumber(rest, 36)
+		local prof, craft = id and ns.RecipeInfo(id)
+		if not prof or prof == "?" then return end
+		local names = {}
+		for _, n in ipairs(ns.RecipeOwnNeeders(prof, craft, id)) do table.insert(names, ns.CharMailName(n.key)) end
+		if #names > 0 then Queue("N:" .. rest .. ":" .. table.concat(names, ";"), "WHISPER", sender) end
+		return
+	elseif kind == "N" then
+		local a, list = rest:match("^(%w+):(.*)$")
+		local id = a and tonumber(a, 36)
+		if not id then return end
+		ns.db.recipeWanted = ns.db.recipeWanted or {}
+		ns.db.recipeWanted[id] = ns.db.recipeWanted[id] or {}
+		for name in list:gmatch("[^;]+") do
+			if not ns.OwnCharByName(name) then ns.db.recipeWanted[id][name] = time() end
+		end
+		if ns.UpdateMailPanel then C_Timer.After(0.2, ns.UpdateMailPanel) end
+		return
+	elseif kind == "C" then
 		local name, list = rest:match("^([^:]+):(.*)$")
 		if not name or ns.OwnCharByName(name) then return end
 		-- an older CowCraft sent the first name alone: the full name replaces that entry
@@ -378,7 +416,7 @@ local function CrateFit(crate, profs, held)
 	return best, bOpt, bProd
 end
 
-PlanBoxes = function(me, avail, special, give, typedFor, now)
+PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 	local friendsOn = Settings().mailFriends ~= false
 	local friends = friendsOn and FriendTargets(now) or {}
 	local function typed(k)
@@ -391,6 +429,43 @@ PlanBoxes = function(me, avail, special, give, typedFor, now)
 	local ids = {}
 	for id in pairs(special) do table.insert(ids, id) end
 	table.sort(ids)
+	-- recipes: your own characters that have the profession and haven't learned it come first, even
+	-- if they're far from using it (never a friend while one of yours still can); then friends' characters
+	-- whose CowCraft said they need it (ns.AskRecipes asks when the mailbox opens)
+	ns.mailRecipesAsk = {}
+	for _, id in ipairs(ids) do
+		local prof, craft = ns.RecipeInfo(id)
+		if prof and not ns.CRATES[id] and (avail[id] or 0) > 0 then
+			local st = slots and slots[id] and slots[id][1]
+			if prof == "?" then
+				ns.mailBoxesStuck[id] = "can't tell which profession this recipe is for"
+			else
+				local left = avail[id]
+				for _, n in ipairs(ns.RecipeOwnNeeders(prof, craft, id, st and st.bag, st and st.slot)) do
+					if left <= 0 then break end
+					if n.key == me then left = left - 1   -- it stays: learn it here
+					else left = left - give(ns.CharMailName(n.key), n.key, id, 1, "recipe to learn (" .. prof .. " " .. n.skill .. ")") end
+				end
+				if left > 0 and friendsOn then
+					local wanted = ns.db.recipeWanted and ns.db.recipeWanted[id] or {}
+					local names = {}
+					for name, t in pairs(wanted) do
+						local full = FullName(name)
+						if now - t < 3 * 86400 and not ns.OwnCharByName(name) and full and (not IsForever() or full:find("%s")) then table.insert(names, full) end
+					end
+					table.sort(names)
+					for _, full in ipairs(names) do
+						if left <= 0 then break end
+						left = left - give(full, nil, id, 1, "recipe a friend hasn't learned (" .. prof .. ")")
+					end
+				end
+				if left > 0 and (avail[id] or 0) > 0 then
+					ns.mailRecipesAsk[id] = true
+					ns.mailBoxesStuck[id] = friendsOn and "no friend's CowCraft has asked for it yet" or "your characters know it (Friends too is off)"
+				end
+			end
+		end
+	end
 	-- lockboxes
 	for _, id in ipairs(ids) do
 		local need = ns.LockboxSkill(id)
@@ -475,6 +550,7 @@ PlanBoxes = function(me, avail, special, give, typedFor, now)
 end
 
 function ns.PlanMail()
+	ns.mailBoxesStuck, ns.mailRecipesAsk = {}, {}
 	local me = ns.charKey
 	local c = ns.db.chars[me]
 	if not c then return {} end
@@ -487,7 +563,7 @@ function ns.PlanMail()
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
 		-- vendor-bought mats (thread, vials, flux, ...) are never mailed: everyone buys their own
-		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.LockboxSkill(id, st.bag, st.slot))
+		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.LockboxSkill(id, st.bag, st.slot) or ns.RecipeInfo(id))
 		if not box and ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
 			avail[id] = (avail[id] or 0) + st.count
 			slots[id] = slots[id] or {}
@@ -542,7 +618,31 @@ function ns.PlanMail()
 			end
 		end
 	end
-	-- 3. friends' leveling (from their CowCraft), typed recipients first
+	-- 3. your alts' profitable crafts (your own characters always come before friends), when this character has no profitable use for it itself
+	local myGold = {}
+	for _, g in ipairs(ns.GoldCrafts(me)) do for _, m in ipairs(g.rec.mats) do myGold[m[1]] = true end end
+	for _, key in ipairs(ns.Chars()) do
+		if key ~= me then
+			local alt = ns.db.chars[key]
+			for _, g in ipairs(ns.GoldCrafts(key)) do
+				local prof = Canon(g.prof)
+				local to, toKey = ns.MailRecipient(prof)
+				-- a typed recipient for that profession wins over the alt
+				if not typedFor[prof] or toKey == key then
+					local crafts = g.cap or 20
+					for _, m in ipairs(g.rec.mats) do
+						if avail[m[1]] and avail[m[1]] > 0 and not myGold[m[1]] and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[m[1]]) then
+							local q = m[2] * crafts - ((alt.bags[m[1]] or 0) + (alt.bank[m[1]] or 0))
+							if q > 0 then give(ns.CharMailName(key), key, m[1], q, "to craft " .. ns.ItemName(g.rec.out) .. " for profit") end
+						end
+					end
+				end
+			end
+		end
+	end
+	-- 4. recipes, lockboxes and Waylaid Crates (your characters first, then friends)
+	PlanBoxes(me, avail, special, give, typedFor, time(), slots)
+	-- 5. friends' leveling (from their CowCraft), typed recipients first
 	local now = time()
 	local flist = {}
 	for name, f in pairs(Friends()) do
@@ -579,30 +679,6 @@ function ns.PlanMail()
 		end
 	end
 	friendKey = nil
-	-- 3b. lockboxes and Waylaid Crates
-	PlanBoxes(me, avail, special, give, typedFor, now)
-	-- 4. your alts' profitable crafts, when this character has no profitable use for it itself
-	local myGold = {}
-	for _, g in ipairs(ns.GoldCrafts(me)) do for _, m in ipairs(g.rec.mats) do myGold[m[1]] = true end end
-	for _, key in ipairs(ns.Chars()) do
-		if key ~= me then
-			local alt = ns.db.chars[key]
-			for _, g in ipairs(ns.GoldCrafts(key)) do
-				local prof = Canon(g.prof)
-				local to, toKey = ns.MailRecipient(prof)
-				-- a typed recipient for that profession wins over the alt
-				if not typedFor[prof] or toKey == key then
-					local crafts = g.cap or 20
-					for _, m in ipairs(g.rec.mats) do
-						if avail[m[1]] and avail[m[1]] > 0 and not myGold[m[1]] and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[m[1]]) then
-							local q = m[2] * crafts - ((alt.bags[m[1]] or 0) + (alt.bank[m[1]] or 0))
-							if q > 0 then give(ns.CharMailName(key), key, m[1], q, "to craft " .. ns.ItemName(g.rec.out) .. " for profit") end
-						end
-					end
-				end
-			end
-		end
-	end
 	-- whole stacks where they fit, split stacks for the rest
 	local mails = {}
 	local per = {}   -- to -> list of { id, count, from, split, why }
@@ -1119,6 +1195,12 @@ local function UpdatePanel()
 		txt = txt .. "\n|cffffd100Not mailed, surname unknown: " .. table.concat(miss, "; ")
 			.. ". They need CowCraft 1.0.29 or newer, or type the full name under Recipients.|r"
 	end
+	local stuck = {}
+	for id, why in pairs(ns.mailBoxesStuck or {}) do table.insert(stuck, ns.ItemName(id) .. ": " .. why) end
+	if #stuck > 0 then
+		table.sort(stuck)
+		txt = txt .. "\n" .. DIM .. "Staying with you: " .. table.concat(stuck, "; ") .. "|r"
+	end
 	panel.info:SetText(txt)
 	panel:SetHeight(math.floor(26 + panel.info:GetStringHeight() + 8 + 24 + 4 + 22 + 4 + 26 + 0.5))
 end
@@ -1152,6 +1234,7 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 		if MailFrame then ns.AttachTo(panel, MailFrame) ns.DockPanel(panel, MailFrame) end
 		panel:Show()
 		C_Timer.After(0.5, UpdatePanel)
+		C_Timer.After(1, ns.AskRecipes)
 	elseif event == "MAIL_CLOSED" then
 		ns.CloseMailWindows()
 	elseif event == "MAIL_SEND_SUCCESS" then

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.33
+- Recipes: Mail mats now handles recipe items (patterns, plans, formulae, schematics, manuals, cooking recipes). A recipe goes to your own character who has that profession and hasn't learned it yet, however far they are from using it. If that's the character at the mailbox, it stays. Only when all your characters with that profession know it, or none of them has the profession, does it go to a friend. CowCraft asks friends' CowCraft which of their characters still need it, so friends need 1.0.33 too. Bank "Clear out" takes out recipes one of your characters (or a friend) still has to learn.
+- Your own characters always come before friends: your alts' profitable crafts are now served before friends' leveling needs, and recipes, lockboxes and Waylaid Crates go to your characters first.
+- The mail panel lists what stays with you and why (a recipe nobody has asked for yet, a lockbox no rogue can open, a crate nobody can fill, a recipe whose profession can't be told).
+- Checked against Wowhead: all 30 Waylaid Crate bundle lists and all lockbox Lockpicking levels match. Disenchanting skill per crate bundle corrected (Large Glimmering Shard 50, glowing shards 75/100, radiant 125/150, brilliant 175/200).
+
 ## 1.0.32
 - Lockboxes: Mail mats sends lockboxes, junkboxes and locked chests to your rogue whose Lockpicking can open them, otherwise to a friend's rogue (when "Friends too" is on). If the character at the mailbox can open them itself, they stay. Lockpicking comes from the skill list, or 5 x level for a rogue of 16+. CowCraft now shares each rogue's Lockpicking with friends.
 - Waylaid Crates: all 30 labeled crates (Herbs, Ore, Textiles, Curiosities, Fabrics, Ingots, Parts) go to the character that already holds a full bundle for it, or that can gather or make one (herbalist, miner, skinner, enchanter, smelter, tailor, leatherworker, engineer, at the right skill). Your own characters first, then friends. What you have of that bundle, or the raw mats to make it (ore for bars, cloth for bolts and so on), goes along in the same mail. A crate the character at the mailbox can fill itself stays.

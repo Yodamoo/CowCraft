@@ -1279,7 +1279,7 @@ ns.CRATES = {
 }
 
 -- gathered fill items: profession and the skill that gathers them (node / skinning / disenchanting
--- skill as in Classic; disenchanting tiers are a rough guide)
+-- skill as in Classic; disenchanting = the Enchanting skill for the item level that gives it)
 ns.GATHERED = {
 	-- herbs
 	[2447] = { "Herbalism", 1 }, [765] = { "Herbalism", 1 }, [2449] = { "Herbalism", 15 }, [785] = { "Herbalism", 50 },
@@ -1297,10 +1297,10 @@ ns.GATHERED = {
 	[2318] = { "Skinning", 1 }, [2319] = { "Skinning", 100 }, [4234] = { "Skinning", 150 }, [4304] = { "Skinning", 200 },
 	[8170] = { "Skinning", 250 },
 	-- disenchanting
-	[10940] = { "Enchanting", 1 }, [10939] = { "Enchanting", 1 }, [10978] = { "Enchanting", 1 }, [11084] = { "Enchanting", 1 },
-	[11083] = { "Enchanting", 50 }, [11082] = { "Enchanting", 50 }, [11138] = { "Enchanting", 50 }, [11139] = { "Enchanting", 50 },
-	[11137] = { "Enchanting", 100 }, [11135] = { "Enchanting", 100 }, [11177] = { "Enchanting", 100 }, [11178] = { "Enchanting", 100 },
-	[11176] = { "Enchanting", 150 }, [11175] = { "Enchanting", 150 }, [14343] = { "Enchanting", 150 }, [14344] = { "Enchanting", 150 },
+	[10940] = { "Enchanting", 1 }, [10939] = { "Enchanting", 1 }, [10978] = { "Enchanting", 1 }, [11084] = { "Enchanting", 50 },
+	[11083] = { "Enchanting", 50 }, [11082] = { "Enchanting", 50 }, [11138] = { "Enchanting", 75 }, [11139] = { "Enchanting", 100 },
+	[11137] = { "Enchanting", 100 }, [11135] = { "Enchanting", 100 }, [11177] = { "Enchanting", 125 }, [11178] = { "Enchanting", 150 },
+	[11176] = { "Enchanting", 150 }, [11175] = { "Enchanting", 150 }, [14343] = { "Enchanting", 175 }, [14344] = { "Enchanting", 200 },
 }
 
 -- who can come by an item: { { prof, skill, recipe mats or nil, made } ... } (gathering, then crafting).
@@ -1321,4 +1321,79 @@ function ns.ItemProducers(id)
 	for _, p in pairs(best) do table.insert(list, p) end
 	producers[id] = list
 	return list
+end
+ns.TipLines = TipLines
+
+-- ---------------------------------------------------------------------------
+-- Recipe items (patterns, plans, formulae, schematics, manuals, cooking recipes)
+-- ---------------------------------------------------------------------------
+local RECIPE_SUBCLASS = { [1] = "Leatherworking", [2] = "Tailoring", [3] = "Engineering", [4] = "Blacksmithing",
+	[5] = "Cooking", [6] = "Alchemy", [7] = "First Aid", [8] = "Enchanting", [9] = "Fishing" }
+local RECIPE_CLASS = (Enum and Enum.ItemClass and Enum.ItemClass.Recipe) or 9
+
+-- is this a recipe item? Returns its profession ("?" when it can't be told) and the name of what it teaches
+function ns.RecipeInfo(id)
+	if not id then return nil end
+	local classID, subID
+	if C_Item and C_Item.GetItemInfoInstant then
+		local r = { pcall(C_Item.GetItemInfoInstant, id) }
+		if r[1] then classID, subID = r[7], r[8] end
+	end
+	if not classID and GetItemInfoInstant then
+		local r = { pcall(GetItemInfoInstant, id) }
+		if r[1] then classID, subID = r[7], r[8] end
+	end
+	local name = ns.ItemName(id)
+	local prefix, rest = name:match("^(%a+):%s*(.+)$")
+	local byPrefix = ({ Pattern = true, Plans = true, Formula = true, Schematic = true, Manual = true, Recipe = true })[prefix or ""]
+	if classID ~= RECIPE_CLASS and not (classID == nil and byPrefix) then return nil end
+	if subID == 0 then return nil end   -- books
+	local prof = RECIPE_SUBCLASS[subID]
+	if not prof then
+		prof = ({ Pattern = nil, Plans = "Blacksmithing", Formula = "Enchanting", Schematic = "Engineering", Manual = "First Aid" })[prefix or ""] or "?"
+	end
+	return prof, rest or name
+end
+
+-- has a character learned the recipe that teaches `craft`? true / false (not learned, or not seen yet)
+function ns.RecipeLearned(key, prof, craft, id, bag, slot)
+	if key == ns.charKey and bag then
+		for _, t in ipairs(TipLines(bag, slot)) do
+			if t == (ITEM_SPELL_KNOWN or "Already known") then return true end
+		end
+	end
+	local c = ns.db.chars[key]
+	for p, r in pairs(c and c.recipes or {}) do
+		if (ns.CanonicalProf(p) or p) == prof then
+			for _, rec in pairs(r.list or {}) do
+				if rec.name == craft and not rec.unlearned then return true end
+			end
+		end
+	end
+	return false
+end
+
+-- your characters with the profession that haven't learned it, highest skill first (closest to using it)
+function ns.RecipeOwnNeeders(prof, craft, id, bag, slot)
+	local list = {}
+	for _, key in ipairs(ns.Chars()) do
+		local c = ns.db.chars[key]
+		for p, pr in pairs(c.profs or {}) do
+			if (ns.CanonicalProf(p) or p) == prof and not ns.RecipeLearned(key, prof, craft, id, bag, slot) then
+				table.insert(list, { key = key, skill = pr.skill or 0 })
+			end
+		end
+	end
+	table.sort(list, function(a, b) return a.skill > b.skill end)
+	return list
+end
+
+-- does any of your characters have the profession at all?
+function ns.HasProf(prof)
+	for _, key in ipairs(ns.Chars()) do
+		for p in pairs(ns.db.chars[key].profs or {}) do
+			if (ns.CanonicalProf(p) or p) == prof then return true end
+		end
+	end
+	return false
 end

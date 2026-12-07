@@ -292,13 +292,36 @@ end
 -- minutes after which a stored price is due for a rescan (/cc scanage)
 local function MaxAge() return (ns.db.settings.scanAge or 60) * 60 end
 
--- split a scan list into items due for a rescan and items with a fresh price
-local function Due(list)
-	local P, due, fresh = Store(), {}, 0
+-- Where the price CowCraft uses for an item comes from (the same order as ns.Price): "own",
+-- "shared", "tsm", "auctionator" or nil; its age in seconds (Auctionator only knows the day, so
+-- whole days: 0 = today; TSM: nil) and who shared it.
+local function PriceFrom(id)
+	if ns.Price then ns.Price(id) end
 	local now = time()
+	local days = AuctionatorAge(id)
+	if ns.scanOverruled and ns.scanOverruled[id] and days then return "auctionator", days * 86400 end
+	if ns.SharedPrice then
+		local sp, from, sage = ns.SharedPrice(id)
+		if sp then return "shared", sage, from end
+	end
+	local p = Store()[id]
+	local own = p and p.m and p.t and now - p.t
+	if own and own < 48 * 3600 then return "own", own end
+	if TSM_API and TSM_API.GetCustomPriceValue then return own and "own" or nil, own end
+	if days then return "auctionator", days * 86400 end
+	if own then return "own", own end
+end
+ns.PriceFrom = PriceFrom
+
+-- Split a scan list into items due for a rescan and items with a fresh price: scanned (by you or a
+-- guildmate) within the rescan age, or in Auctionator's scan today, so a full Auctionator scan
+-- already counts and isn't repeated.
+local function Due(list)
+	local due, fresh = {}, 0
 	for _, id in ipairs(list) do
-		local p = P[id]
-		if p and p.t and now - p.t < MaxAge() then fresh = fresh + 1 else table.insert(due, id) end
+		local from, age = PriceFrom(id)
+		local ok = (from == "own" or from == "shared") and age < MaxAge() or (from == "auctionator" and age == 0)
+		if ok then fresh = fresh + 1 else table.insert(due, id) end
 	end
 	return due, fresh
 end
@@ -338,17 +361,20 @@ local function Eta(n)
 	return math.floor(s / 60) .. "m " .. (s % 60) .. "s"
 end
 
--- how fresh this character's prices are: count, oldest age
+-- how fresh the prices are, by source: { own = {n, oldest}, shared = {n, oldest, names}, auctionator = {n, oldest} }, total
 local function Freshness(list)
-	local P, have, oldest = Store(), 0, 0
+	local by, have = {}, 0
 	for _, id in ipairs(list) do
-		local p = P[id]
-		if p and p.t then
+		local from, age, who = PriceFrom(id)
+		if from then
 			have = have + 1
-			oldest = math.max(oldest, time() - p.t)
+			local b = by[from] or { n = 0, oldest = 0, names = {} }
+			by[from] = b
+			b.n, b.oldest = b.n + 1, math.max(b.oldest, age)
+			if who then b.names[who] = true end
 		end
 	end
-	return have, oldest
+	return have, by
 end
 
 local function AgoText(s)
@@ -489,7 +515,7 @@ UpdatePanel = function()
 		panel.bar:Show() panel.cancel:Show() panel.now:Show()
 		local n = #scan.list
 		panel.bar:SetValue(n > 0 and scan.i / n or 0)
-		panel.bar.text:SetText(scan.i .. " / " .. n)
+		panel.bar.text:SetText(("%d%%  (%d / %d)"):format(n > 0 and math.floor(scan.i / n * 100) or 0, scan.i, n))
 		local spent = GetTime() - scan.started
 		local per = scan.i > 1 and spent / (scan.i - 1) or PerItem()
 		if scan.i > 10 then ns.db.settings.scanPerItem = per end
@@ -511,15 +537,31 @@ UpdatePanel = function()
 		end
 		panel.mine:SetText(label("Scan mine", mine))
 		panel.all:SetText(label("Scan all", all))
-		local have, oldest = Freshness(mine)
+		local have, by = Freshness(mine)
 		local txt
 		if #mine == 0 then
 			txt = DIM .. "Open your profession windows once so I know what to scan.|r"
 		elseif have == 0 then
 			txt = "No prices yet for " .. table.concat(profs, ", ") .. "."
 		else
-			local fresh = oldest < 12 * 3600
-			txt = ("%s: prices for %d of %d items, oldest %s%s|r old."):format(table.concat(profs, ", "), have, #mine, fresh and GOOD or BAD, AgoText(oldest))
+			-- oldest price from each source, colored by freshness
+			local function Age(b, days)
+				if days then
+					local d = math.floor(b.oldest / 86400)
+					return (d == 0 and (GOOD .. "today") or d == 1 and "yesterday" or (BAD .. d .. "d")) .. "|r"
+				end
+				return (b.oldest < 12 * 3600 and GOOD or BAD) .. AgoText(b.oldest) .. "|r"
+			end
+			local parts = {}
+			if by.own then table.insert(parts, by.own.n .. " yours " .. Age(by.own)) end
+			if by.shared then
+				local names = {}
+				for k in pairs(by.shared.names) do table.insert(names, k) end
+				table.sort(names)
+				table.insert(parts, by.shared.n .. " " .. table.concat(names, "/") .. " " .. Age(by.shared))
+			end
+			if by.auctionator then table.insert(parts, by.auctionator.n .. " Auctionator " .. Age(by.auctionator, true)) end
+			txt = ("Prices for %d of %d items (%s).\n%s"):format(have, #mine, table.concat(profs, ", "), table.concat(parts, DIM .. " · |r"))
 		end
 		panel.info:SetText(txt)
 	end

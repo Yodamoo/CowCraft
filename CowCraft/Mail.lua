@@ -360,12 +360,13 @@ function ns.PlanMail()
 		end
 	end
 	local sends = {}   -- { to, key, id, count, why }
+	local friendKey   -- the friend entry being served (its CowCraft name), for bookkeeping after sending
 	local function give(to, key, id, n, why)
 		n = math.min(n, avail[id] or 0)
 		if n <= 0 then return 0 end
 		avail[id] = avail[id] - n
 		-- friends: mail goes to the full name; their CowCraft entry stays under the name it came with
-		table.insert(sends, { to = key and to or FullName(to), friend = not key and to or nil, key = key, id = id, count = n, why = why })
+		table.insert(sends, { to = to, friend = friendKey, key = key, id = id, count = n, why = why })
 		return n
 	end
 	-- 2. your other characters' leveling, routed by each profession's recipient
@@ -401,8 +402,18 @@ function ns.PlanMail()
 		if ta ~= tb then return ta end
 		return a < b
 	end)
+	-- Forever mail needs the full name. A friend's character known only by its first name (sent by
+	-- a CowCraft older than 1.0.29) and not in your friends list or guild is skipped, never guessed:
+	-- ns.mailNoSurname lists them with the player who sent them.
+	ns.mailNoSurname = {}
 	for _, name in ipairs(flist) do
 		local f = Friends()[name]
+		local full = FullName(name)
+		if IsForever() and not (full and full:find("%s")) then
+			if next(f.want or {}) then ns.mailNoSurname[name] = f.from or "?" end
+			f = { want = {} }
+		end
+		friendKey = name
 		for prof, items in pairs(f.want or {}) do
 			local typed = typedFor[prof]
 			-- a profession with a typed recipient only mails to that person; with "friends too" off,
@@ -410,11 +421,12 @@ function ns.PlanMail()
 			if (typed and Lower(typed) == Lower(name)) or (not typed and Settings().mailFriends ~= false) then
 				for id in pairs(items) do
 					local w = FriendWant(f, prof, id)
-					if w > 0 then give(name, nil, id, w, prof .. " leveling (" .. name .. "'s CowCraft)") end
+					if w > 0 then give(full, nil, id, w, prof .. " leveling (" .. name .. "'s CowCraft)") end
 				end
 			end
 		end
 	end
+	friendKey = nil
 	-- 4. your alts' profitable crafts, when this character has no profitable use for it itself
 	local myGold = {}
 	for _, g in ipairs(ns.GoldCrafts(me)) do for _, m in ipairs(g.rec.mats) do myGold[m[1]] = true end end
@@ -664,7 +676,11 @@ function ns.MailNameList()
 		table.insert(list, { name = name, label = label })
 	end
 	for _, key in ipairs(ns.Chars()) do add(ns.CharMailName(key), "your character") end
-	for name, f in pairs(Friends()) do if f.t then add(name, "CowCraft friend") end end
+	-- CowCraft friends by full name only (a first name alone can't be mailed on Forever)
+	for name, f in pairs(Friends()) do
+		local full = f.t and FullName(name)
+		if full and (full:find("%s") or not IsForever()) then add(full, "CowCraft friend") end
+	end
 	if C_FriendList and C_FriendList.GetNumFriends then
 		for i = 1, C_FriendList.GetNumFriends() or 0 do
 			local info = C_FriendList.GetFriendInfoByIndex(i)
@@ -931,8 +947,19 @@ local function UpdatePanel()
 	for name, f in pairs(Friends()) do if f.t and time() - f.t < FRIEND_MAX_AGE then table.insert(friends, name) end end
 	table.sort(friends)
 	panel.send:SetText(n > 0 and ("Mail mats (" .. n .. " mail" .. (n == 1 and "" or "s") .. ")") or "Mail mats")
-	panel.info:SetText((n > 0 and (GOOD .. items .. " stack" .. (items == 1 and "" or "s") .. " for " .. table.concat(names, ", ") .. "|r") or (DIM .. "Nothing in your bags is needed by anyone else.|r"))
-		.. "\n" .. DIM .. (#friends > 0 and ("Friends' needs from: " .. table.concat(friends, ", ")) or "No friends' needs yet (they need CowCraft 1.0.16+).") .. "|r")
+	local txt = (n > 0 and (GOOD .. items .. " stack" .. (items == 1 and "" or "s") .. " for " .. table.concat(names, ", ") .. "|r") or (DIM .. "Nothing in your bags is needed by anyone else.|r"))
+	txt = txt .. "\n" .. DIM .. (#friends > 0 and ("Friends' needs from: " .. table.concat(friends, ", ")) or "No friends' needs yet (they need CowCraft 1.0.16+).") .. "|r"
+	-- friends' characters without a known surname: not mailed, and why
+	local by = {}
+	for name, from in pairs(ns.mailNoSurname or {}) do by[from] = by[from] or {} table.insert(by[from], name) end
+	local miss = {}
+	for from, list in pairs(by) do table.sort(list) table.insert(miss, table.concat(list, ", ") .. " (" .. from .. ")") end
+	if #miss > 0 then
+		table.sort(miss)
+		txt = txt .. "\n|cffffd100Not mailed, surname unknown: " .. table.concat(miss, "; ")
+			.. ". They need CowCraft 1.0.29 or newer, or type the full name under Recipients.|r"
+	end
+	panel.info:SetText(txt)
 	panel:SetHeight(math.floor(26 + panel.info:GetStringHeight() + 8 + 24 + 4 + 22 + 4 + 26 + 0.5))
 end
 ns.UpdateMailPanel = UpdatePanel

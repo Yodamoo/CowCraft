@@ -525,6 +525,100 @@ local function RecipientHint(prof)
 	return DIM .. "blank: no character of yours has it, not mailed (except to friends who need it)|r"
 end
 
+-- names to offer when typing a recipient: your characters, friends whose CowCraft shared its
+-- needs, your guild and your friends list. Each { name, label }.
+function ns.MailNameList()
+	local list, seen = {}, {}
+	local function add(name, label)
+		name = Short(name)
+		if not name or name == "" or seen[Lower(name)] then return end
+		seen[Lower(name)] = true
+		table.insert(list, { name = name, label = label })
+	end
+	for _, key in ipairs(ns.Chars()) do add(ns.db.chars[key].name, "your character") end
+	for name, f in pairs(Friends()) do if f.t then add(name, "CowCraft friend") end end
+	if C_FriendList and C_FriendList.GetNumFriends then
+		for i = 1, C_FriendList.GetNumFriends() or 0 do
+			local info = C_FriendList.GetFriendInfoByIndex(i)
+			if info and info.name then add(info.name, "friend") end
+		end
+	end
+	if IsInGuild and IsInGuild() and GetNumGuildMembers then
+		for i = 1, GetNumGuildMembers() or 0 do
+			local name = GetGuildRosterInfo(i)
+			if name then add(name, "guild") end
+		end
+	end
+	return list
+end
+
+-- type a few letters: the rest of the first matching name is filled in (selected, so typing on
+-- replaces it); Tab or Enter accepts it
+local function AutoComplete(edit, userInput)
+	if not userInput then return end
+	local text = edit:GetText() or ""
+	local prev = edit._prevLen or 0
+	edit._prevLen = #text
+	if #text == 0 or #text < prev then return end   -- deleting: don't fill back in
+	local low = Lower(text)
+	for _, e in ipairs(ns.MailNameList()) do
+		if Lower(e.name):sub(1, #low) == low and #e.name > #text then
+			edit:SetText(e.name)   -- with the name's own capitals
+			edit:SetCursorPosition(#text)
+			edit:HighlightText(#text, #e.name)
+			edit._prevLen = #text
+			return
+		end
+	end
+end
+
+ns._AutoComplete = AutoComplete
+
+-- the little arrow next to each box: a list of names to pick from
+local picker
+local function ShowPicker(edit)
+	if not picker then
+		picker = CreateFrame("Frame", "CowCraftNamePicker", UIParent, "BackdropTemplate")
+		picker:SetFrameStrata("FULLSCREEN_DIALOG")
+		picker:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+		picker:SetBackdropColor(0.05, 0.05, 0.08, 0.98)
+		picker:EnableMouse(true)
+		picker.btns = {}
+		tinsert(UISpecialFrames, "CowCraftNamePicker")
+	end
+	if picker:IsShown() and picker.edit == edit then picker:Hide() return end
+	picker.edit = edit
+	local list = ns.MailNameList()
+	local n = math.min(#list, 25)
+	for i = 1, n do
+		local b = picker.btns[i]
+		if not b then
+			b = CreateFrame("Button", nil, picker)
+			b:SetSize(220, 16)
+			b:SetPoint("TOPLEFT", 6, -6 - (i - 1) * 16)
+			b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			b.text:SetAllPoints()
+			b.text:SetJustifyH("LEFT")
+			b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+			b:SetScript("OnClick", function(self)
+				picker.edit:SetText(self.name)
+				picker.edit._prevLen = #self.name
+				picker:Hide()
+			end)
+			picker.btns[i] = b
+		end
+		b.name = list[i].name
+		b.text:SetText(list[i].name .. "  " .. DIM .. list[i].label .. "|r")
+		b:Show()
+	end
+	for i = n + 1, #picker.btns do picker.btns[i]:Hide() end
+	if n == 0 then picker:Hide() return end
+	picker:SetSize(232, 12 + n * 16)
+	picker:ClearAllPoints()
+	picker:SetPoint("TOPLEFT", edit, "BOTTOMLEFT", -4, -2)
+	picker:Show()
+end
+
 local function UpdateRecipients()
 	if not rwin then return end
 	for _, row in ipairs(rwin.rows) do row.hint:SetText(RecipientHint(row.prof)) end
@@ -533,7 +627,7 @@ end
 function ns.ShowRecipients()
 	if not rwin then
 		rwin = CreateFrame("Frame", "CowCraftMailRecipients", UIParent, "BackdropTemplate")
-		rwin:SetSize(520, 60 + #ns.PROF_ORDER * 26)
+		rwin:SetSize(550, 60 + #ns.PROF_ORDER * 26)
 		rwin:SetPoint("CENTER")
 		rwin:SetFrameStrata("DIALOG")
 		rwin:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
@@ -561,16 +655,32 @@ function ns.ShowRecipients()
 			e:SetPoint("TOPLEFT", 120, y)
 			e:SetAutoFocus(false)
 			e:SetText(MailTo()[prof] or "")
-			e:SetScript("OnTextChanged", function(self)
+			e:SetScript("OnTextChanged", function(self, userInput)
+				AutoComplete(self, userInput)
 				local v = (self:GetText() or ""):match("^%s*(.-)%s*$")
 				MailTo()[prof] = v ~= "" and v or nil
 				UpdateRecipients()
 				if ns.UpdateMailPanel then ns.UpdateMailPanel() end
 			end)
-			e:SetScript("OnEnterPressed", e.ClearFocus)
+			e:SetScript("OnEnterPressed", function(self) self:HighlightText(0, 0) self:ClearFocus() end)
+			e:SetScript("OnTabPressed", function(self) self:HighlightText(0, 0) self:SetCursorPosition(#(self:GetText() or "")) end)
 			e:SetScript("OnEscapePressed", e.ClearFocus)
+			local pick = CreateFrame("Button", nil, rwin)
+			pick:SetSize(20, 20)
+			pick:SetPoint("LEFT", e, "RIGHT", 2, 0)
+			pick:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+			pick:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down")
+			pick:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+			pick:SetScript("OnClick", function() ShowPicker(e) end)
+			pick:SetScript("OnEnter", function(self)
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetText("Pick a name")
+				GameTooltip:AddLine("Your characters, friends with CowCraft, your friends list and your guild.", 1, 1, 1, true)
+				GameTooltip:Show()
+			end)
+			pick:SetScript("OnLeave", function() GameTooltip:Hide() end)
 			local h = rwin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			h:SetPoint("LEFT", e, "RIGHT", 10, 0)
+			h:SetPoint("LEFT", pick, "RIGHT", 6, 0)
 			h:SetWidth(240)
 			h:SetJustifyH("LEFT")
 			table.insert(rwin.rows, { prof = prof, edit = e, hint = h })

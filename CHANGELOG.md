@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.18
+- Mail recipients autocomplete: type the first letters of a name and the rest is filled in (Tab or Enter keeps it, keep typing to change it). It suggests your own characters, friends whose CowCraft shared its needs, your friends list and your guild.
+- A small arrow next to each name box opens a list of those names to pick from.
+
 ## 1.0.17
 Completeness check against Wowhead's WoW Forever recipe lists (all 2,302 recipes in 9 professions) and Forever's QuestieDB:
 - CowCraft now knows every item any Forever recipe uses (544 of them). Before, 173 of them weren't treated as materials until someone opened the recipe's profession window: potions and elixirs used by Leatherworking and Tailoring, raw fish for Cooking, elemental essences, dragonscales, power crystals, gear used in other recipes, and so on. Now they're kept, banked and mailed like any other material.

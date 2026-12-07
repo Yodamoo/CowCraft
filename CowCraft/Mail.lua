@@ -554,7 +554,7 @@ local function RecipientHint(prof)
 	end
 	local name = ns.MailRecipient(prof)
 	if name then return DIM .. "blank: goes to your " .. name .. "|r" end
-	return DIM .. "blank: no character of yours has it, not mailed (except to friends who need it)|r"
+	return DIM .. "blank: none of your characters has it|r"
 end
 
 -- names to offer when typing a recipient: your characters, friends whose CowCraft shared its
@@ -659,7 +659,7 @@ end
 function ns.ShowRecipients()
 	if not rwin then
 		rwin = CreateFrame("Frame", "CowCraftMailRecipients", UIParent, "BackdropTemplate")
-		rwin:SetSize(550, 60 + #ns.PROF_ORDER * 26)
+		rwin:SetSize(600, 60 + #ns.PROF_ORDER * 26)
 		rwin:SetPoint("CENTER")
 		rwin:SetFrameStrata("DIALOG")
 		rwin:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
@@ -712,7 +712,7 @@ function ns.ShowRecipients()
 			pick:SetScript("OnLeave", function() GameTooltip:Hide() end)
 			local h = rwin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 			h:SetPoint("LEFT", pick, "RIGHT", 6, 0)
-			h:SetWidth(240)
+			h:SetWidth(300)
 			h:SetJustifyH("LEFT")
 			table.insert(rwin.rows, { prof = prof, edit = e, hint = h })
 		end

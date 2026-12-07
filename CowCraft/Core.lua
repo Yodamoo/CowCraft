@@ -71,10 +71,50 @@ local function DockMode(f)
 	return d and d[f.ccDockKey] or f.ccDockDefault or "TR"
 end
 
-function ns.DockPanel(f, host, again)
+-- panels docked at the same corner of the same window stack instead of covering each other:
+-- the one shown first takes the corner, the next goes below it (above it at bottom corners).
+local docked, shownSeq = {}, 0
+local STACK = { TR = { "TOPLEFT", "BOTTOMLEFT", -4 }, TL = { "TOPRIGHT", "BOTTOMRIGHT", -4 },
+	BR = { "BOTTOMLEFT", "TOPLEFT", 4 }, BL = { "BOTTOMRIGHT", "TOPRIGHT", 4 } }
+local function StackedOn(f, host, mode)
+	local best
+	for other in pairs(docked) do
+		if other ~= f and other:IsShown() and other.ccDockHost == host and DockMode(other) == mode
+			and (other.ccShownAt or 0) < (f.ccShownAt or 0) and (not best or other.ccShownAt > best.ccShownAt) then
+			best = other
+		end
+	end
+	return best
+end
+local function Restack(host)
+	for other in pairs(docked) do
+		if other:IsShown() and other.ccDockHost == host and STACK[DockMode(other)] then ns.DockPanel(other, host, true, true) end
+	end
+end
+
+function ns.DockPanel(f, host, again, restacking)
 	local mode = DockMode(f)
 	f.ccDockHost = host
+	if not docked[f] then
+		docked[f] = true
+		f.ccShownAt = f.ccShownAt or 0
+		f:HookScript("OnShow", function(self)
+			shownSeq = shownSeq + 1
+			self.ccShownAt = shownSeq
+		end)
+		f:HookScript("OnHide", function(self) if self.ccDockHost then Restack(self.ccDockHost) end end)
+	end
+	if not f:IsShown() or (f.ccShownAt or 0) == 0 then shownSeq = shownSeq + 1 f.ccShownAt = shownSeq end
 	f:ClearAllPoints()
+	local under = host and STACK[mode] and StackedOn(f, host, mode)
+	if under then
+		local st = STACK[mode]
+		if f.ccBaseWidth then f:SetWidth(f.ccBaseWidth) end
+		f:SetPoint(st[1], under, st[2], 0, st[3])
+		if f.ccOnDock then f.ccOnDock(f) end
+		if not restacking then Restack(host) end
+		return
+	end
 	if f.ccBaseWidth and not (host and (mode == "T" or mode == "B")) then f:SetWidth(f.ccBaseWidth) end
 	if mode == "free" or not host then
 		local pos = ns.db.settings[f.ccPosKey]

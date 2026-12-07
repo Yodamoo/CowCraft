@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.24
+- Docked panels no longer cover each other. When two CowCraft panels snap to the same corner of the same window (like the mail panel and the Recipients window on the mailbox), the one opened first takes the corner and the next one lines up below it (above it at the bottom corners). When one closes, the rest move up.
+- The Recipients window is a bit wider and its notes are shorter, so they fit on one line.
+
 ## 1.0.23
 - The mail panel now docks to the mailbox like the other CowCraft panels do to their host windows (Ruga's docking): it snaps to the nearest side of the mailbox when you drag it (outline preview, "Snap" tick box to turn it off), remembers where you put it, and resizes with the corner grip (right-click the grip to reset).
 - The "Recipients per profession" window does the same, docked to the mailbox's left side by default.

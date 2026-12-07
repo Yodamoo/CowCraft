@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.20
+- "Friends too" tick box at the mailbox (or /cc mailfriends). On (the default): friends whose CowCraft says they need a material for leveling get it, after your own characters. Off: Mail mats only sends to your own characters, plus anyone whose name you typed in the recipients.
+
 ## 1.0.19
 Fixes from Ruga's first mailing test:
 - Mail mats now fills in the recipient and subject in the mail form. If the game doesn't confirm a mail within 3 seconds, CowCraft takes it that the game wants a click per mail. The big button then turns into "Send to <name> (2/3)": one click per mail, with everything already attached and addressed. Blizzard's own Send button works too.

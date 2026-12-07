@@ -309,8 +309,9 @@ function ns.PlanMail()
 		local f = Friends()[name]
 		for prof, items in pairs(f.want or {}) do
 			local typed = typedFor[prof]
-			-- a profession with a typed recipient only mails to that person
-			if not typed or Lower(typed) == Lower(name) then
+			-- a profession with a typed recipient only mails to that person; with "friends too" off,
+			-- only friends you typed in get anything
+			if (typed and Lower(typed) == Lower(name)) or (not typed and Settings().mailFriends ~= false) then
 				for id in pairs(items) do
 					local w = FriendWant(f, prof, id)
 					if w > 0 then give(name, nil, id, w, prof .. " leveling (" .. name .. "'s CowCraft)") end
@@ -786,12 +787,27 @@ local function BuildPanel()
 	panel.confirm:SetScript("OnClick", function(self) Settings().mailConfirm = self:GetChecked() and true or false end)
 	local cl = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	cl:SetPoint("LEFT", panel.confirm, "RIGHT", 2, 0)
-	cl:SetText("Show the list before sending")
+	cl:SetText("Show the list first")
+	panel.friends = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+	panel.friends:SetSize(22, 22)
+	panel.friends:SetPoint("BOTTOMLEFT", 130, 6)
+	panel.friends:SetScript("OnClick", function(self) Settings().mailFriends = self:GetChecked() and true or false if ns.UpdateMailPanel then ns.UpdateMailPanel() end end)
+	panel.friends:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Friends too")
+		GameTooltip:AddLine("On: friends whose CowCraft says they need a material for leveling get it (after your own characters).\nOff: only your own characters, plus anyone whose name you typed in the recipients.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	panel.friends:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	local fl = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	fl:SetPoint("LEFT", panel.friends, "RIGHT", 2, 0)
+	fl:SetText("Friends too")
 end
 
 local function UpdatePanel()
 	if not panel or not panel:IsShown() then return end
 	panel.confirm:SetChecked(ConfirmOn())
+	panel.friends:SetChecked(Settings().mailFriends ~= false)
 	if run then
 		panel.stop:Show()
 		local m = run.mails[run.i]
@@ -882,7 +898,11 @@ ns._OnNeeds = OnNeeds
 
 -- /cc mailto <profession> <name|clear>, /cc mailconfirm, /cc needs
 function ns.MailCommand(cmd, rest)
-	if cmd == "mailconfirm" then
+	if cmd == "mailfriends" then
+		Settings().mailFriends = Settings().mailFriends == false
+		Say("mailing to friends automatically: " .. (Settings().mailFriends and "on (friends whose CowCraft needs a material get it, after your own characters)." or "off (only your own characters, plus names you typed in the recipients)."))
+		if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+	elseif cmd == "mailconfirm" then
 		Settings().mailConfirm = not ConfirmOn()
 		Say("mail preview " .. (ConfirmOn() and "on: you see the list before anything is sent." or "off: Mail mats sends right away."))
 	elseif cmd == "mailto" then

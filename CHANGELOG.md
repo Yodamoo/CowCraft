@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.16
+**New file: exit and restart WoW after updating (/reload isn't enough).**
+- Mailing: a CowCraft panel next to the mailbox with one "Mail mats" button. It sends the mats in your bags to whoever needs them for leveling, every mail one after the other (12 items per mail, stacks split to the exact amount).
+- Who gets what: this character's own leveling mats stay. Then your other characters' leveling needs (the whole route to 300, not only the next step). Then friends' leveling needs. Then your alts' profitable crafts. Anything nobody needs stays with you to sell.
+- Recipients per profession: "Recipients per profession..." at the mailbox, or /cc mailto leatherworking Bertha. A typed name gets that profession's mats. Left blank, your own character with that profession gets them. If you have nobody with that profession, nothing goes to your own characters for it (friends who need it still can).
+- Friends' needs: CowCraft in your guild or group now shares each account's characters, professions and what they still need for leveling (net of what that account owns). Mats only go to a friend whose CowCraft says they need them, and CowCraft remembers what you sent so it isn't sent twice. /cc needs lists what you've received; /cc needs off stops sharing yours.
+- A preview list shows before anything is sent (who, what, why, postage). Untick "Show the list before sending" or use /cc mailconfirm to send right away.
+
 ## 1.0.15
 - Shared prices: CowCraft users in your guild or group share their latest auction house scans. When someone's scan is newer than yours (same realm and faction), CowCraft asks for it in the background and uses those prices until your own scan catches up. Item tooltips say "shared from <name>, 2h ago".
 - Kept separate from your own scans, ignored after 2 days, and checked first: a shared price more than 5x off your own is thrown away. At most 400 prices per transfer, one small message a second, one request every 10 minutes.

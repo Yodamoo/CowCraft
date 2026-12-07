@@ -596,6 +596,8 @@ local function BuildDemand()
 	return need
 end
 
+ns.BuildDemand = function() return BuildDemand() end
+
 -- Material chains: what a needed material is made from (ore -> bar -> bronze, cloth -> bolt,
 -- hide -> cured hide, light -> medium -> heavy leather). Used only when one of your characters
 -- has the profession that makes it; recipes your characters have recorded are added too.

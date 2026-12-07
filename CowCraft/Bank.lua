@@ -210,6 +210,7 @@ function ns.PlanDeposit()
 end
 
 ns.NeedNow, ns.CraftNeed, ns.SkillNeed = NeedNow, CraftNeed, SkillNeed
+ns.GoldNeed, ns.Stacks, ns.GetFree = GoldNeed, Stacks, GetFree
 
 -- Why is each material in your bags staying there? Same rules as Deposit, in words.
 -- Returns { {id=, count=, why=, tag=} } for every material in this character's bags.

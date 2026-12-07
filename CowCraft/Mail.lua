@@ -1,0 +1,748 @@
+-- CowCraft mailing: sends spare materials from your bags to whoever needs them for leveling.
+--  * Recipients per profession (/cc mailto or the "Recipients" button at the mailbox): a typed name
+--    gets that profession's mats; left blank, your own character with that profession does; with
+--    neither, that profession's mats aren't mailed.
+--  * Order: what this character needs itself stays; then your other characters' leveling needs
+--    (whole route, not just the next step); then friends' leveling needs (their CowCraft tells
+--    yours what they need, over the guild / group addon channel); then your own alts' profitable
+--    crafts. Anything nobody needs stays with you to sell.
+--  * One click sends every mail (12 attachments each), one after the other. A preview list comes
+--    first unless you turn it off.
+
+local ADDON, ns = ...
+
+local GOOD, BAD, DIM, HEAD = "|cff40ff40", "|cffff5050", "|cffa0a0a0", "|cffffd100"
+local NPREFIX = "CowCraftNd"
+local MAX_ATTACH = ATTACHMENTS_MAX_SEND or 12
+local FRIEND_MAX_AGE = 7 * 86400
+
+local function Canon(p) return ns.CanonicalProf and ns.CanonicalProf(p) or p end
+local function Settings() return ns.db.settings end
+local function MailTo()
+	Settings().mailTo = Settings().mailTo or {}
+	return Settings().mailTo
+end
+local function ConfirmOn() return Settings().mailConfirm ~= false end
+local function Short(name) return name and (Ambiguate and Ambiguate(name, "none") or name:gsub("%-.*", "")) end
+local function Lower(s) return s and s:lower() or "" end
+
+-- ---------------------------------------------------------------------------
+-- What each of your characters still needs for leveling (whole route), per profession:
+-- { [key] = { [prof] = { [id] = qty } } }, counting only what that character holds itself
+-- (mats sitting on another character still need mailing).
+-- ---------------------------------------------------------------------------
+function ns.AccountWants()
+	local need = ns.BuildDemand()
+	local want = {}
+	for id, n in pairs(need) do
+		local per = {}
+		for _, u in ipairs(n.uses) do
+			per[u.key] = per[u.key] or {}
+			local p = Canon(u.prof)
+			per[u.key][p] = (per[u.key][p] or 0) + u.amount
+		end
+		for key, profs in pairs(per) do
+			local c = ns.db.chars[key]
+			local own = c and ((c.bags[id] or 0) + (c.bank[id] or 0)) or 0
+			for p, amt in pairs(profs) do
+				local left = amt - own
+				own = math.max(own - amt, 0)
+				if left > 0 then
+					want[key] = want[key] or {}
+					want[key][p] = want[key][p] or {}
+					want[key][p][id] = math.ceil(left)
+				end
+			end
+		end
+	end
+	return want
+end
+
+-- ---------------------------------------------------------------------------
+-- Friends' needs: every CowCraft in the guild / group tells the others what its characters still
+-- need for leveling (net of what that account already owns). Small and throttled: one message a
+-- second, sent at login, when joining a group, after crafting/looting settles (at most every 10 min).
+--   "C:<char>:<prof>=<skill>,..."      a character and its professions
+--   "W:<char>:<prof>:<i>/<n>:id,qty;"  what it needs (base 36), in parts
+--   "Q"                                 please send yours
+-- ---------------------------------------------------------------------------
+local out, sending = {}, false
+local function Pump()
+	if sending then return end
+	local m = table.remove(out, 1)
+	if not m then return end
+	sending = true
+	if C_ChatInfo and C_ChatInfo.SendAddonMessage then pcall(C_ChatInfo.SendAddonMessage, NPREFIX, m[1], m[2], m[3]) end
+	C_Timer.After(1, function() sending = false Pump() end)
+end
+local function Queue(msg, channel, target)
+	if #out > 300 then return end
+	table.insert(out, { msg, channel, target })
+	Pump()
+end
+local function B36(n) n = math.floor(n) local s, d = "", "0123456789abcdefghijklmnopqrstuvwxyz" repeat local r = n % 36 s = d:sub(r + 1, r + 1) .. s n = (n - r) / 36 until n == 0 return s end
+
+local function SyncOn() return Settings().shareNeeds ~= false end
+
+-- what this account still needs, net of everything it owns (so friends only fill real gaps)
+local function NetWants()
+	local need = ns.BuildDemand()
+	local want = {}
+	for id, n in pairs(need) do
+		local left = n.total - (ns.Owned(id) or 0)
+		if left > 0 then
+			-- hand the shortfall to the uses in order: current steps first
+			local uses = {}
+			for _, u in ipairs(n.uses) do table.insert(uses, u) end
+			table.sort(uses, function(a, b) if (a.now or false) ~= (b.now or false) then return a.now == true end return (a.step and a.step.from or 0) < (b.step and b.step.from or 0) end)
+			for _, u in ipairs(uses) do
+				if left <= 0 then break end
+				local amt = math.min(left, u.amount)
+				local c = ns.db.chars[u.key]
+				local name = c and c.name
+				if name then
+					local p = Canon(u.prof)
+					want[name] = want[name] or {}
+					want[name][p] = want[name][p] or {}
+					want[name][p][id] = math.ceil((want[name][p][id] or 0) + amt)
+				end
+				left = left - amt
+			end
+		end
+	end
+	return want
+end
+
+local lastSent = {}
+local function SendNeeds(channel, target)
+	if not SyncOn() then return end
+	local key = channel .. (target or "")
+	if lastSent[key] and GetTime() - lastSent[key] < 600 then return end
+	lastSent[key] = GetTime()
+	for _, k in ipairs(ns.Chars()) do
+		local c = ns.db.chars[k]
+		local parts = {}
+		for prof, p in pairs(c.profs or {}) do table.insert(parts, Canon(prof) .. "=" .. (p.skill or 0)) end
+		if #parts > 0 then Queue("C:" .. c.name .. ":" .. table.concat(parts, ","), channel, target) end
+	end
+	for name, profs in pairs(NetWants()) do
+		for prof, items in pairs(profs) do
+			local chunks, buf = {}, ""
+			local head = "W:" .. name .. ":" .. prof .. ":"
+			for id, q in pairs(items) do
+				local e = B36(id) .. "," .. B36(math.min(q, 99999)) .. ";"
+				if #head + 8 + #buf + #e > 250 then table.insert(chunks, buf) buf = "" end
+				buf = buf .. e
+			end
+			if buf ~= "" then table.insert(chunks, buf) end
+			for i, ch in ipairs(chunks) do Queue(head .. i .. "/" .. #chunks .. ":" .. ch, channel, target) end
+		end
+	end
+end
+ns.SendNeeds = SendNeeds
+
+local function Broadcast(ask)
+	if not SyncOn() then return end
+	if IsInGuild and IsInGuild() then if ask then Queue("Q", "GUILD") end SendNeeds("GUILD") end
+	local g = (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
+	if g then if ask then Queue("Q", g) end SendNeeds(g) end
+end
+
+local function Friends()
+	ns.db.friends = ns.db.friends or {}
+	return ns.db.friends
+end
+
+local incoming = {}
+local function OnNeeds(text, channel, sender)
+	if not SyncOn() or not text or not sender then return end
+	local from = Short(sender)
+	if from == UnitName("player") then return end
+	if text == "Q" then
+		local key = channel == "WHISPER" and "WHISPER" .. sender or channel
+		if channel == "WHISPER" then SendNeeds("WHISPER", sender) else SendNeeds(channel) end
+		return
+	end
+	local kind, rest = text:match("^(%u):(.*)$")
+	if kind == "C" then
+		local name, list = rest:match("^([^:]+):(.*)$")
+		if not name or ns.OwnCharByName(name) then return end
+		local f = Friends()[name] or {}
+		f.profs, f.from, f.seen = {}, from, time()
+		for p, sk in list:gmatch("([^=,]+)=(%d+)") do f.profs[p] = tonumber(sk) end
+		f.want = f.want or {}
+		Friends()[name] = f
+	elseif kind == "W" then
+		local name, prof, i, n, data = rest:match("^([^:]+):([^:]+):(%d+)/(%d+):(.*)$")
+		i, n = tonumber(i), tonumber(n)
+		if not name or ns.OwnCharByName(name) or not i or n > 20 then return end
+		local pk = from .. name .. prof
+		if i == 1 then incoming[pk] = {} end
+		local t = incoming[pk]
+		if not t then return end
+		for a, b in data:gmatch("(%w+),(%w+);") do
+			local id, q = tonumber(a, 36), tonumber(b, 36)
+			if id and q and q > 0 and q < 100000 then t[id] = q end
+		end
+		if i == n then
+			incoming[pk] = nil
+			local f = Friends()[name] or { profs = {}, from = from }
+			f.want = f.want or {}
+			f.want[prof] = t
+			f.t, f.from = time(), from
+			-- what you mailed them before this list was made is already in it
+			if f.mailed then for id, m in pairs(f.mailed) do if m.t <= f.t - 60 then f.mailed[id] = nil end end end
+			Friends()[name] = f
+		end
+	end
+end
+
+-- your own character with that name (any realm), its key
+function ns.OwnCharByName(name)
+	local low = Lower(name)
+	for key, c in pairs(ns.db.chars) do if c.name and Lower(c.name) == low then return key end end
+end
+
+-- a friend's remaining need for an item (minus what you've mailed since their list), per profession
+local function FriendWant(f, prof, id)
+	local w = f.want and f.want[prof] and f.want[prof][id]
+	if not w then return 0 end
+	local sent = f.mailed and f.mailed[id] and f.mailed[id].n or 0
+	return math.max(w - sent, 0)
+end
+
+-- ---------------------------------------------------------------------------
+-- The plan: which stacks in your bags go to whom
+-- ---------------------------------------------------------------------------
+
+-- recipient for a profession: typed name, else your own character with it (the one leveling it
+-- furthest from 300 first), else nil. Returns name, own key (nil for a friend), auto?
+function ns.MailRecipient(prof)
+	local typed = MailTo()[prof]
+	if typed and typed ~= "" then
+		return typed, ns.OwnCharByName(typed), false
+	end
+	local best, bestSkill
+	for _, key in ipairs(ns.Chars()) do
+		if key ~= ns.charKey then
+			local c = ns.db.chars[key]
+			for p, pr in pairs(c.profs or {}) do
+				if Canon(p) == prof and (not bestSkill or (pr.skill or 0) < bestSkill) then best, bestSkill = key, pr.skill or 0 end
+			end
+		end
+	end
+	if best then return ns.db.chars[best].name, best, true end
+	return nil
+end
+
+function ns.PlanMail()
+	local me = ns.charKey
+	local c = ns.db.chars[me]
+	if not c then return {} end
+	ns.ScanBags()
+	local stacks = ns.Stacks(ns.BagList())
+	local hold = Settings().hold or {}
+	-- what's in your bags that may go (materials only; never tools, your drinks, held or bound items)
+	local avail, slots = {}, {}
+	for _, st in ipairs(stacks) do
+		local id = st.id
+		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
+		if ns.IsMaterialItem(id) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
+			avail[id] = (avail[id] or 0) + st.count
+			slots[id] = slots[id] or {}
+			table.insert(slots[id], st)
+		end
+	end
+	if not next(avail) then return {} end
+	local need = ns.BuildDemand()
+	-- 1. this character's own leveling (whole route) stays
+	for id, n in pairs(need) do
+		if avail[id] then
+			local mine = 0
+			for _, u in ipairs(n.uses) do if u.key == me then mine = mine + u.amount end end
+			local bank = c.bank[id] or 0
+			avail[id] = math.max(avail[id] - math.max(mine - bank, 0), 0)
+		end
+	end
+	local sends = {}   -- { to, key, id, count, why }
+	local function give(to, key, id, n, why)
+		n = math.min(n, avail[id] or 0)
+		if n <= 0 then return 0 end
+		avail[id] = avail[id] - n
+		table.insert(sends, { to = to, key = key, id = id, count = n, why = why })
+		return n
+	end
+	-- 2. your other characters' leveling, routed by each profession's recipient
+	local wants = ns.AccountWants()
+	local typedFor = {}   -- prof -> typed recipient
+	for p, name in pairs(MailTo()) do if name ~= "" then typedFor[p] = name end end
+	for key, profs in pairs(wants) do
+		if key ~= me then
+			for prof, items in pairs(profs) do
+				local to, toKey = ns.MailRecipient(prof)
+				if typedFor[prof] then
+					-- a typed name takes over the profession: only that character's own needs count (a
+					-- friend's come from their CowCraft below)
+					if toKey == key then
+						for id, q in pairs(items) do give(to, toKey, id, q, prof .. " leveling") end
+					end
+				else
+					local name = ns.db.chars[key].name
+					for id, q in pairs(items) do give(name, key, id, q, prof .. " leveling") end
+				end
+			end
+		end
+	end
+	-- 3. friends' leveling (from their CowCraft), typed recipients first
+	local now = time()
+	local flist = {}
+	for name, f in pairs(Friends()) do
+		if f.t and now - f.t < FRIEND_MAX_AGE and not ns.OwnCharByName(name) then table.insert(flist, name) end
+	end
+	table.sort(flist, function(a, b)
+		local ta, tb = false, false
+		for _, n in pairs(typedFor) do if Lower(n) == Lower(a) then ta = true end if Lower(n) == Lower(b) then tb = true end end
+		if ta ~= tb then return ta end
+		return a < b
+	end)
+	for _, name in ipairs(flist) do
+		local f = Friends()[name]
+		for prof, items in pairs(f.want or {}) do
+			local typed = typedFor[prof]
+			-- a profession with a typed recipient only mails to that person
+			if not typed or Lower(typed) == Lower(name) then
+				for id in pairs(items) do
+					local w = FriendWant(f, prof, id)
+					if w > 0 then give(name, nil, id, w, prof .. " leveling (" .. name .. "'s CowCraft)") end
+				end
+			end
+		end
+	end
+	-- 4. your alts' profitable crafts, when this character has no profitable use for it itself
+	local myGold = {}
+	for _, g in ipairs(ns.GoldCrafts(me)) do for _, m in ipairs(g.rec.mats) do myGold[m[1]] = true end end
+	for _, key in ipairs(ns.Chars()) do
+		if key ~= me then
+			local alt = ns.db.chars[key]
+			for _, g in ipairs(ns.GoldCrafts(key)) do
+				local prof = Canon(g.prof)
+				local to, toKey = ns.MailRecipient(prof)
+				-- a typed recipient for that profession wins over the alt
+				if not typedFor[prof] or toKey == key then
+					local crafts = g.cap or 20
+					for _, m in ipairs(g.rec.mats) do
+						if avail[m[1]] and avail[m[1]] > 0 and not myGold[m[1]] and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[m[1]]) then
+							local q = m[2] * crafts - ((alt.bags[m[1]] or 0) + (alt.bank[m[1]] or 0))
+							if q > 0 then give(alt.name, key, m[1], q, "to craft " .. ns.ItemName(g.rec.out) .. " for profit") end
+						end
+					end
+				end
+			end
+		end
+	end
+	-- whole stacks where they fit, split stacks for the rest
+	local mails = {}
+	local per = {}   -- to -> list of { id, count, from, split, why }
+	local order = {}
+	for _, s in ipairs(sends) do
+		local key = Lower(s.to)
+		if not per[key] then per[key] = { to = s.to, key = s.key, items = {} } table.insert(order, key) end
+		local left = s.count
+		local list = slots[s.id]
+		while left > 0 and list and #list > 0 do
+			local st = list[1]
+			if st.count <= left then
+				table.insert(per[key].items, { id = s.id, count = st.count, bag = st.bag, slot = st.slot, why = s.why })
+				left = left - st.count
+				table.remove(list, 1)
+			else
+				table.insert(per[key].items, { id = s.id, count = left, bag = st.bag, slot = st.slot, split = true, why = s.why })
+				st.count = st.count - left
+				left = 0
+			end
+		end
+	end
+	for _, key in ipairs(order) do
+		local r = per[key]
+		local cur
+		for _, it in ipairs(r.items) do
+			if not cur or #cur.items >= MAX_ATTACH then
+				cur = { to = r.to, key = r.key, items = {} }
+				table.insert(mails, cur)
+			end
+			table.insert(cur.items, it)
+		end
+	end
+	return mails
+end
+
+-- ---------------------------------------------------------------------------
+-- Sending: one click starts it, each mail goes after the last one succeeded
+-- ---------------------------------------------------------------------------
+local run
+local function Say(msg) ns.say(msg) end
+
+local function MailOpen() return SendMailFrame and SendMailFrame:IsShown() or (MailFrame and MailFrame:IsShown()) end
+
+local function Stop(msg)
+	if run then Say(msg .. " Sent " .. run.sent .. " mail" .. (run.sent == 1 and "" or "s") .. ".") end
+	run = nil
+	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+end
+
+local function FreeSlot()
+	return ns.GetFree(ns.BagList(), 0)
+end
+
+local SendNext
+
+-- put one item on the mail: split it into a free slot first when only part of a stack goes
+local function Attach(m, idx, done)
+	local it = m.items[idx]
+	if not it then return done(true) end
+	local id, count = ns.SlotItem(it.bag, it.slot)
+	if id ~= it.id then return Attach(m, idx + 1, done) end   -- moved or gone: skip it
+	local function place(bag, slot)
+		ClearCursor()
+		C_Container.PickupContainerItem(bag, slot)
+		ClickSendMailItemButton(idx)
+		if CursorHasItem and CursorHasItem() then ClearCursor() end
+		Attach(m, idx + 1, done)
+	end
+	if it.split and (count or 0) > it.count then
+		local fb, fs = FreeSlot()
+		if not fb then
+			-- no room to split: send it whole to your own character, skip it for a friend
+			if m.key then return place(it.bag, it.slot) end
+			return Attach(m, idx + 1, done)
+		end
+		ClearCursor()
+		C_Container.SplitContainerItem(it.bag, it.slot, it.count)
+		C_Container.PickupContainerItem(fb, fs)
+		C_Timer.After(0.4, function() if run then place(fb, fs) end end)
+	else
+		place(it.bag, it.slot)
+	end
+end
+
+SendNext = function()
+	if not run then return end
+	run.i = run.i + 1
+	local m = run.mails[run.i]
+	if not m then
+		Say(("mailing done: %d mail%s sent."):format(run.sent, run.sent == 1 and "" or "s"))
+		run = nil
+		ns.ScanBags()
+		ns.cache = nil
+		if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+		return
+	end
+	if not MailOpen() then return Stop("mailing stopped: the mailbox closed.") end
+	if InCombatLockdown() then return Stop("mailing stopped: combat.") end
+	if ClearSendMail then ClearSendMail() end
+	if MailFrameTab_OnClick then pcall(MailFrameTab_OnClick, nil, 2) end
+	run.state = "attach"
+	Attach(m, 1, function()
+		if not run then return end
+		local names, seen = {}, {}
+		for _, it in ipairs(m.items) do
+			local n = ns.ItemName(it.id)
+			if not seen[n] then seen[n] = true table.insert(names, n) end
+		end
+		local subject = "CowCraft: " .. table.concat(names, ", ")
+		if #subject > 60 then subject = subject:sub(1, 57) .. "..." end
+		run.state = "send"
+		run.cur = m
+		SendMail(m.to, subject, "")
+	end)
+end
+
+local function Start(mails)
+	if run then return end
+	run = { mails = mails, i = 0, sent = 0 }
+	SendNext()
+	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+end
+
+local function Rows(mails)
+	local rows, per, order = {}, {}, {}
+	for _, m in ipairs(mails) do
+		for _, it in ipairs(m.items) do
+			local k = m.to .. "|" .. it.id
+			if not per[k] then per[k] = { to = m.to, id = it.id, n = 0, why = it.why } table.insert(order, k) end
+			per[k].n = per[k].n + it.count
+		end
+	end
+	for _, k in ipairs(order) do
+		local e = per[k]
+		table.insert(rows, { id = e.id, cells = { ns.ItemCell(e.id), "x" .. e.n, e.to, DIM .. (e.why or "") .. "|r" } })
+	end
+	return rows
+end
+
+function ns.DoMail()
+	if run then return end
+	if not MailOpen() then return Say("open a mailbox first.") end
+	local mails = ns.PlanMail()
+	if #mails == 0 then return Say("nothing to mail: nobody needs the mats in your bags for leveling (the rest stays with you to sell).") end
+	local attach = 0
+	for _, m in ipairs(mails) do attach = attach + #m.items end
+	local postage = attach * 30
+	if GetMoney and GetMoney() < postage then return Say("not enough money for postage (" .. ns.Coins(postage) .. ").") end
+	if not ConfirmOn() then return Start(mails) end
+	local to = {}
+	for _, m in ipairs(mails) do to[m.to] = true end
+	local names = {}
+	for n in pairs(to) do table.insert(names, n) end
+	table.sort(names)
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Letter_15",
+		title = "Mail mats",
+		sub = #mails .. " mail" .. (#mails == 1 and "" or "s") .. " to " .. table.concat(names, ", ") .. ", postage about " .. ns.Coins(postage) .. ".",
+		cols = { { "Item", 170 }, { "Amount", 55, "RIGHT" }, { "To", 100 }, { "Why", 170 } },
+		rows = Rows(mails),
+		note = "Your own leveling mats stay. Nothing goes to anyone who doesn't need it for leveling (or, for your own characters, a profitable craft). Turn this list off with the tick box at the mailbox or /cc mailconfirm.",
+		accept = "Send all",
+		onAccept = function() Start(mails) end,
+	})
+end
+
+-- ---------------------------------------------------------------------------
+-- Recipients window: one line per profession
+-- ---------------------------------------------------------------------------
+local rwin
+local function RecipientHint(prof)
+	local typed = MailTo()[prof]
+	if typed and typed ~= "" then
+		local own = ns.OwnCharByName(typed)
+		local f = Friends()[typed]
+		if own then return GOOD .. "your character|r" end
+		if f and f.t then return GOOD .. "their CowCraft shared its needs " .. (ns.AgeText and ns.AgeText(time() - f.t) or "") .. "|r" end
+		return HEAD .. "no needs from their CowCraft yet: nothing is sent until they log in with it|r"
+	end
+	local name = ns.MailRecipient(prof)
+	if name then return DIM .. "blank: goes to your " .. name .. "|r" end
+	return DIM .. "blank: no character of yours has it, not mailed (except to friends who need it)|r"
+end
+
+local function UpdateRecipients()
+	if not rwin then return end
+	for _, row in ipairs(rwin.rows) do row.hint:SetText(RecipientHint(row.prof)) end
+end
+
+function ns.ShowRecipients()
+	if not rwin then
+		rwin = CreateFrame("Frame", "CowCraftMailRecipients", UIParent, "BackdropTemplate")
+		rwin:SetSize(520, 60 + #ns.PROF_ORDER * 26)
+		rwin:SetPoint("CENTER")
+		rwin:SetFrameStrata("DIALOG")
+		rwin:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+		rwin:SetBackdropColor(0.05, 0.05, 0.08, 0.97)
+		rwin:SetMovable(true) rwin:EnableMouse(true) rwin:RegisterForDrag("LeftButton")
+		rwin:SetScript("OnDragStart", rwin.StartMoving)
+		rwin:SetScript("OnDragStop", rwin.StopMovingOrSizing)
+		tinsert(UISpecialFrames, "CowCraftMailRecipients")
+		local t = rwin:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		t:SetPoint("TOPLEFT", 12, -10)
+		t:SetText("Mail each profession's mats to...")
+		local sub = rwin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		sub:SetPoint("TOPLEFT", 12, -28)
+		sub:SetText(DIM .. "Type a name (an alt or a friend), or leave it blank for your own character with that profession.|r")
+		local close = CreateFrame("Button", nil, rwin, "UIPanelCloseButton")
+		close:SetPoint("TOPRIGHT", -2, -2)
+		rwin.rows = {}
+		for i, prof in ipairs(ns.PROF_ORDER) do
+			local y = -48 - (i - 1) * 26
+			local l = rwin:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+			l:SetPoint("TOPLEFT", 14, y - 4)
+			l:SetText(prof)
+			local e = CreateFrame("EditBox", nil, rwin, "InputBoxTemplate")
+			e:SetSize(130, 20)
+			e:SetPoint("TOPLEFT", 120, y)
+			e:SetAutoFocus(false)
+			e:SetText(MailTo()[prof] or "")
+			e:SetScript("OnTextChanged", function(self)
+				local v = (self:GetText() or ""):match("^%s*(.-)%s*$")
+				MailTo()[prof] = v ~= "" and v or nil
+				UpdateRecipients()
+				if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+			end)
+			e:SetScript("OnEnterPressed", e.ClearFocus)
+			e:SetScript("OnEscapePressed", e.ClearFocus)
+			local h = rwin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			h:SetPoint("LEFT", e, "RIGHT", 10, 0)
+			h:SetWidth(240)
+			h:SetJustifyH("LEFT")
+			table.insert(rwin.rows, { prof = prof, edit = e, hint = h })
+		end
+	end
+	UpdateRecipients()
+	rwin:Show()
+end
+
+-- ---------------------------------------------------------------------------
+-- Panel next to the mailbox
+-- ---------------------------------------------------------------------------
+local panel
+local function BuildPanel()
+	panel = CreateFrame("Frame", "CowCraftMailPanel", UIParent, "BackdropTemplate")
+	panel:SetSize(260, 132)
+	local pos = Settings().mailPanel
+	if pos then panel:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+	elseif MailFrame then panel:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 6, 0)
+	else panel:SetPoint("CENTER") end
+	panel:SetFrameStrata("HIGH")
+	panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+	panel:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
+	panel:SetMovable(true) panel:EnableMouse(true) panel:RegisterForDrag("LeftButton")
+	panel:SetScript("OnDragStart", panel.StartMoving)
+	panel:SetScript("OnDragStop", function()
+		panel:StopMovingOrSizing()
+		local p, _, r, x, y = panel:GetPoint()
+		Settings().mailPanel = { p, r, x, y }
+	end)
+	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	title:SetPoint("TOPLEFT", 10, -8)
+	title:SetText("CowCraft mail")
+	panel.info = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	panel.info:SetPoint("TOPLEFT", 10, -26)
+	panel.info:SetWidth(240)
+	panel.info:SetJustifyH("LEFT")
+	panel.send = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	panel.send:SetSize(240, 24)
+	panel.send:SetPoint("BOTTOMLEFT", 10, 54)
+	panel.send:SetScript("OnClick", function() if run then Stop("mailing stopped.") else ns.DoMail() end end)
+	panel.send:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Mail mats")
+		GameTooltip:AddLine("Sends the mats in your bags to whoever needs them for leveling: your other characters first, then friends whose CowCraft shared what they need. Then your alts' profitable crafts. Everything else stays with you. One click sends every mail.", 1, 1, 1, true)
+		local ok, mails = pcall(ns.PlanMail)
+		if ok and #mails > 0 then
+			GameTooltip:AddLine(" ")
+			for _, r in ipairs(Rows(mails)) do GameTooltip:AddLine(ns.ItemName(r.id) .. " " .. r.cells[2] .. " to " .. r.cells[3], 0.8, 0.8, 0.8) end
+		end
+		GameTooltip:Show()
+	end)
+	panel.send:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	panel.rcp = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	panel.rcp:SetSize(240, 22)
+	panel.rcp:SetPoint("BOTTOMLEFT", 10, 30)
+	panel.rcp:SetText("Recipients per profession...")
+	panel.rcp:SetScript("OnClick", ns.ShowRecipients)
+	panel.confirm = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+	panel.confirm:SetSize(22, 22)
+	panel.confirm:SetPoint("BOTTOMLEFT", 8, 6)
+	panel.confirm:SetScript("OnClick", function(self) Settings().mailConfirm = self:GetChecked() and true or false end)
+	local cl = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	cl:SetPoint("LEFT", panel.confirm, "RIGHT", 2, 0)
+	cl:SetText("Show the list before sending")
+end
+
+local function UpdatePanel()
+	if not panel or not panel:IsShown() then return end
+	panel.confirm:SetChecked(ConfirmOn())
+	if run then
+		panel.send:SetText("Stop (" .. run.i .. "/" .. #run.mails .. ")")
+		panel.info:SetText(HEAD .. "Sending mail " .. run.i .. " of " .. #run.mails .. "...|r")
+		return
+	end
+	local ok, mails = pcall(ns.PlanMail)
+	local n, items, to = 0, 0, {}
+	if ok then for _, m in ipairs(mails) do n = n + 1 items = items + #m.items to[m.to] = true end end
+	local names = {}
+	for k in pairs(to) do table.insert(names, k) end
+	table.sort(names)
+	local friends = {}
+	for name, f in pairs(Friends()) do if f.t and time() - f.t < FRIEND_MAX_AGE then table.insert(friends, name) end end
+	table.sort(friends)
+	panel.send:SetText(n > 0 and ("Mail mats (" .. n .. " mail" .. (n == 1 and "" or "s") .. ")") or "Mail mats")
+	panel.info:SetText((n > 0 and (GOOD .. items .. " stack" .. (items == 1 and "" or "s") .. " for " .. table.concat(names, ", ") .. "|r") or (DIM .. "Nothing in your bags is needed by anyone else.|r"))
+		.. "\n" .. DIM .. (#friends > 0 and ("Friends' needs from: " .. table.concat(friends, ", ")) or "No friends' needs yet (they need CowCraft 1.0.16+).") .. "|r")
+end
+ns.UpdateMailPanel = UpdatePanel
+
+-- ---------------------------------------------------------------------------
+-- Events
+-- ---------------------------------------------------------------------------
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_LOGIN", "GROUP_JOINED", "CHAT_MSG_ADDON", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED" }) do ev:RegisterEvent(e) end
+local function OnEvent(_, event, a1, a2, a3, a4)
+	if event == "PLAYER_LOGIN" then
+		if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(NPREFIX) end
+		C_Timer.After(30, function() Broadcast(true) end)
+	elseif event == "GROUP_JOINED" then
+		C_Timer.After(8, function() Broadcast(true) end)
+	elseif event == "CHAT_MSG_ADDON" and a1 == NPREFIX then
+		OnNeeds(a2, a3, a4)
+	elseif event == "MAIL_SHOW" then
+		if not panel then BuildPanel() end
+		panel:Show()
+		C_Timer.After(0.5, UpdatePanel)
+	elseif event == "MAIL_CLOSED" then
+		if run then Stop("mailing stopped: the mailbox closed.") end
+		if panel then panel:Hide() end
+		if rwin then rwin:Hide() end
+	elseif event == "MAIL_SEND_SUCCESS" then
+		if run and run.state == "send" then
+			run.sent = run.sent + 1
+			-- remember what friends got, so their old list doesn't ask for it again
+			local m = run.cur
+			if m and not m.key then
+				local f = Friends()[m.to]
+				if f then
+					f.mailed = f.mailed or {}
+					for _, it in ipairs(m.items) do
+						local e = f.mailed[it.id] or { n = 0 }
+						e.n, e.t = e.n + it.count, time()
+						f.mailed[it.id] = e
+					end
+				end
+			end
+			run.state = "wait"
+			C_Timer.After(0.6, SendNext)
+			UpdatePanel()
+		end
+	elseif event == "MAIL_FAILED" then
+		if run then Stop("mailing stopped: the mail didn't go through (check the name).") end
+	elseif event == "BAG_UPDATE_DELAYED" then
+		if panel and panel:IsShown() and not run then UpdatePanel() end
+	end
+end
+ev:SetScript("OnEvent", OnEvent)
+ns._MailEvent = function(...) OnEvent(ev, ...) end
+ns._OnNeeds = OnNeeds
+
+-- /cc mailto <profession> <name|clear>, /cc mailconfirm, /cc needs
+function ns.MailCommand(cmd, rest)
+	if cmd == "mailconfirm" then
+		Settings().mailConfirm = not ConfirmOn()
+		Say("mail preview " .. (ConfirmOn() and "on: you see the list before anything is sent." or "off: Mail mats sends right away."))
+	elseif cmd == "mailto" then
+		local prof, name = (rest or ""):match("^%s*(.-)%s+(%S+)%s*$")
+		local p = prof and Canon(prof:gsub("^%l", string.upper))
+		if not p then
+			local lines = {}
+			for _, pr in ipairs(ns.PROF_ORDER) do
+				local to, _, auto = ns.MailRecipient(pr)
+				table.insert(lines, pr .. ": " .. (to and (to .. (auto and " (auto)" or "")) or "-"))
+			end
+			return Say("mail recipients: " .. table.concat(lines, ", ") .. ". /cc mailto <profession> <name|clear>")
+		end
+		MailTo()[p] = (name ~= "clear") and name or nil
+		Say(p .. " mats go to " .. (MailTo()[p] or ((ns.MailRecipient(p)) or "nobody") .. " (auto)") .. ".")
+	elseif cmd == "needs" then
+		if rest == "off" or rest == "on" then
+			Settings().shareNeeds = (rest == "on")
+			return Say("sharing your leveling needs with guild/group CowCraft users: " .. rest .. ".")
+		end
+		local names = {}
+		for name, f in pairs(Friends()) do
+			local n = 0
+			for _, items in pairs(f.want or {}) do for _ in pairs(items) do n = n + 1 end end
+			table.insert(names, name .. " (" .. n .. " items" .. (f.t and (", " .. (ns.AgeText and ns.AgeText(time() - f.t) or "")) or "") .. ")")
+		end
+		table.sort(names)
+		Say((#names > 0 and ("friends' needs: " .. table.concat(names, ", ")) or "no friends' needs yet.") .. " Yours are shared " .. (SyncOn() and "(on" or "(off") .. ", /cc needs off|on).")
+		Broadcast(true)
+	end
+end

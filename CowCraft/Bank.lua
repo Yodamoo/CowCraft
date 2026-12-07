@@ -326,6 +326,41 @@ function ns.PlanWithdraw(prof)
 	return moves
 end
 
+-- "Clear out": everything in the bank this character doesn't need for any of its own professions
+-- (leveling the whole route, skill-ups, its crafts to sell), to mail away, post or vendor in one go.
+-- Held items, tools and your drinks stay. Whole stacks only.
+function ns.PlanClearOut()
+	local a = ns.Analyze()
+	local me = ns.charKey
+	local keep = {}
+	local need = ns.BuildDemand and ns.BuildDemand() or a.need
+	for id, n in pairs(need) do
+		for _, u in ipairs(n.uses) do if u.key == me then keep[id] = (keep[id] or 0) + u.amount end end
+	end
+	for id, n in pairs(CraftNeed(a)) do keep[id] = (keep[id] or 0) + n end
+	for id, n in pairs((SkillNeed())) do keep[id] = (keep[id] or 0) + n end
+	for id, n in pairs(GoldNeed(a)) do keep[id] = math.max(keep[id] or 0, n) end
+	local held = {}
+	for _, s in ipairs(a.surplus or {}) do if s.kind == "hold" then held[s.id] = true end end
+	local hold = ns.db.settings.hold or {}
+	local inBags = {}
+	for _, st in ipairs(Stacks(ns.BagList())) do inBags[st.id] = (inBags[st.id] or 0) + st.count end
+	local left = {}
+	for id, n in pairs(keep) do left[id] = n - (inBags[id] or 0) end
+	local moves = {}
+	for _, st in ipairs(Stacks(ns.BankList())) do
+		local id = st.id
+		if ns.IsMaterialItem(id) and not TOOLS[id] and not ns.KeepDrink(id) and not hold[id] and not held[id] then
+			if (left[id] or 0) > 0 then
+				left[id] = left[id] - st.count   -- this stack is what you need: it stays
+			else
+				table.insert(moves, { from = st, id = id, count = st.count, why = a.relevant(id) and "sell" or "mail" })
+			end
+		end
+	end
+	return moves
+end
+
 -- run the queue: one stack at a time, re-checking every slot before touching it
 local running
 local function Run(moves, label)
@@ -389,7 +424,7 @@ function ns.Confirm(text, fn)
 end
 
 -- one row per item: total count moved, and (withdraw) why
-local WHY = { level = "|cff40ff40for leveling|r", craft = "|cff9fd7ffto craft|r", sell = "|cffffd100to sell|r" }
+local WHY = { level = "|cff40ff40for leveling|r", craft = "|cff9fd7ffto craft|r", sell = "|cffffd100to sell|r", mail = "|cffd0a0ffto mail away|r" }
 local function Rows(moves, withWhy)
 	local per, why, order = {}, {}, {}
 	for _, m in ipairs(moves) do
@@ -437,6 +472,21 @@ function ns.DoWithdraw(prof)
 		note = "For leveling: your current steps and skill-ups. To craft: crafts CowCraft suggests selling. To sell: spare mats marked for the AH.",
 		accept = "Withdraw",
 		onAccept = function() Run(moves, "Withdraw") end,
+	})
+end
+
+function ns.DoClearOut()
+	local moves = ns.PlanClearOut()
+	if #moves == 0 then ns.say("nothing to clear out: everything in your bank is needed by this character, held, or not a material.") return end
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Misc_Bag_08",
+		title = "Clear out the bank",
+		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " this character doesn't need for any of its professions come out.",
+		cols = { { "Item", 220 }, { "Amount", 70, "RIGHT" }, { "Why", 100, "RIGHT" } },
+		rows = Rows(moves, true),
+		note = "Then mail them (Mail mats at the mailbox), post them (AH panel) or sell to a vendor. Mats for this character's leveling, skill-ups and crafts, held items, tools and drinks stay in the bank.",
+		accept = "Withdraw",
+		onAccept = function() Run(moves, "Clear out") end,
 	})
 end
 
@@ -545,7 +595,9 @@ local function WithdrawButton(i)
 	b:SetPoint("TOPLEFT", panel.wlabel, "BOTTOMLEFT", ((i - 1) % COLS) * (BW + 5), -4 - math.floor((i - 1) / COLS) * (BH + 4))
 	b:SetScript("OnClick", function(self, button)
 		local p = self.prof
-		if p == "all" then
+		if p == "clear" then
+			ns.DoClearOut()
+		elseif p == "all" then
 			if button == "RightButton" then
 				local c = ns.db.chars[ns.charKey]
 				if c then c.bankFocus = nil end
@@ -568,7 +620,10 @@ local function WithdrawButton(i)
 	b:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		local p = self.prof
-		if p == "all" then
+		if p == "clear" then
+			GameTooltip:SetText("Clear out the bank")
+			GameTooltip:AddLine("Takes out everything this character doesn't need for any of its professions (leveling to 300, skill-ups, crafts to sell), so you can mail it to whoever needs it, post it or vendor it in one go. Held items, tools and your drinks stay. You'll see the list first.", 1, 1, 1, true)
+		elseif p == "all" then
 			GameTooltip:SetText("Withdraw for all professions")
 			GameTooltip:AddLine("Takes out what every profession of this character needs now, the mats for crafts CowCraft suggests selling, and spare mats marked to sell on the AH. Doesn't change what you're leveling.\n\nRight-click: forget what you're leveling (Deposit keeps mats for every profession again).", 1, 1, 1, true)
 		else
@@ -637,10 +692,11 @@ local function UpdateStatus()
 	local list = {}
 	for _, p in ipairs(profs) do table.insert(list, p) end
 	if #profs > 1 or #profs == 0 then table.insert(list, "all") end
+	table.insert(list, "clear")
 	for i, p in ipairs(list) do
 		local b = WithdrawButton(i)
 		b.prof = p
-		b:SetText(p == "all" and "All" or (focus[p] and ("|cff40ff40" .. p .. "|r") or p))
+		b:SetText(p == "all" and "All" or p == "clear" and "|cffffd100Clear out|r" or (focus[p] and ("|cff40ff40" .. p .. "|r") or p))
 		if focus[p] then b:LockHighlight() else b:UnlockHighlight() end
 		b:Show()
 	end

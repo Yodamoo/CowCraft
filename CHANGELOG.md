@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.21
+- "Clear out" button in the bank panel, next to the Withdraw buttons. It takes out everything this character doesn't need for any of its professions (leveling to 300, skill-ups, crafts to sell), so you can mail it to whoever needs it, post it or vendor it in one go. Held items, tools and your drinks stay in the bank. You see the list first; each row says whether it's to sell or to mail away.
+
 ## 1.0.20
 - "Friends too" tick box at the mailbox (or /cc mailfriends). On (the default): friends whose CowCraft says they need a material for leveling get it, after your own characters. Off: Mail mats only sends to your own characters, plus anyone whose name you typed in the recipients.
 

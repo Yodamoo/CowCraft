@@ -79,7 +79,9 @@ local STACK = { TR = { "TOPLEFT", "BOTTOMLEFT", -4 }, TL = { "TOPRIGHT", "BOTTOM
 local function StackedOn(f, host, mode)
 	local best
 	for other in pairs(docked) do
+		local osnap = ns.db.settings.snap
 		if other ~= f and other:IsShown() and other.ccDockHost == host and DockMode(other) == mode
+			and not (osnap and osnap[other.ccDockKey] == false)
 			and (other.ccShownAt or 0) < (f.ccShownAt or 0) and (not best or other.ccShownAt > best.ccShownAt) then
 			best = other
 		end
@@ -94,6 +96,9 @@ end
 
 function ns.DockPanel(f, host, again, restacking)
 	local mode = DockMode(f)
+	-- Snap off: the panel stays where you put it (never docked or stacked)
+	local snap = ns.db.settings.snap
+	if snap and f.ccDockKey and snap[f.ccDockKey] == false then mode = "free" end
 	f.ccDockHost = host
 	if not docked[f] then
 		docked[f] = true
@@ -117,7 +122,7 @@ function ns.DockPanel(f, host, again, restacking)
 	end
 	if f.ccBaseWidth and not (host and (mode == "T" or mode == "B")) then f:SetWidth(f.ccBaseWidth) end
 	if mode == "free" or not host then
-		local pos = ns.db.settings[f.ccPosKey]
+		local pos = f.ccPosKey and ns.db.settings[f.ccPosKey]
 		if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
 		elseif host then f:SetPoint("TOPLEFT", host, "TOPRIGHT", 4, 0)
 		else f:SetPoint("CENTER") end
@@ -281,6 +286,13 @@ function ns.MakeDockable(f, key, posKey, default, onDock)
 	cb:SetScript("OnClick", function(self)
 		ns.db.settings.snap = ns.db.settings.snap or {}
 		ns.db.settings.snap[key] = not self:GetChecked() and false or nil
+		if not self:GetChecked() then
+			SavePos(f)
+			ns.db.settings.dock = ns.db.settings.dock or {}
+			ns.db.settings.dock[key] = "free"
+			ns.DockPanel(f, f.ccDockHost)
+			if f.ccDockHost then Restack(f.ccDockHost) end
+		end
 		-- turning it on docks a loose panel right away
 		if self:GetChecked() and DockMode(f) == "free" then
 			local sp = Nearest(f, f.ccDockHost)

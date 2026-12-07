@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.25
+- Snap off now really means off: an unticked panel stays exactly where you drag it, also the next time it opens, and other panels don't stack onto it. Unticking keeps it where it is right now. Before, the box only changed what happened when you let go of a drag, so reopening the window snapped it back.
+- Snapped panels on the same corner of a window stack below each other (from 1.0.24). Turn Snap back on and drag a panel next to the window to dock it again.
+
 ## 1.0.24
 - Docked panels no longer cover each other. When two CowCraft panels snap to the same corner of the same window (like the mail panel and the Recipients window on the mailbox), the one opened first takes the corner and the next one lines up below it (above it at the bottom corners). When one closes, the rest move up.
 - The Recipients window is a bit wider and its notes are shorter, so they fit on one line.

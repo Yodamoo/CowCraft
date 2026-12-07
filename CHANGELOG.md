@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.27
+- Snapped panels on the same side of a window now form one column, so they never cover each other. The mail panel and the Recipients window had snapped to different corners (top right and bottom right), and the tall Recipients window grew up over the mail panel. Panels at the top corner come first, in the order they opened, and bottom-corner panels line up under them. A bottom-corner panel on its own still sits at the bottom. The column re-lines itself whenever a panel opens or closes.
+
 ## 1.0.26
 - Fixed: unticking "Snap" on a panel never saved, so panels kept snapping (a Lua slip: "x and false or nil" is always nil). It saves now, and an unticked panel stays where you put it. This was in every dockable panel (crafting, AH, mail, recipients).
 - Fixed: /cc filter without on/off could turn the profession filter off but never back on (same slip).

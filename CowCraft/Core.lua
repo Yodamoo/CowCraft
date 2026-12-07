@@ -76,17 +76,50 @@ end
 local docked, shownSeq = {}, 0
 local STACK = { TR = { "TOPLEFT", "BOTTOMLEFT", -4 }, TL = { "TOPRIGHT", "BOTTOMRIGHT", -4 },
 	BR = { "BOTTOMLEFT", "TOPLEFT", 4 }, BL = { "BOTTOMRIGHT", "TOPRIGHT", 4 } }
-local function StackedOn(f, host, mode)
-	local best
-	for other in pairs(docked) do
-		local osnap = ns.db.settings.snap
-		if other ~= f and other:IsShown() and other.ccDockHost == host and DockMode(other) == mode
-			and not (osnap and osnap[other.ccDockKey] == false)
-			and (other.ccShownAt or 0) < (f.ccShownAt or 0) and (not best or other.ccShownAt > best.ccShownAt) then
-			best = other
+-- One column per side: panels at the top corner first (in the order they opened), then the
+-- ones at the bottom corner. With a top panel on that side, bottom panels line up under the column
+-- (a tall bottom panel would otherwise grow up over the top one); without one they stack upward.
+local SIDE = { TR = "R", BR = "R", TL = "L", BL = "L" }
+local function Snapped(o)
+	local sn = ns.db.settings.snap
+	return not (sn and sn[o.ccDockKey] == false)
+end
+local function Column(host, side)
+	local top, bottom = {}, {}
+	for o in pairs(docked) do
+		local m = DockMode(o)
+		if o:IsShown() and o.ccDockHost == host and SIDE[m] == side and Snapped(o) then
+			table.insert((m == "TR" or m == "TL") and top or bottom, o)
 		end
 	end
-	return best
+	local by = function(a, b) return (a.ccShownAt or 0) < (b.ccShownAt or 0) end
+	table.sort(top, by) table.sort(bottom, by)
+	return top, bottom
+end
+-- returns the panel to attach to and the anchor { point, relativePoint, y }
+local function StackedOn(f, host, mode)
+	local side = SIDE[mode]
+	if not side then return nil end
+	local top, bottom = Column(host, side)
+	local isTop = (mode == "TR" or mode == "TL")
+	local list = {}
+	for _, o in ipairs(top) do if o ~= f then table.insert(list, o) end end
+	local down = side == "R" and { "TOPLEFT", "BOTTOMLEFT", -4 } or { "TOPRIGHT", "BOTTOMRIGHT", -4 }
+	if isTop then
+		-- under the top panels that opened before this one
+		local prev
+		for _, o in ipairs(list) do if (o.ccShownAt or 0) < (f.ccShownAt or 0) then prev = o end end
+		return prev, down
+	end
+	if #list > 0 then
+		-- bottom panel with a top column: below the last top panel, then the earlier bottom ones
+		local prev = list[#list]
+		for _, o in ipairs(bottom) do if o ~= f and (o.ccShownAt or 0) < (f.ccShownAt or 0) then prev = o end end
+		return prev, down
+	end
+	local prev
+	for _, o in ipairs(bottom) do if o ~= f and (o.ccShownAt or 0) < (f.ccShownAt or 0) then prev = o end end
+	return prev, STACK[mode]
 end
 local function Restack(host)
 	for other in pairs(docked) do
@@ -118,14 +151,15 @@ function ns.DockPanel(f, host, again, restacking)
 		f:HookScript("OnShow", function(self)
 			shownSeq = shownSeq + 1
 			self.ccShownAt = shownSeq
+			if self.ccDockHost then Restack(self.ccDockHost) end
 		end)
 		f:HookScript("OnHide", function(self) if self.ccDockHost then Restack(self.ccDockHost) end end)
 	end
 	if not f:IsShown() or (f.ccShownAt or 0) == 0 then shownSeq = shownSeq + 1 f.ccShownAt = shownSeq end
 	f:ClearAllPoints()
-	local under = host and STACK[mode] and StackedOn(f, host, mode)
+	local under, st
+	if host and STACK[mode] then under, st = StackedOn(f, host, mode) end
 	if under then
-		local st = STACK[mode]
 		if f.ccBaseWidth then f:SetWidth(f.ccBaseWidth) end
 		f:SetPoint(st[1], under, st[2], 0, st[3])
 		if f.ccOnDock then f.ccOnDock(f) end
@@ -148,6 +182,7 @@ function ns.DockPanel(f, host, again, restacking)
 		-- the window may lay out its tabs a moment after it shows
 		if not again then C_Timer.After(0.1, function() if f:IsShown() and DockMode(f) == mode then ns.DockPanel(f, host, true) end end) end
 		if f.ccOnDock then f.ccOnDock(f) end
+		if not restacking then Restack(host) end
 		return
 	elseif mode == "TL" then f:SetPoint("TOPRIGHT", host, "TOPLEFT", -4, 0)
 	elseif mode == "BL" then f:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", -4, 0)
@@ -159,6 +194,7 @@ function ns.DockPanel(f, host, again, restacking)
 		f:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, -4)
 	end
 	if f.ccOnDock then f.ccOnDock(f) end
+	if host and not restacking then Restack(host) end
 end
 
 -- true when docked above or below its window (stretched to the window's width)

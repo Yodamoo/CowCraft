@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.39
+- Bank panel: new "Deposit all mats" button next to "Deposit spare mats". It puts every profession material from your bags into the bank, including what you need for leveling or would sell, for when you're taking a break from professions. You see the list first. Profession tools and your drinks stay in your bags. The Withdraw buttons bring mats back when you need them, and Clear out still pulls out what you don't need.
+
 ## 1.0.38
 - Mat priority when several of your characters need the same mat for leveling:
   - Cloth and bolts: Tailoring, then Leatherworking, Engineering, Blacksmithing.

@@ -209,6 +209,20 @@ function ns.PlanDeposit()
 	return moves
 end
 
+-- "Deposit all": every profession material in your bags goes to the bank, even what you need for
+-- leveling or would sell (for when you're not doing professions right now). Tools and your drinks stay.
+function ns.PlanDepositAll()
+	local moves = {}
+	for _, st in ipairs(Stacks(ns.BagList())) do
+		local id = st.id
+		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
+		if not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and ns.IsMaterialItem(id) and not (info and info.isLocked) then
+			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
+		end
+	end
+	return moves
+end
+
 ns.NeedNow, ns.CraftNeed, ns.SkillNeed = NeedNow, CraftNeed, SkillNeed
 ns.GoldNeed, ns.Stacks, ns.GetFree = GoldNeed, Stacks, GetFree
 
@@ -505,6 +519,21 @@ function ns.DoClearOut()
 	})
 end
 
+function ns.DoDepositAll()
+	local moves = ns.PlanDepositAll()
+	if #moves == 0 then ns.say("nothing to deposit: no profession materials in your bags.") return end
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Box_04",
+		title = "Deposit all mats",
+		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " of profession materials go into your bank, including what you need for leveling.",
+		cols = { { "Item", 260 }, { "Amount", 80, "RIGHT" } },
+		rows = Rows(moves),
+		note = "For when you're not crafting right now. Get them back later with the Withdraw buttons. Profession tools and your drinks stay in your bags.",
+		accept = "Deposit all",
+		onAccept = function() Run(moves, "Deposit all") end,
+	})
+end
+
 -- ---------------------------------------------------------------------------
 -- Panel shown while the bank is open
 -- ---------------------------------------------------------------------------
@@ -589,10 +618,14 @@ local function BuildPanel()
 	end)
 	why:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-	panel.dep = Button(panel, "Deposit spare mats", 400,
+	panel.dep = Button(panel, "Deposit spare mats", 236,
 		"Moves materials into the bank that the professions you're leveling don't need right now (the ones whose Withdraw button you used, or all of them if none). Things marked to sell on the AH stay in your bags. You'll see the list first.",
 		ns.DoDeposit)
 	panel.dep:SetPoint("TOPLEFT", panel.info, "BOTTOMLEFT", 0, -8)
+	panel.depAll = Button(panel, "Deposit all mats", 160,
+		"Puts every profession material in your bags into the bank, even what you need for leveling or would sell. For when you're not crafting right now: the Withdraw buttons get them back. Tools and your drinks stay. You'll see the list first.",
+		function() ns.DoDepositAll() end)
+	panel.depAll:SetPoint("LEFT", panel.dep, "RIGHT", 4, 0)
 	panel.wlabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	panel.wlabel:SetPoint("TOPLEFT", panel.dep, "BOTTOMLEFT", 0, -8)
 	panel.wlabel:SetText("Withdraw what you need for:")

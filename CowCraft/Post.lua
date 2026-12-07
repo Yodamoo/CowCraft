@@ -74,7 +74,7 @@ function ns.PostList()
 	local hold = S().hold or {}
 	local list, seen = {}, {}
 	local function add(id, want, why)
-		if seen[id] or not bags[id] or Bound(id) then return end
+		if seen[id] or not bags[id] or Bound(id) or ns.KeepDrink(id) then return end
 		if hold[id] then
 			if hold[id] == 0 then return end
 			want = math.min(want, bags[id].n - hold[id])

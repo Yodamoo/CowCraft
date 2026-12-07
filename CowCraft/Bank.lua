@@ -197,7 +197,7 @@ function ns.PlanDeposit()
 	local kept, moves = {}, {}
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
-		if not TOOLS[id] and not spare[id] and ns.IsMaterialItem(id) and a.relevant(id) then
+		if not TOOLS[id] and not ns.KeepDrink(id) and not spare[id] and ns.IsMaterialItem(id) and a.relevant(id) then
 			local want = need[id] or 0
 			if (kept[id] or 0) < want then
 				kept[id] = (kept[id] or 0) + st.count
@@ -230,6 +230,7 @@ function ns.BagReasons()
 	for id, n in pairs(total) do
 		local why, tag
 		if ns.ToolKeep(id) then why, tag = "profession tool, always kept", "keep"
+		elseif ns.KeepDrink(id) then why, tag = "your drink: kept until you can use the next one up", "keep"
 		elseif not ns.IsMaterialItem(id) then why = nil
 		elseif hold[id] then why, tag = "on your hold list (/cc unhold or right-click it on the Sell tab)", "hold"
 		elseif deposit[id] and deposit[id] >= n then
@@ -276,7 +277,7 @@ function ns.VendorSellList()
 	local list, used = {}, {}
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
-		if spare[id] and not hold[id] and not ns.ToolKeep(id) and (used[id] or 0) + st.count <= spare[id] then
+		if spare[id] and not hold[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and (used[id] or 0) + st.count <= spare[id] then
 			used[id] = (used[id] or 0) + st.count
 			table.insert(list, st)
 		end

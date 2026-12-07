@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.10
+- Drinks you still use are never suggested for selling, posting, vendoring or banking: water like Moonberry Juice stays until your character can drink the next tier up (Morning Glory Dew at 45). Only for classes with mana.
+
 ## 1.0.9
 - Bank: clicking a profession's Withdraw button always withdraws now, also when that profession is already marked as the one you're leveling (before, a second click unmarked it and withdrew nothing). Right-click a profession's button to unmark it.
 

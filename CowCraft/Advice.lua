@@ -283,6 +283,30 @@ function ns.BuyProfLabel()
 	return #ns.MyCraftProfs() > 1 and "all professions" or (ns.MyCraftProfs()[1] or "all professions")
 end
 
+-- Drinks a mana user still drinks: never suggested for selling until the character can use the next
+-- tier up (level it needs). Warriors and rogues don't need drinks.
+ns.DRINK_TIERS = {
+	{ 159, 1 },    -- Refreshing Spring Water
+	{ 1179, 5 },   -- Ice Cold Milk
+	{ 1205, 15 },  -- Melon Juice
+	{ 1708, 25 },  -- Sweet Nectar
+	{ 1645, 35 },  -- Moonberry Juice
+	{ 8766, 45 },  -- Morning Glory Dew
+}
+local NO_MANA = { WARRIOR = true, ROGUE = true }
+function ns.KeepDrink(id, key)
+	local c = ns.db and ns.db.chars[key or ns.charKey]
+	if not c or NO_MANA[c.class or ""] then return false end
+	local lvl = c.level or 0
+	for i, t in ipairs(ns.DRINK_TIERS) do
+		if t[1] == id then
+			local nxt = ns.DRINK_TIERS[i + 1]
+			return lvl >= t[2] - 5 and (not nxt or lvl < nxt[2])
+		end
+	end
+	return false
+end
+
 ns.AH_CUT = 0.05
 local DEP_EST = { 0.025, 0.10, 0.30 }   -- rough deposit / vendor price for 2h, 8h, 24h until we learn the real one
 function ns.DepositPer(id)
@@ -776,6 +800,7 @@ function ns.Analyze()
 			local hold = ns.db.settings.hold and ns.db.settings.hold[id]
 			local keep = hold and (hold == 0 and math.huge or hold) or 0
 			keep = math.max(keep, ns.ToolKeep(id) or 0)
+			if ns.KeepDrink(id) then keep = math.huge end
 			if n then table.insert(useful, { id = id, have = have, where = where, need = n }) end
 			local extra = have - (n and n.total or 0) - keep
 			if extra > 0 then

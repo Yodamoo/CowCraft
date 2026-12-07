@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.11
+- Post your sell list: each item in the list has an x button, and the posting panel a "Never post" button, to take an item off your sell list for good. It goes on your hold list; or click "Removed (N)" in the AH posting panel to see everything you removed and put any back with +.
+
 ## 1.0.10
 - Drinks you still use are never suggested for selling, posting, vendoring or banking: water like Moonberry Juice stays until your character can drink the next tier up (Morning Glory Dew at 45). Only for classes with mana.
 

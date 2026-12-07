@@ -279,6 +279,42 @@ local function OnCreated()
 	Advance()
 end
 
+-- take an item off the sell list for good (the hold list: keep all of it)
+function ns.VetoPost(id)
+	S().hold = S().hold or {}
+	S().hold[id] = 0
+	ns.say(ns.ItemLink(id) .. " won't be posted or suggested for selling. Undo: right-click it under 'Your hold list' on the Sell tab, or /cc unhold.")
+	ns.cache = nil
+	if ns.Changed then ns.Changed() end
+end
+
+-- the items you took off the sell list, with a button to put each one back
+function ns.ShowVetoed()
+	local hold = S().hold or {}
+	local rows = {}
+	for id, n in pairs(hold) do
+		table.insert(rows, { id = id, cells = { ns.ItemCell and ns.ItemCell(id) or ns.ItemName(id), n == 0 and "all" or ("keep " .. n) } })
+	end
+	table.sort(rows, function(a, b) return ns.ItemName(a.id) < ns.ItemName(b.id) end)
+	if #rows == 0 then return ns.say("nothing is off your sell list.") end
+	ns.Dialog({
+		icon = "Interface\\Icons\\INV_Misc_Note_02",
+		title = "Off your sell list",
+		sub = "Items you removed from the sell list (your hold list). Click + to sell one again.",
+		cols = { { "Item", 220 }, { "Keeping", 70, "RIGHT" } },
+		rows = rows,
+		rowAction = { text = "+", tip = "Put it back on the sell list.", fn = function(r)
+			S().hold[r.id] = nil
+			ns.say(ns.ItemLink(r.id) .. " can show up to sell again.")
+			ns.cache = nil
+			if ns.Changed then ns.Changed() end
+			if next(S().hold) then ns.ShowVetoed() elseif ns.HideDialog then ns.HideDialog() end
+			Update()
+		end },
+		accept = "Done",
+	})
+end
+
 function ns.StartPosting()
 	if ns.ScanRunning and ns.ScanRunning() then return ns.say("wait for the price scan to finish (or cancel it) first.") end
 	local list = ns.PostList()
@@ -300,6 +336,8 @@ function ns.StartPosting()
 		foot = "About " .. ns.Money(total) .. " in all.",
 		note = ("Each one is looked up first and posted only when you click Post: 1c under the cheapest other seller, never under %d%% of the usual price or the vendor price."):format(S().floorPct or 70),
 		accept = "Start posting",
+		rowAction = { text = "x", tip = "Never post this: takes it off your sell list for good (it goes on your hold list; right-click it under 'Your hold list' on the Sell tab to undo).",
+			fn = function(r) ns.VetoPost(r.id) ns.StartPosting() end },
 		onAccept = function()
 			p = { list = list, i = 0, posted = 0, value = 0 }
 			p.Price = Price
@@ -422,22 +460,34 @@ local function Build(panel)
 	ui.go:SetPoint("TOPLEFT", 10, top - 62)
 	ui.skip = Btn(panel, "Skip", 74, "Don't post this one now; go to the next.", function() Advance() end)
 	ui.skip:SetPoint("LEFT", ui.go, "RIGHT", 6, 0)
+	ui.never = Btn(panel, "Never post", 137, "Take this item off your sell list for good and go to the next. Undo: right-click it under 'Your hold list' on the Sell tab.", function()
+		local it = p and p.list[p.i]
+		if it then ns.VetoPost(it.id) end
+		Advance()
+	end)
 	ui.stop = Btn(panel, "Stop posting", 137, "Stops here.", ns.StopPosting)
 	ui.stop:SetPoint("TOPLEFT", 10, top - 92)
+	ui.never:SetPoint("LEFT", ui.stop, "RIGHT", 6, 0)
+	ui.vetoed = Btn(panel, "Removed (0)", 137, "Items you took off your sell list. Click to see them and put any back.", function() ns.ShowVetoed() end)
+	ui.vetoed:SetPoint("TOPLEFT", 10, top - 92)
 end
 
 Update = function()
 	if not ui then return end
 	if not p then
-		ui.go:Hide() ui.skip:Hide() ui.stop:Hide()
+		ui.go:Hide() ui.skip:Hide() ui.stop:Hide() ui.never:Hide()
 		ui.start:Show()
+		local nv = 0
+		for _ in pairs(S().hold or {}) do nv = nv + 1 end
+		ui.vetoed:SetText("Removed (" .. nv .. ")")
+		ui.vetoed:SetShown(nv > 0)
 		local ok, list = pcall(ns.PostList)
 		ui.info:SetText((ok and #list > 0) and (#list .. " thing" .. (#list == 1 and "" or "s") .. " in your bags to sell. " .. DIM .. "Floor: " .. (S().floorPct or 70) .. "% of the usual price (/cc floor).|r")
 			or (DIM .. "Nothing to post from your bags." .. (ns.VendorSellList and #ns.VendorSellList() > 0 and " Some spare mats pay more at a vendor: use 'CowCraft: sell spare' there." or " Spare mats in the bank? Withdraw them first.") .. "|r"))
 		return
 	end
 	ui.start:Hide()
-	ui.go:Show() ui.skip:Show() ui.stop:Show()
+	ui.go:Show() ui.skip:Show() ui.stop:Show() ui.never:Show() ui.vetoed:Hide()
 	local it = Cur()
 	if not it then return end
 	local head = ("%d/%d  %s x%d"):format(p.i, #p.list, ns.ItemLink(it.id), it.qty)

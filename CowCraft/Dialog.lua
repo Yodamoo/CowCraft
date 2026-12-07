@@ -68,8 +68,9 @@ local function BuildDialog()
 end
 
 -- t = { icon, title, sub, cols = { {label, width, "LEFT"/"RIGHT"} }, rows = { {id=, cells={...}} },
---       foot, note, accept, onAccept }. A row with id gets that item's icon in the first column and its
---       tooltip on hover. Many rows scroll.
+--       foot, note, accept, onAccept, rowAction = { text, tip, fn(row) } }. A row with id gets that
+--       item's icon in the first column and its tooltip on hover. rowAction adds a small button at the
+--       end of each row (fn gets the row's table). Many rows scroll.
 function ns.Dialog(t)
 	if not dlg then BuildDialog() end
 	dlg.icon:SetTexture(t.icon)
@@ -77,6 +78,8 @@ function ns.Dialog(t)
 	dlg.sub:SetText(t.sub or "")
 	local W = 0
 	for _, c in ipairs(t.cols) do W = W + c[2] end
+	local AW = t.rowAction and 26 or 0
+	W = W + AW
 	local width = W + 60
 	dlg:SetWidth(width)
 	local top = -16 - 32 - math.max(0, dlg.sub:GetStringHeight() - 10) - 14
@@ -148,6 +151,24 @@ function ns.Dialog(t)
 			cx = cx + c[2]
 		end
 		for j = #t.cols + 1, #row.cells do row.cells[j]:Hide() end
+		if t.rowAction then
+			if not row.act then
+				row.act = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+				row.act:SetSize(22, ROW_H - 2)
+				row.act:SetPoint("RIGHT", 0, 0)
+				row.act:SetScript("OnLeave", function() GameTooltip:Hide() end)
+			end
+			row.act:SetText(t.rowAction.text or "x")
+			row.act:SetScript("OnClick", function() t.rowAction.fn(r) end)
+			row.act:SetScript("OnEnter", function(self)
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetText(t.rowAction.tip or "", 1, 1, 1, 1, true)
+				GameTooltip:Show()
+			end)
+			row.act:Show()
+		elseif row.act then
+			row.act:Hide()
+		end
 		row:Show()
 	end
 	for i = n + 1, #dlg.rows do dlg.rows[i]:Hide() end
@@ -170,3 +191,5 @@ function ns.Dialog(t)
 	dlg:Raise()
 end
 
+
+function ns.HideDialog() if dlg then dlg:Hide() end end

@@ -186,6 +186,21 @@ local function TargetBags()
 	return list
 end
 
+-- A recipe this character will learn itself but can't use yet: it needs more than 2 levels above
+-- yours (Bob: level 14 keeps a level 16 pattern in the bags, banks level 20 ones). Unknown level = stays.
+function ns.RecipeForLater(id)
+	if not ns.RecipeInfo then return false end
+	local prof, craft = ns.RecipeInfo(id)
+	if not prof or prof == "?" then return false end
+	local c = ns.db.chars[ns.charKey]
+	local req = select(5, ns.GetItemInfo(id))
+	if not req or not c or not c.level or req <= c.level + 2 then return false end
+	for _, n in ipairs(ns.RecipeOwnNeeders(prof, craft, id)) do
+		if n.key == ns.charKey then return true, req end
+	end
+	return false
+end
+
 -- Deposit keeps what the professions you're leveling need (all of them when none are marked)
 function ns.PlanDeposit()
 	local focus = Focus()
@@ -197,7 +212,9 @@ function ns.PlanDeposit()
 	local kept, moves = {}, {}
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
-		if not TOOLS[id] and not ns.KeepDrink(id) and not spare[id] and ns.IsMaterialItem(id) and a.relevant(id) then
+		if ns.RecipeForLater(id) then
+			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
+		elseif not TOOLS[id] and not ns.KeepDrink(id) and not spare[id] and ns.IsMaterialItem(id) and a.relevant(id) then
 			local want = need[id] or 0
 			if (kept[id] or 0) < want then
 				kept[id] = (kept[id] or 0) + st.count
@@ -216,7 +233,7 @@ function ns.PlanDepositAll()
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
-		if not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and ns.IsMaterialItem(id) and not (info and info.isLocked) then
+		if (ns.RecipeForLater(id) or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
 		end
 	end
@@ -371,7 +388,11 @@ function ns.PlanClearOut()
 			-- recipes come out when one of your characters still has to learn it, or a friend asked for it
 			local needers = ns.RecipeOwnNeeders(rprof, rcraft, id)
 			local why
-			for _, n in ipairs(needers) do if n.key == me then why = "learn" end end
+			-- a recipe for this character stays in the bank until it's within 2 levels of using it
+			for _, n in ipairs(needers) do if n.key == me and not ns.RecipeForLater(id) then why = "learn" end end
+			local others = false
+			for _, n in ipairs(needers) do if n.key ~= me then others = true end end
+			if not why and ns.RecipeForLater(id) and not others then needers = {} end
 			if not why and #needers > 0 then why = "mail" end
 			if not why and ns.db.recipeWanted and ns.db.recipeWanted[id] and next(ns.db.recipeWanted[id]) and ns.db.settings.mailFriends ~= false then why = "mail" end
 			if why then table.insert(moves, { from = st, id = id, count = st.count, why = why }) end

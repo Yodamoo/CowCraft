@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.40
+- Recipes this character will learn itself, but that need more than 2 levels above its own, go to the bank with Deposit (and Deposit all). Example: a level 14 rogue keeps a level 16 pattern in its bags and banks the level 20 ones. Clear out leaves them in the bank until the character is within 2 levels. A recipe whose required level the game hasn't shown yet stays where it is. Recipes meant for another of your characters still come out to be mailed.
+
 ## 1.0.39
 - Bank panel: new "Deposit all mats" button next to "Deposit spare mats". It puts every profession material from your bags into the bank, including what you need for leveling or would sell, for when you're taking a break from professions. You see the list first. Profession tools and your drinks stay in your bags. The Withdraw buttons bring mats back when you need them, and Clear out still pulls out what you don't need.
 

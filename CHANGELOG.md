@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.14
+- Buy missing mats picks the cheapest way to get each material. If you can make it yourself (smelting, bolts, cured hides, or any recipe you've learned and opened), it compares buying it ready-made with buying its raw materials and making it, up to a few steps deep (ore, then bars, then bronze), using AH prices. Materials you already own count as free.
+- The shopping window has a "Cheaper to make yourself" line for each switch, like "make 90 Bronze Bar yourself (first 45 Copper Bar, 45 Tin Bar), saves 84s vs buying Bronze Bar". While buying, the ore shows which bar it's for.
+- If your own mats already cover it, the material moves to "Already have" with the same note instead of being bought.
+
 ## 1.0.13
 - Raw materials that feed a material you need are no longer called spare. If a step needs Bronze Bars and you can smelt, your Tin and Copper Ore (and Tin/Copper Bars) are kept, withdrawn with the step's mats, and stay off the sell and post lists. Same for cloth behind bolts (Linen, Wool, Silk, Mageweave, Runecloth), hides and salt behind cured hides, and lighter leather behind heavier leather.
 - Works for any recipe your characters have opened a profession window for, not just the built-in chains, and only counts what you still have to make (bars you already own come off first).

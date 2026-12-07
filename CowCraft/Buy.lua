@@ -14,6 +14,120 @@ local ui
 local function AH() return C_AuctionHouse end
 local function Cur() return q and q.list[q.i] end
 
+-- Cheapest route: for a missing material this character can make (smelting, bolts, cured hides,
+-- or any recipe it has learned), compare buying it with buying its mats and making it, a few
+-- levels deep (ore -> bar -> bronze). Mats you already own count as free, once.
+local function Producers()
+	local c = ns.db.chars[ns.charKey]
+	local mine, prod = {}, {}
+	if not c then return prod end
+	for prof in pairs(c.profs or {}) do mine[ns.CanonicalProf and ns.CanonicalProf(prof) or prof] = true end
+	for out, ch in pairs(ns.CHAINS or {}) do
+		if mine[ch[1]] then prod[out] = { made = ch[2], mats = ch[3], prof = ch[1] } end
+	end
+	for prof, r in pairs(c.recipes or {}) do
+		for _, rec in pairs(r.list or {}) do
+			if rec.out and not rec.unlearned and rec.mats and #rec.mats > 0 and not prod[rec.out] then
+				prod[rec.out] = { made = rec.made or 1, mats = rec.mats, prof = prof, name = rec.name }
+			end
+		end
+	end
+	return prod
+end
+
+local function UnitCost(id)
+	if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] then return ns.VendorBuyPrice(id), true end
+	return ns.Price(id), false
+end
+
+-- returns cost (nil = unknown), buys {id = qty}, vendor {id = qty}, made {id = qty}
+local function Route(id, qty, prod, free, depth)
+	local unit, isVendor = UnitCost(id)
+	local buyCost = unit and unit * qty
+	local p = prod[id]
+	if isVendor or not p or depth >= 4 then
+		if isVendor then return buyCost or 0, {}, { [id] = qty }, {} end
+		return buyCost, { [id] = qty }, {}, {}
+	end
+	-- try making it, on a copy of the free stock so a rejected route uses nothing
+	local trial = setmetatable({}, { __index = free })
+	local crafts = math.ceil(qty / (p.made or 1))
+	local cost, buys, vend, made = 0, {}, {}, { [id] = crafts * (p.made or 1) }
+	for _, m in ipairs(p.mats) do
+		local want = m[2] * crafts
+		local have = math.min(trial[m[1]] or 0, want)
+		trial[m[1]] = (trial[m[1]] or 0) - have
+		want = want - have
+		if want > 0 then
+			local c2, b2, v2, m2 = Route(m[1], want, prod, trial, depth + 1)
+			if not c2 then cost = nil break end
+			cost = cost + c2
+			for k, v in pairs(b2) do buys[k] = (buys[k] or 0) + v end
+			for k, v in pairs(v2) do vend[k] = (vend[k] or 0) + v end
+			for k, v in pairs(m2) do made[k] = (made[k] or 0) + v end
+		end
+	end
+	-- make it when that's cheaper, or when your own mats cover it all (no price needed)
+	if cost and (not buyCost or cost < buyCost) then
+		for k, v in pairs(trial) do if rawget(trial, k) ~= nil then free[k] = v end end
+		return cost, buys, vend, made
+	end
+	return buyCost, { [id] = qty }, {}, {}
+end
+
+-- rewrites the buy list: each item either stays, or is replaced by the mats to make it
+-- (e.note says what to make and what it saves)
+function ns.CheapestRoutes(order)
+	local prod = Producers()
+	if not next(prod) then return order end
+	local free = {}
+	setmetatable(free, { __index = function(t, k) local n = ns.Owned(k) or 0 rawset(t, k, n) return n end })
+	-- what the list itself still needs is not free to use for something else
+	for _, e in ipairs(order) do free[e.id] = 0 end
+	local out, by = {}, {}
+	local function add(e2)
+		local cur = by[e2.id]
+		if cur then cur.qty = cur.qty + e2.qty if e2.note and not cur.note then cur.note = e2.note end
+		else by[e2.id] = e2 table.insert(out, e2) end
+	end
+	for _, e in ipairs(order) do
+		if prod[e.id] then
+			local unit = UnitCost(e.id)
+			local buyCost = unit and unit * e.qty
+			local cost, buys, vend, made = Route(e.id, e.qty, prod, free, 0)
+			if made[e.id] then
+				local names = {}
+				for mid, n in pairs(made) do if mid ~= e.id then table.insert(names, math.ceil(n) .. " " .. ns.ItemName(mid)) end end
+				table.sort(names)
+				local save = buyCost and cost and buyCost - cost
+				local note = "make " .. math.ceil(made[e.id]) .. " " .. ns.ItemName(e.id) .. " yourself"
+					.. (#names > 0 and (" (first " .. table.concat(names, ", ") .. ")") or "")
+					.. (save and save > 0 and (" (saves " .. ns.Coins(save, 10) .. " vs buying " .. ns.ItemName(e.id) .. ")") or (not buyCost and " (no price for it)" or ""))
+				local vnames = {}
+				for vid, n in pairs(vend) do table.insert(vnames, n .. " " .. ns.ItemName(vid)) end
+				if #vnames > 0 then note = note .. "; vendor: " .. table.concat(vnames, ", ") end
+				e.route = note
+				local any = false
+				for bid, n in pairs(buys) do
+					any = true
+					local price = ns.Price(bid)
+					local cap = price and math.ceil(price * (ns.db.settings.capPct or 150) / 100) or nil
+					add({ id = bid, qty = n, price = price, cap = cap, prof = e.prof, lead = e.lead, note = note, forId = e.id })
+				end
+				if not any then
+					ns._routeCovered = ns._routeCovered or {}
+					table.insert(ns._routeCovered, { id = e.id, qty = e.qty, note = note })
+				end
+			else
+				add(e)
+			end
+		else
+			add(e)
+		end
+	end
+	return out
+end
+
 -- missing mats for every crafting profession of this character: this step, or the route to 300.
 -- The same item for two professions counts once, at the larger amount (never buys too much).
 -- only: a profession, a set of them, false for all, nil for ns.BuyFocus(). Mats for what you're
@@ -59,6 +173,11 @@ function ns.AHBuyList(all, only)
 	-- for another profession: then it isn't covered)
 	local covered = {}
 	for _, it in ipairs(have) do if not by[it.id] then table.insert(covered, it) end end
+	ns._routeCovered = nil
+	order = ns.CheapestRoutes(order)
+	-- made entirely from mats you already own: shown with what you have
+	for _, it in ipairs(ns._routeCovered or {}) do table.insert(covered, { id = it.id, qty = it.qty, note = it.note }) end
+	ns._routeCovered = nil
 	return order, covered
 end
 
@@ -288,6 +407,18 @@ mailEv:SetScript("OnEvent", function(_, event)
 	end
 end)
 
+-- "Cheaper to make it yourself" lines for the shopping window
+local function RouteNote(list, covered)
+	local seen, lines = {}, {}
+	for _, src in ipairs({ list or {}, covered or {} }) do
+		for _, it in ipairs(src) do
+			if it.note and not seen[it.note] then seen[it.note] = true table.insert(lines, "- " .. it.note) end
+		end
+	end
+	if #lines == 0 then return "" end
+	return "|cffffd100Cheaper to make yourself:|r\n" .. table.concat(lines, "\n") .. "\n\n"
+end
+
 function ns.StartBuying(all)
 	if ns.ScanRunning and ns.ScanRunning() then return ns.say("wait for the price scan to finish (or cancel it) first.") end
 	MailCheck(function()
@@ -344,7 +475,7 @@ function ns.StartBuying(all)
 		cols = { { "Item", 190 }, { "Need", 50, "RIGHT" }, { "Usual", 90, "RIGHT" }, { "Max each", 90, "RIGHT" }, { "About", 100, "RIGHT" } },
 		rows = rows,
 		foot = "About " .. ns.Coins(total, 14) .. " in total" .. (unknown > 0 and ("|cffff5050 + " .. unknown .. " without a price|r") or "") .. ".",
-		note = "Nothing is bought until you click Confirm on each item, and never above the max price unless you click Buy anyway. Hover an item for its tooltip.",
+		note = RouteNote(list, covered) .. "Nothing is bought until you click Confirm on each item, and never above the max price unless you click Buy anyway. Hover an item for its tooltip.",
 		accept = "Start shopping",
 		onAccept = function()
 			q = { list = list, i = 0, bought = 0, spent = 0, all = all }
@@ -458,6 +589,7 @@ Update = function()
 	local it = Cur()
 	if not it then return end
 	local head = ("%d/%d  %s x%d"):format(q.i, #q.list, ns.ItemLink(it.id), it.qty)
+		.. (it.forId and (DIM .. "  to make " .. ns.ItemName(it.forId) .. "|r") or "")
 	local s, label, enabled = q.state, "Buy", true
 	local txt
 	if s == "search" or s == "wait" then

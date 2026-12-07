@@ -470,9 +470,10 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 	for _, id in ipairs(ids) do
 		local need = ns.LockboxSkill(id)
 		local mine = ns.CharLockpick(me)
-		if need and (avail[id] or 0) > 0 and not (mine and mine >= need) then
+		local to, key = typed(LOCKBOX_KEY)
+		if key == me then to = nil end
+		if need and (avail[id] or 0) > 0 and (to or not (mine and mine >= need)) then
 			local why = "lockbox (Lockpicking " .. need .. ")"
-			local to, key = typed(LOCKBOX_KEY)
 			if not to then
 				local best
 				for _, k in ipairs(ns.Chars()) do
@@ -503,8 +504,9 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 		while crate and (avail[id] or 0) > 0 do
 			local myScore, myOpt = CrateFit(crate, ns.db.chars[me].profs, heldBy(me))
 			local to, key = typed(CRATE_KEY)
+			if key == me then break end   -- you typed this character: they stay
 			local score, opt, prod
-			if myScore >= 2 then
+			if not to and myScore >= 2 then
 				-- you can fill it yourself: it stays (none of the rest of this kind are sent either)
 				break
 			elseif to then
@@ -550,7 +552,7 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 end
 
 function ns.PlanMail()
-	ns.mailBoxesStuck, ns.mailRecipesAsk = {}, {}
+	ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = {}, {}, {}
 	local me = ns.charKey
 	local c = ns.db.chars[me]
 	if not c then return {} end
@@ -578,13 +580,33 @@ function ns.PlanMail()
 	end
 	if not next(avail) then return {} end
 	local need = ns.BuildDemand()
+	-- professions you typed a recipient for: that person gets them, even when this character levels
+	-- the same profession (typing your own character here keeps them)
+	local typedFor = {}   -- prof -> typed recipient
+	for p, name in pairs(MailTo()) do if name ~= "" then typedFor[p] = name end end
+	local function typedAway(prof)
+		local t = typedFor[prof]
+		return t and ns.OwnCharByName(t) ~= me
+	end
 	-- 1. this character's own leveling (whole route) stays
 	for id, n in pairs(need) do
 		if avail[id] then
-			local mine = 0
-			for _, u in ipairs(n.uses) do if u.key == me then mine = mine + u.amount end end
+			local mine, why = 0, {}
+			for _, u in ipairs(n.uses) do
+				if u.key == me and not typedAway(Canon(u.prof)) then
+					mine = mine + u.amount
+					why[Canon(u.prof)] = true
+				end
+			end
 			local bank = c.bank[id] or 0
-			avail[id] = math.max(avail[id] - math.max(mine - bank, 0), 0)
+			local keep = math.min(avail[id], math.max(mine - bank, 0))
+			if keep > 0 then
+				local ps = {}
+				for p in pairs(why) do table.insert(ps, p) end
+				table.sort(ps)
+				ns.mailKept[id] = { n = keep, why = "your own " .. table.concat(ps, "/") .. " leveling" }
+			end
+			avail[id] = avail[id] - keep
 		end
 	end
 	local sends = {}   -- { to, key, id, count, why }
@@ -597,10 +619,34 @@ function ns.PlanMail()
 		table.insert(sends, { to = to, friend = friendKey, key = key, id = id, count = n, why = why })
 		return n
 	end
+	-- 1b. a profession you typed a name for: everything it uses or gathers goes to that name. A typed
+	-- name overrides everything else, this character's and your alts' leveling included.
+	for prof, name in pairs(typedFor) do
+		if typedAway(prof) and ns.ProfItems then
+			local own = ns.OwnCharByName(name)
+			local to = own and ns.CharMailName(own) or FullName(name)
+			local items = ns.ProfItems(prof)
+			local ids = {}
+			-- mats another profession of your characters also uses (an herb alchemy wants too) only go when
+			-- that profession is typed to the same name; otherwise they follow the normal needs
+			local others = {}
+			for _, k in ipairs(ns.Chars()) do
+				for qp in pairs(ns.db.chars[k].profs or {}) do
+					local q = Canon(qp)
+					if q ~= prof and not (typedFor[q] and Lower(typedFor[q]) == Lower(name)) then others[q] = ns.ProfItems(q) end
+				end
+			end
+			for id in pairs(avail) do
+				local shared = false
+				for _, t in pairs(others) do if t[id] then shared = true end end
+				if items[id] and not special[id] and not shared then table.insert(ids, id) end
+			end
+			table.sort(ids)
+			for _, id in ipairs(ids) do give(to, own, id, avail[id], prof .. " mats (you chose " .. name .. ")") end
+		end
+	end
 	-- 2. your other characters' leveling, routed by each profession's recipient
 	local wants = ns.AccountWants()
-	local typedFor = {}   -- prof -> typed recipient
-	for p, name in pairs(MailTo()) do if name ~= "" then typedFor[p] = name end end
 	for key, profs in pairs(wants) do
 		if key ~= me then
 			for prof, items in pairs(profs) do
@@ -1197,6 +1243,7 @@ local function UpdatePanel()
 	end
 	local stuck = {}
 	for id, why in pairs(ns.mailBoxesStuck or {}) do table.insert(stuck, ns.ItemName(id) .. ": " .. why) end
+	for id, k in pairs(ns.mailKept or {}) do table.insert(stuck, ns.ItemName(id) .. " x" .. k.n .. ": " .. k.why) end
 	if #stuck > 0 then
 		table.sort(stuck)
 		txt = txt .. "\n" .. DIM .. "Staying with you: " .. table.concat(stuck, "; ") .. "|r"

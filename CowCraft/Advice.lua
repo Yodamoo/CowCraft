@@ -1397,3 +1397,31 @@ function ns.HasProf(prof)
 	end
 	return false
 end
+
+-- everything a profession uses or gathers: its recipes' reagents, its material chains, what it gathers
+-- (fishing: the raw fish cooking uses). Vendor reagents are left out.
+local profItems = {}
+function ns.ProfItems(prof)
+	if profItems[prof] then return profItems[prof] end
+	local t = {}
+	for _, r in pairs(ns.ALL_RECIPES or {}) do
+		if r[1] == prof then for _, m in ipairs(r[4] or {}) do t[m[1]] = true end end
+	end
+	for _, ch in pairs(ns.CHAINS or {}) do
+		if ch[1] == prof then for _, m in ipairs(ch[3]) do t[m[1]] = true end end
+	end
+	for id, g in pairs(ns.GATHERED or {}) do if g[1] == prof then t[id] = true end end
+	if prof == "Fishing" then
+		for _, r in pairs(ns.ALL_RECIPES or {}) do
+			if r[1] == "Cooking" then
+				for _, m in ipairs(r[4] or {}) do
+					local n = ns.ItemName(m[1])
+					if n:find("^Raw ") or n:find("Clam") or n:find("Fish") or n:find("Eel") then t[m[1]] = true end
+				end
+			end
+		end
+	end
+	for id in pairs(ns.VENDOR_REAGENTS or {}) do t[id] = nil end
+	profItems[prof] = t
+	return t
+end

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.34
+- A name typed under Recipients now overrides everything for that profession, including leveling needs of the character at the mailbox and of your alts. Example: Cooking and Fishing typed to Airlia Luna sends all raw fish and cooking mats from your warlock to Airlia, even though the warlock could level cooking with them. Typing the character at the mailbox keeps them there. Mats another of your professions also uses (an herb alchemy wants too) still follow the normal needs unless that profession is typed to the same name. Vendor mats are still never mailed.
+- The Lockboxes and Waylaid crates lines work the same way: a typed name gets them even if this character could open or fill them.
+- The mail panel lists, per item, what stays in your bags and why (for example "Raw Longjaw Mud Snapper x10: your own Cooking leveling").
+
 ## 1.0.33
 - Recipes: Mail mats now handles recipe items (patterns, plans, formulae, schematics, manuals, cooking recipes). A recipe goes to your own character who has that profession and hasn't learned it yet, however far they are from using it. If that's the character at the mailbox, it stays. Only when all your characters with that profession know it, or none of them has the profession, does it go to a friend. CowCraft asks friends' CowCraft which of their characters still need it, so friends need 1.0.33 too. Bank "Clear out" takes out recipes one of your characters (or a friend) still has to learn.
 - Your own characters always come before friends: your alts' profitable crafts are now served before friends' leveling needs, and recipes, lockboxes and Waylaid Crates go to your characters first.

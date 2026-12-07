@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.12
+Two more from Ruga.
+- Buy missing mats also lists the step's mats you already have and where they are (bags, bank, an alt). When nothing is missing you get a "Nothing to buy" window showing what was counted, instead of a chat line.
+- The guide names the nearest trainers and vendors from where you stand (other continents after yours), not just the first ones in the data. Recipe vendors and drop sources are sorted the same way.
+
 ## 1.0.11
 - Post your sell list: each item in the list has an x button, and the posting panel a "Never post" button, to take an item off your sell list for good. It goes on your hold list; or click "Removed (N)" in the AH posting panel to see everything you removed and put any back with +.
 

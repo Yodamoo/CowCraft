@@ -1425,3 +1425,8 @@ function ns.ProfItems(prof)
 	profItems[prof] = t
 	return t
 end
+
+-- the profession a mat belongs to first when several of your characters want it (Bob: cloth goes to
+-- the tailor before an engineer or leatherworker). Secondary professions always come last.
+ns.MAT_HOME = {}
+for _, id in ipairs({ 2589, 2592, 4306, 4338, 14047, 2996, 2997, 4305, 4339, 14048 }) do ns.MAT_HOME[id] = "Tailoring" end

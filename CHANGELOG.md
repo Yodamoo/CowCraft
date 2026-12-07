@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.36
+- When several of your characters need the same mat for leveling, primary professions now always come before Cooking, First Aid and Fishing, even when the secondary one belongs to the character at the mailbox. Example: linen goes to your tailor before your own First Aid.
+- Cloth and bolts go to a tailor before an engineer, leatherworker or blacksmith.
+- Within the same rank, the character at the mailbox keeps its own needs first, then your alts get theirs. A typed Recipients name still overrides all of this.
+
 ## 1.0.35
 - Recipes are the one exception to typed Recipients names: a recipe always goes to (or stays with) your own character who has the profession and hasn't learned it, then to a friend who can learn it. A typed name never takes a recipe. The mail panel shows a recipe kept for the character at the mailbox as "learn it here".
 

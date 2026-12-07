@@ -592,27 +592,6 @@ function ns.PlanMail()
 		local t = typedFor[prof]
 		return t and ns.OwnCharByName(t) ~= me
 	end
-	-- 1. this character's own leveling (whole route) stays
-	for id, n in pairs(need) do
-		if avail[id] then
-			local mine, why = 0, {}
-			for _, u in ipairs(n.uses) do
-				if u.key == me and not typedAway(Canon(u.prof)) then
-					mine = mine + u.amount
-					why[Canon(u.prof)] = true
-				end
-			end
-			local bank = c.bank[id] or 0
-			local keep = math.min(avail[id], math.max(mine - bank, 0))
-			if keep > 0 then
-				local ps = {}
-				for p in pairs(why) do table.insert(ps, p) end
-				table.sort(ps)
-				ns.mailKept[id] = { n = keep, why = "your own " .. table.concat(ps, "/") .. " leveling" }
-			end
-			avail[id] = avail[id] - keep
-		end
-	end
 	local sends = {}   -- { to, key, id, count, why }
 	local friendKey   -- the friend entry being served (its CowCraft name), for bookkeeping after sending
 	local function give(to, key, id, n, why)
@@ -649,23 +628,79 @@ function ns.PlanMail()
 			for _, id in ipairs(ids) do give(to, own, id, avail[id], prof .. " mats (you chose " .. name .. ")") end
 		end
 	end
-	-- 2. your other characters' leveling, routed by each profession's recipient
+	-- 1+2. leveling needs: this character's own and your alts', one claim per profession. Primary
+	-- professions come before cooking, first aid and fishing, and a mat's own profession (cloth: tailoring)
+	-- before the others; within the same rank this character keeps its own first, then your alts get theirs.
+	local SECONDARY = { Cooking = true, ["First Aid"] = true, Fishing = true }
+	local function Rank(prof, id)
+		if SECONDARY[prof] then return 3 end
+		if ns.MAT_HOME and ns.MAT_HOME[id] == prof then return 1 end
+		return 2
+	end
+	local claims = {}
+	for id, n in pairs(need) do
+		if avail[id] then
+			local per = {}
+			for _, u in ipairs(n.uses) do
+				if u.key == me and not typedAway(Canon(u.prof)) then
+					local p = Canon(u.prof)
+					per[p] = (per[p] or 0) + u.amount
+				end
+			end
+			local ps = {}
+			for p in pairs(per) do table.insert(ps, p) end
+			table.sort(ps, function(a, b) if Rank(a, id) ~= Rank(b, id) then return Rank(a, id) < Rank(b, id) end return a < b end)
+			local bank = c.bank[id] or 0   -- what this character has in its bank covers its best claims first
+			for _, p in ipairs(ps) do
+				local b = math.min(bank, per[p])
+				bank = bank - b
+				if per[p] - b > 0 then table.insert(claims, { id = id, prof = p, rank = Rank(p, id), mine = true, amount = per[p] - b }) end
+			end
+		end
+	end
 	local wants = ns.AccountWants()
 	for key, profs in pairs(wants) do
 		if key ~= me then
 			for prof, items in pairs(profs) do
 				local to, toKey = ns.MailRecipient(prof)
-				if typedFor[prof] then
-					-- a typed name takes over the profession: only that character's own needs count (a
-					-- friend's come from their CowCraft below)
-					if toKey == key then
-						for id, q in pairs(items) do give(to, toKey, id, q, prof .. " leveling") end
+				local name, nameKey = ns.CharMailName(key), key
+				-- a typed name takes over the profession: only that character's own needs count (a friend's
+				-- come from their CowCraft below)
+				if typedFor[prof] then name, nameKey = (toKey == key) and to or nil, toKey end
+				if name then
+					for id, q in pairs(items) do
+						if avail[id] then table.insert(claims, { id = id, prof = prof, rank = Rank(prof, id), to = name, key = nameKey, amount = q }) end
 					end
-				else
-					local name = ns.CharMailName(key)
-					for id, q in pairs(items) do give(name, key, id, q, prof .. " leveling") end
 				end
 			end
+		end
+	end
+	table.sort(claims, function(a, b)
+		if a.rank ~= b.rank then return a.rank < b.rank end
+		if (a.mine or false) ~= (b.mine or false) then return a.mine == true end
+		if a.id ~= b.id then return a.id < b.id end
+		return (a.to or "") < (b.to or "")
+	end)
+	for _, cl in ipairs(claims) do
+		if cl.mine then
+			local keep = math.min(avail[cl.id] or 0, cl.amount)
+			if keep > 0 then
+				avail[cl.id] = avail[cl.id] - keep
+				local kk = ns.mailKept[cl.id] or { n = 0, ps = {} }
+				kk.n = kk.n + keep
+				kk.ps[cl.prof] = true
+				ns.mailKept[cl.id] = kk
+			end
+		else
+			give(cl.to, cl.key, cl.id, cl.amount, cl.prof .. " leveling")
+		end
+	end
+	for _, kk in pairs(ns.mailKept) do
+		if kk.ps then
+			local ps = {}
+			for p in pairs(kk.ps) do table.insert(ps, p) end
+			table.sort(ps)
+			kk.why = "your own " .. table.concat(ps, "/") .. " leveling"
 		end
 	end
 	-- 3. your alts' profitable crafts (your own characters always come before friends), when this character has no profitable use for it itself

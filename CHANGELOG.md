@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.13
+- Raw materials that feed a material you need are no longer called spare. If a step needs Bronze Bars and you can smelt, your Tin and Copper Ore (and Tin/Copper Bars) are kept, withdrawn with the step's mats, and stay off the sell and post lists. Same for cloth behind bolts (Linen, Wool, Silk, Mageweave, Runecloth), hides and salt behind cured hides, and lighter leather behind heavier leather.
+- Works for any recipe your characters have opened a profession window for, not just the built-in chains, and only counts what you still have to make (bars you already own come off first).
+- If the smelter or tailor is an alt, the raw material is kept for that alt instead.
+- /cc why and the bank panel say "you make Tin Bar from it, for your current guide step". The missing-mats list doesn't double up (ore isn't listed as missing on top of the bars).
+
 ## 1.0.12
 Two more from Ruga.
 - Buy missing mats also lists the step's mats you already have and where they are (bags, bank, an alt). When nothing is missing you get a "Nothing to buy" window showing what was counted, instead of a chat line.

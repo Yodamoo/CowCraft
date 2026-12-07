@@ -685,7 +685,7 @@ local function ViewMats()
 	local missing, missCost = {}, 0
 	for id, n in pairs(a.need) do
 		local nowAmt = 0
-		for _, use in ipairs(n.uses) do if use.now then nowAmt = nowAmt + use.amount end end
+		for _, use in ipairs(n.uses) do if use.now and not use.via then nowAmt = nowAmt + use.amount end end -- raw mats behind a bar aren't "missing"
 		local have = ns.Owned(id)
 		if nowAmt > have then
 			table.insert(missing, { id = id, miss = nowAmt - have })

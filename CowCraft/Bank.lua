@@ -252,7 +252,11 @@ function ns.BagReasons()
 			end
 			tag = "bank"
 		elseif not a.relevant(id) then why, tag = "not for this character's professions: CowCraft leaves it to you (mail it to the alt that uses it)", "mail"
-		elseif now[id] then why, tag = "needed for your current guide step", "now"
+		elseif now[id] then
+			local via
+			for _, u in ipairs(a.need[id] and a.need[id].uses or {}) do if u.now and u.via then via = u.via break end end
+			why = via and ("you make " .. ns.ItemName(via) .. " from it, for your current guide step") or "needed for your current guide step"
+			tag = "now"
 		elseif skill[id] then why, tag = "for " .. (skillWhy[id] or "a skill-up recipe") .. ", a skill-up you can make now", "craft"
 		elseif craft[id] then why, tag = "craft it into something worth more (Sell tab tip)", "craft"
 		elseif gold[id] then why, tag = "for a 'Make gold' craft in the crafting panel", "craft"

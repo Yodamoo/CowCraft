@@ -587,7 +587,107 @@ local function BuildDemand()
 			end
 		end
 	end
+	ns.ExpandChains(need)
 	return need
+end
+
+-- Material chains: what a needed material is made from (ore -> bar -> bronze, cloth -> bolt,
+-- hide -> cured hide, light -> medium -> heavy leather). Used only when one of your characters
+-- has the profession that makes it; recipes your characters have recorded are added too.
+ns.CHAINS = {
+	[2840] = { "Mining", 1, { { 2770, 1 } } },             -- Copper Bar <- Copper Ore
+	[3576] = { "Mining", 1, { { 2771, 1 } } },             -- Tin Bar <- Tin Ore
+	[2841] = { "Mining", 2, { { 2840, 1 }, { 3576, 1 } } }, -- Bronze Bar (2) <- Copper Bar + Tin Bar
+	[2842] = { "Mining", 1, { { 2775, 1 } } },             -- Silver Bar
+	[3575] = { "Mining", 1, { { 2772, 1 } } },             -- Iron Bar
+	[3577] = { "Mining", 1, { { 2776, 1 } } },             -- Gold Bar
+	[3859] = { "Mining", 1, { { 3575, 1 }, { 3857, 1 } } }, -- Steel Bar <- Iron Bar + Coal
+	[3860] = { "Mining", 1, { { 3858, 1 } } },             -- Mithril Bar
+	[6037] = { "Mining", 1, { { 7911, 1 } } },             -- Truesilver Bar
+	[12359] = { "Mining", 1, { { 10620, 1 } } },           -- Thorium Bar
+	[2996] = { "Tailoring", 1, { { 2589, 2 } } },          -- Bolt of Linen Cloth
+	[2997] = { "Tailoring", 1, { { 2592, 3 } } },          -- Bolt of Woolen Cloth
+	[4305] = { "Tailoring", 1, { { 4306, 4 } } },          -- Bolt of Silk Cloth
+	[4339] = { "Tailoring", 1, { { 4338, 5 } } },          -- Bolt of Mageweave
+	[14048] = { "Tailoring", 1, { { 14047, 5 } } },        -- Bolt of Runecloth
+	[2318] = { "Leatherworking", 1, { { 2934, 3 } } },     -- Light Leather <- Ruined Leather Scraps
+	[2319] = { "Leatherworking", 1, { { 2318, 4 } } },     -- Medium Leather <- Light Leather
+	[4234] = { "Leatherworking", 1, { { 2319, 5 } } },     -- Heavy Leather <- Medium Leather
+	[4231] = { "Leatherworking", 1, { { 783, 1 }, { 4289, 1 } } },  -- Cured Light Hide
+	[4233] = { "Leatherworking", 1, { { 4232, 1 }, { 4289, 1 } } }, -- Cured Medium Hide
+	[4236] = { "Leatherworking", 1, { { 4235, 1 }, { 4289, 1 } } }, -- Cured Heavy Hide
+	[8172] = { "Leatherworking", 1, { { 8169, 1 }, { 8150, 1 } } }, -- Cured Thick Hide
+}
+
+-- need[id].uses gain the raw mats behind each needed material you don't have enough of, carrying the
+-- same character, profession, step and "now" flag (so withdraw, keep and sell all follow the chain).
+function ns.ExpandChains(need)
+	local function canon(p) return ns.CanonicalProf and ns.CanonicalProf(p) or p end
+	local profChars, producers = {}, {}
+	for _, key in ipairs(ns.Chars()) do
+		local c = ns.db.chars[key]
+		for prof in pairs(c.profs or {}) do
+			local cp = canon(prof)
+			profChars[cp] = profChars[cp] or {}
+			if key == ns.charKey then table.insert(profChars[cp], 1, key) else table.insert(profChars[cp], key) end
+		end
+		for prof, r in pairs(c.recipes or {}) do
+			for _, rec in pairs(r.list or {}) do
+				if rec.out and not rec.unlearned and rec.mats and #rec.mats > 0 and not producers[rec.out] then
+					producers[rec.out] = { prof = canon(prof), made = rec.made or 1, mats = rec.mats }
+				end
+			end
+		end
+	end
+	for out, ch in pairs(ns.CHAINS) do
+		if profChars[ch[1]] then producers[out] = { prof = ch[1], made = ch[2], mats = ch[3] } end
+	end
+	local function has(key, prof)
+		for _, k in ipairs(profChars[prof] or {}) do if k == key then return true end end
+		return false
+	end
+	local queue, seen = {}, {}
+	for id in pairs(need) do table.insert(queue, { id = id, depth = 0 }) end
+	local qi = 0
+	while qi < #queue do
+		qi = qi + 1
+		local q = queue[qi]
+		local e, pr = need[q.id], producers[q.id]
+		-- uses added after an item was expanded (Iron Bar for Steel Bar) are expanded on a later visit
+		if e and pr and q.depth < 4 and #e.uses > (seen[q.id] or 0) then
+			local from = (seen[q.id] or 0) + 1
+			seen[q.id] = #e.uses
+			local deficit = e.total - (ns.Owned(q.id) or 0)
+			if deficit > 0 then
+				local frac = deficit / e.total
+				local uses = {}
+				for i = from, #e.uses do table.insert(uses, e.uses[i]) end
+				for _, u in ipairs(uses) do
+					local crafts = math.ceil(u.amount * frac / (pr.made or 1))
+					if crafts > 0 then
+						-- the character who would make it: the one using it if they have the profession,
+						-- else (you or) an alt who does (it's not "for now" then)
+						local key, name, prof, now = u.key, u.name, u.prof, u.now
+						if not has(u.key, pr.prof) then
+							key = profChars[pr.prof][1]
+							local c = ns.db.chars[key]
+							name, prof, now = c and c.name or key, pr.prof, false
+						end
+						for _, m in ipairs(pr.mats) do
+							if m[1] ~= q.id then
+								local amt = crafts * m[2]
+								local f = need[m[1]] or { total = 0, uses = {} }
+								f.total = f.total + amt
+								table.insert(f.uses, { key = key, name = name, prof = prof, skill = u.skill, step = u.step, amount = amt, now = now, via = q.id })
+								need[m[1]] = f
+								table.insert(queue, { id = m[1], depth = q.depth + 1 })
+							end
+						end
+					end
+				end
+			end
+		end
+	end
 end
 
 -- Material ids: everything in a guide, in a scanned recipe, or a Trade Goods item anyone owns

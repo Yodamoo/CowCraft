@@ -177,7 +177,7 @@ local function NetWants()
 	local need = ns.BuildDemand()
 	local want = {}
 	for id, n in pairs(need) do
-		local left = n.total - (ns.Owned(id) or 0)
+		local left = (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and 0 or (n.total - (ns.Owned(id) or 0))
 		if left > 0 then
 			-- hand the shortfall to the uses in order: current steps first
 			local uses = {}
@@ -341,7 +341,8 @@ function ns.PlanMail()
 	for _, st in ipairs(stacks) do
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
-		if ns.IsMaterialItem(id) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
+		-- vendor-bought mats (thread, vials, flux, ...) are never mailed: everyone buys their own
+		if ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
 			avail[id] = (avail[id] or 0) + st.count
 			slots[id] = slots[id] or {}
 			table.insert(slots[id], st)

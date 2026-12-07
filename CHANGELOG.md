@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.30
+- Mail mats never mails vendor-bought mats (thread, vials, flux, dyes, salt, spices, coal, ink and the rest of the vendor list), the same as buying, selling and posting already skip them: everyone buys their own. They're also left out of the needs your CowCraft shares with friends.
+
 ## 1.0.29
 From Ruga:
 - Mail now fills in full Forever names (first name and surname), since mail needs both. Works for your alts, friends, guildmates and group members.

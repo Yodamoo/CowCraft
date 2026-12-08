@@ -675,7 +675,26 @@ local function ReagentNeed(prof)
 			if crafts > 0 and (not cur or crafts > cur.crafts) then perRecipe[u.rid] = { mats = u.rec.mats or {}, crafts = crafts } end
 		end
 	end
-	for _, r in pairs(perRecipe) do add(r.mats, r.crafts) end
+	local tipNeed = {}
+	for _, r in pairs(perRecipe) do
+		for _, m in ipairs(r.mats) do
+			if isVendor(m[1]) then tipNeed[m[1]] = (tipNeed[m[1]] or 0) + m[2] * r.crafts end
+		end
+	end
+	-- the same recipes the crafting panel and the bank's Withdraw use: known Skill up recipes (orange /
+	-- yellow, crafts to cover the points to the cap) and Make gold recipes, as many as this character's
+	-- own mats allow. Make gold and craft-to-sell tips overlap: the larger counts.
+	if ns.SkillNeed then
+		for id, n in pairs((ns.SkillNeed(prof))) do
+			if isVendor(id) then need[id] = (need[id] or 0) + n end
+		end
+	end
+	if ns.GoldNeed then
+		for id, n in pairs(ns.GoldNeed(a, prof)) do
+			if isVendor(id) then tipNeed[id] = math.max(tipNeed[id] or 0, n) end
+		end
+	end
+	for id, n in pairs(tipNeed) do need[id] = (need[id] or 0) + n end
 	for id in pairs(need) do if not isVendor(id) then need[id] = nil end end
 	return need
 end

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.56
+
+- Fix: "Buy vendor reagents" (craft panel and merchant button) now also buys for the crafting panel's Skill up and Make gold recipes, not only the guide's current step. Before, a Skill up line like "Soothing Turtle Bisque (needs 22 Soothing Spices from a vendor)" got "nothing to buy here". It still never buys more than the other mats you own can use.
+
+Cross-checked: the button now uses the same Skill up / Make gold amounts as the bank's Withdraw, so the two agree. Bought vendor mats stay covered by the 2-stack keep (not sold, never mailed). Cross-panel test (t65) 0 mismatches; new test t71 reproduces the Soothing Spices case.
+
 ## 1.0.55
 
 Leveling stock by tier (Bob's rule 1):

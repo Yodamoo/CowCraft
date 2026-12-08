@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.53
+
+- Lockboxes are never mailed to a rogue who can't open them yet, and never sold. Order now: open it here if you can; else a rogue who can open it now and still gets skill from it; else any rogue who can open it now (yours first at each step). If nobody you know can open it, it's kept: "Deposit spare mats" and "Deposit all mats" put it in the bank, and Clear out sends it on as soon as a rogue (yours or a friend's) can open it. It shows "waiting for a rogue who can open it" in the mail panel and `/cc item`.
+- Cross-checked: Deposit, Deposit all, Clear out, Mail mats, Post my sell list and the vendor button all read the same lockbox rule; a waiting lockbox is never posted or vendored. Lockbox, cross-panel and all earlier tests pass.
+
 ## 1.0.52
 
 - Friends share what they know about each other. Each CowCraft now also sends the professions (with the time they were true) and the recipes each of its characters knows, and passes on what it heard about other friends: if Ruga is offline but Bertha saw Ruga's recipes, Bertha's CowCraft tells you. Newest information wins, and it's only passed on with the normal 10-minute update, so nothing loops or spams. `/cc share` shows how many recipes each friend knows.

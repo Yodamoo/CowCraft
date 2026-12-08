@@ -319,7 +319,8 @@ function ns.PlanDepositAll()
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
-		if (CratesWait(crateWhy, st) or ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later") or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not ns.CRATES[id] and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
+		if (CratesWait(crateWhy, st) or ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later")
+			or (ns.LockboxVerdict and not ns.MageScroll(id) and ns.LockboxVerdict(id, st.bag, st.slot) == "later") or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not ns.CRATES[id] and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
 		end
 	end

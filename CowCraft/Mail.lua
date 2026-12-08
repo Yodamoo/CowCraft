@@ -642,9 +642,8 @@ end
 --   "alt"/"friend": a rogue who can open it now AND still gets skill from it (Lockpicking below the
 --            box's skill + 75, green per the Forever guides), else any rogue who can open it now
 --            (your own before friends' at each step)
---   "later"  nobody can open it yet but this character is a rogue who will: it waits in the bank
---   "alt"/"friend": else a rogue who will open it later (closest first, yours first)
---   "sell"   no rogue you know
+--   "later"  nobody you know can open it yet: it waits in the bank until someone can (never mailed
+--            to a rogue who can't open it, never sold)
 -- A typed "Lockboxes" recipient wins.
 local LOCK_GAIN = 75
 function ns.LockboxVerdict(id, bag, slot, now)
@@ -686,11 +685,9 @@ function ns.LockboxVerdict(id, bag, slot, now)
 	if r then return ret(r, "lockbox to open, with a skill-up") end
 	r = pick(function(x) return x.lp >= need end, function(x, y) return x.lp > y.lp end)
 	if r then return ret(r, "lockbox to open") end
-	local c = ns.db.chars[me]
-	if c and c.class == "ROGUE" then return "later", nil, me, "nobody can open it yet: this rogue will (" .. what .. ")" end
-	r = pick(function() return true end, function(x, y) return x.lp > y.lp end)
-	if r then return ret(r, "lockbox for later") end
-	return "sell", nil, nil, "no rogue you know: sell it"
+	-- nobody can open it now: keep it (in the bank) until a rogue can; never mailed to a rogue who
+	-- can't open it yet, never sold (Bob 2026-12-08)
+	return "later", nil, me, "waiting for a rogue who can open it (" .. what .. ")"
 end
 
 -- What happens with a recipe (Bob 2026-12-08): "here" (learn it now), "later" (this character, but

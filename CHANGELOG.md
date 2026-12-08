@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.58
+
+Pick your leveling route per character (Bob's choice):
+
+- Wowhead's profession pages have two plans: "Tried & Tested in Forever" (what CowCraft has always used) and the newer calculated "Easiest" planner (marked experimental by Wowhead). CowCraft now has both for all 8 crafting professions: Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring, Cooking and First Aid, copied from skill 1, level 60, separately for Alliance and Horde (some recipes come from faction vendors).
+- Each character picks one with the new "Route" button on the Guide tab, or `/cc route easiest|tested [character]` (`/cc route` lists everyone). Default stays Tried & Tested. Mining's smelting and the gathering professions have no Easiest plan on Wowhead, so they don't change.
+- Easiest needs fewer crafts (Leatherworking: about 328 vs 421) but Wowhead says it hasn't been played in Forever yet and doesn't know prices. Some of its recipes need reputation (Girdle of the Dawn: Argent Dawn; Heavy Timbermaw Belt: Timbermaw Hold).
+- Why Bertha saw Gem-studded Leather Belts: that's the Tried & Tested route (160-190). The Easiest planner uses Heavy Armor Kit / Frost Leather Cloak there instead.
+
+Cross-checked: every system reads the character's route through one function (ns.GuideFor), so the Guide tab, Overview status, Leveling mats, bank Withdraw/Deposit/Clear out, Mail (own and alts' leveling needs, friends' needs we share), AH shopping lists, vendor reagent button, Sell advice and tier keeping all follow it. Mats on either route count as belonging to that profession for the profession filter. Test t72 checks all 258 Easiest steps (continuous 1-300, recipe, mats, names) and that demand, shopping and mail change with the route.
+
 ## 1.0.57
 
 - Fix: "Buy vendor reagents" offered 756 Simple Wood for the Basic Campfire Kit. Make gold recipes made only from vendor mats (nothing of your own goes in) are no longer counted, so the button, like the crafting panel's Make gold list, only buys vendor mats your own mats can use.

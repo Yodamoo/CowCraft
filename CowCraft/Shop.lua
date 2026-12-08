@@ -10,7 +10,7 @@ local function CapPct() return ns.db.settings.capPct or 150 end
 -- items still missing (across all your characters) for this step or the whole route
 function ns.BuyList(key, prof, all)
 	local c = ns.db.chars[key]
-	local g = ns.CRAFT_GUIDES[prof]
+	local g = ns.GuideFor(prof, key)
 	local pr = c and c.profs[prof]
 	if not g or not pr then return {} end
 	local first = ns.StepIndex(g.steps, pr.skill)

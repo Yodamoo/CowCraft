@@ -114,7 +114,7 @@ local function SkillNeed(only)
 		local capped = p.max and p.max < 300 and p.skill >= p.max
 		local live = (not capped) and p.skill < 300 and ns.LiveRecipes(ns.charKey, prof)
 		if live and #live > 0 then
-			local g = ns.CRAFT_GUIDES[prof]
+			local g = ns.GuideFor(prof)
 			local i = g and ns.StepIndex(g.steps, p.skill)
 			local stepName = i and g.steps[i].name
 			local points = (p.max or 300) - p.skill

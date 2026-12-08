@@ -1,0 +1,6338 @@
+{
+"leatherworking": {
+"title": "WoW Forever Leatherworking Leveling Guide 1-300",
+"guide": "Easiest\nSteps\nShopping list\nHistory\n\nFro",
+"Alliance": [
+{
+"k": "craft",
+"f": 1,
+"t": 40,
+"n": "Light Armor Kit",
+"s": 2152,
+"i": null,
+"m": [
+[
+2318,
+41,
+"Light Leather"
+]
+],
+"src": "Trainer",
+"c": 41,
+"safe": 43
+},
+{
+"k": "craft",
+"f": 40,
+"t": 59,
+"n": "Cured Light Hide",
+"s": 3816,
+"i": null,
+"m": [
+[
+783,
+21,
+"Light Hide"
+],
+[
+4289,
+21,
+"Salt"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 21,
+"safe": 24
+},
+{
+"k": "craft",
+"f": 59,
+"t": 75,
+"n": "Embossed Leather Gloves",
+"s": 3756,
+"i": null,
+"m": [
+[
+2318,
+48,
+"Light Leather"
+],
+[
+2320,
+32,
+"Coarse Thread"
+]
+],
+"src": "Trainer \u2022 150",
+"c": 16,
+"safe": 17
+},
+{
+"k": "craft",
+"f": 75,
+"t": 98,
+"n": "Cured Medium Hide",
+"s": 3817,
+"i": null,
+"m": [
+[
+4232,
+26,
+"Medium Hide"
+],
+[
+4289,
+26,
+"Salt"
+]
+],
+"src": "Trainer \u2022 2",
+"c": 26,
+"safe": 29
+},
+{
+"k": "craft",
+"f": 98,
+"t": 105,
+"n": "Gray Leather Boots",
+"s": 2167,
+"i": null,
+"m": [
+[
+2319,
+28,
+"Medium Leather"
+],
+[
+2321,
+14,
+"Fine Thread"
+],
+[
+4340,
+7,
+"Gray Dye"
+]
+],
+"src": "Trainer \u2022 350",
+"c": 7,
+"safe": 8
+},
+{
+"k": "craft",
+"f": 105,
+"t": 125,
+"n": "Nimble Leather Gloves",
+"s": 9074,
+"i": null,
+"m": [
+[
+2457,
+20,
+"Elixir of Minor Agility"
+],
+[
+2319,
+120,
+"Medium Leather"
+],
+[
+2321,
+20,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 20,
+"safe": 21
+},
+{
+"k": "craft",
+"f": 125,
+"t": 139,
+"n": "Cured Heavy Hide",
+"s": 3818,
+"i": null,
+"m": [
+[
+4235,
+14,
+"Heavy Hide"
+],
+[
+4289,
+42,
+"Salt"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 14,
+"safe": 16
+},
+{
+"k": "craft",
+"f": 139,
+"t": 154,
+"n": "Heavy Armor Kit",
+"s": 3780,
+"i": null,
+"m": [
+[
+4234,
+85,
+"Heavy Leather"
+],
+[
+2321,
+17,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 750",
+"c": 17,
+"safe": 20
+},
+{
+"k": "craft",
+"f": 154,
+"t": 164,
+"n": "Raptor Hide Belt",
+"s": 4097,
+"i": null,
+"m": [
+[
+4461,
+40,
+"Raptor Hide"
+],
+[
+4234,
+40,
+"Heavy Leather"
+],
+[
+2321,
+20,
+"Fine Thread"
+]
+],
+"src": "Vendor \u2022 Androd Fadran, Arathi Highlands \u2022 25",
+"c": 10,
+"safe": 11
+},
+{
+"k": "craft",
+"f": 164,
+"t": 175,
+"n": "Frost Leather Cloak",
+"s": 9198,
+"i": null,
+"m": [
+[
+4234,
+66,
+"Heavy Leather"
+],
+[
+7067,
+22,
+"Elemental Earth"
+],
+[
+7070,
+22,
+"Elemental Water"
+],
+[
+2321,
+22,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 20",
+"c": 11,
+"safe": null
+},
+{
+"k": "craft",
+"f": 175,
+"t": 200,
+"n": "Thick Armor Kit",
+"s": 10487,
+"i": null,
+"m": [
+[
+4304,
+125,
+"Thick Leather"
+],
+[
+4291,
+25,
+"Silken Thread"
+]
+],
+"src": "Trainer \u2022 20",
+"c": 25,
+"safe": 26
+},
+{
+"k": "craft",
+"f": 200,
+"t": 211,
+"n": "Nightscape Headband",
+"s": 10507,
+"i": null,
+"m": [
+[
+4304,
+75,
+"Thick Leather"
+],
+[
+4291,
+30,
+"Silken Thread"
+]
+],
+"src": "Trainer \u2022 30",
+"c": 15,
+"safe": 19
+},
+{
+"k": "craft",
+"f": 211,
+"t": 225,
+"n": "Nightscape Boots",
+"s": 10558,
+"i": null,
+"m": [
+[
+4304,
+224,
+"Thick Leather"
+],
+[
+8343,
+28,
+"Heavy Silken Thread"
+]
+],
+"src": "Trainer \u2022 45",
+"c": 14,
+"safe": null
+},
+{
+"k": "craft",
+"f": 225,
+"t": 235,
+"n": "Rugged Armor Kit",
+"s": 19058,
+"i": null,
+"m": [
+[
+8170,
+65,
+"Rugged Leather"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 13,
+"safe": 16
+},
+{
+"k": "craft",
+"f": 235,
+"t": 267,
+"n": "Wicked Leather Gauntlets",
+"s": 19049,
+"i": null,
+"m": [
+[
+8170,
+296,
+"Rugged Leather"
+],
+[
+2325,
+37,
+"Black Dye"
+],
+[
+14341,
+37,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Leonard Porter, Western Plaguelands \u2022 1275",
+"c": 37,
+"safe": 42
+},
+{
+"k": "craft",
+"f": 267,
+"t": 285,
+"n": "Runic Leather Headband",
+"s": 19082,
+"i": null,
+"m": [
+[
+8170,
+252,
+"Rugged Leather"
+],
+[
+14047,
+180,
+"Runecloth"
+],
+[
+14341,
+18,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Jase Farlane, Eastern Plaguelands \u2022 220",
+"c": 18,
+"safe": null
+},
+{
+"k": "craft",
+"f": 285,
+"t": 292,
+"n": "Scalegut Clenchers",
+"s": 1297132,
+"i": null,
+"m": [
+[
+15408,
+35,
+"Heavy Scorpid Scale"
+],
+[
+12810,
+21,
+"Enchanted Leather"
+],
+[
+7078,
+21,
+"Essence of Fire"
+],
+[
+14341,
+42,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Aendel Windspear, Silithus \u2022 675",
+"c": 7,
+"safe": 8
+},
+{
+"k": "craft",
+"f": 292,
+"t": 299,
+"n": "Scalegut Belt",
+"s": 1297133,
+"i": null,
+"m": [
+[
+15408,
+63,
+"Heavy Scorpid Scale"
+],
+[
+12810,
+27,
+"Enchanted Leather"
+],
+[
+7078,
+27,
+"Essence of Fire"
+],
+[
+14341,
+54,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Aendel Windspear, Silithus \u2022 675",
+"c": 9,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 299,
+"t": 300,
+"n": "Runic Leather Headband",
+"s": 19082,
+"i": null,
+"m": [
+[
+8170,
+28,
+"Rugged Leather"
+],
+[
+14047,
+20,
+"Runecloth"
+],
+[
+14341,
+2,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Jase Farlane, Eastern Plaguelands \u2022 220",
+"c": 2,
+"safe": 7
+}
+],
+"Horde": [
+{
+"k": "craft",
+"f": 1,
+"t": 40,
+"n": "Light Armor Kit",
+"s": 2152,
+"i": null,
+"m": [
+[
+2318,
+41,
+"Light Leather"
+]
+],
+"src": "Trainer",
+"c": 41,
+"safe": 43
+},
+{
+"k": "craft",
+"f": 40,
+"t": 59,
+"n": "Cured Light Hide",
+"s": 3816,
+"i": null,
+"m": [
+[
+783,
+21,
+"Light Hide"
+],
+[
+4289,
+21,
+"Salt"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 21,
+"safe": 24
+},
+{
+"k": "craft",
+"f": 59,
+"t": 75,
+"n": "Embossed Leather Gloves",
+"s": 3756,
+"i": null,
+"m": [
+[
+2318,
+48,
+"Light Leather"
+],
+[
+2320,
+32,
+"Coarse Thread"
+]
+],
+"src": "Trainer \u2022 150",
+"c": 16,
+"safe": 17
+},
+{
+"k": "craft",
+"f": 75,
+"t": 98,
+"n": "Cured Medium Hide",
+"s": 3817,
+"i": null,
+"m": [
+[
+4232,
+26,
+"Medium Hide"
+],
+[
+4289,
+26,
+"Salt"
+]
+],
+"src": "Trainer \u2022 2",
+"c": 26,
+"safe": 29
+},
+{
+"k": "craft",
+"f": 98,
+"t": 105,
+"n": "Gray Leather Boots",
+"s": 2167,
+"i": null,
+"m": [
+[
+2319,
+28,
+"Medium Leather"
+],
+[
+2321,
+14,
+"Fine Thread"
+],
+[
+4340,
+7,
+"Gray Dye"
+]
+],
+"src": "Trainer \u2022 350",
+"c": 7,
+"safe": 8
+},
+{
+"k": "craft",
+"f": 105,
+"t": 125,
+"n": "Nimble Leather Gloves",
+"s": 9074,
+"i": null,
+"m": [
+[
+2457,
+20,
+"Elixir of Minor Agility"
+],
+[
+2319,
+120,
+"Medium Leather"
+],
+[
+2321,
+20,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 20,
+"safe": 21
+},
+{
+"k": "craft",
+"f": 125,
+"t": 139,
+"n": "Cured Heavy Hide",
+"s": 3818,
+"i": null,
+"m": [
+[
+4235,
+14,
+"Heavy Hide"
+],
+[
+4289,
+42,
+"Salt"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 14,
+"safe": 16
+},
+{
+"k": "craft",
+"f": 139,
+"t": 155,
+"n": "Heavy Armor Kit",
+"s": 3780,
+"i": null,
+"m": [
+[
+4234,
+95,
+"Heavy Leather"
+],
+[
+2321,
+19,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 750",
+"c": 19,
+"safe": 22
+},
+{
+"k": "craft",
+"f": 155,
+"t": 175,
+"n": "Frost Leather Cloak",
+"s": 9198,
+"i": null,
+"m": [
+[
+4234,
+120,
+"Heavy Leather"
+],
+[
+7067,
+40,
+"Elemental Earth"
+],
+[
+7070,
+40,
+"Elemental Water"
+],
+[
+2321,
+40,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 20",
+"c": 20,
+"safe": null
+},
+{
+"k": "craft",
+"f": 175,
+"t": 200,
+"n": "Thick Armor Kit",
+"s": 10487,
+"i": null,
+"m": [
+[
+4304,
+125,
+"Thick Leather"
+],
+[
+4291,
+25,
+"Silken Thread"
+]
+],
+"src": "Trainer \u2022 20",
+"c": 25,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 200,
+"t": 211,
+"n": "Nightscape Headband",
+"s": 10507,
+"i": null,
+"m": [
+[
+4304,
+75,
+"Thick Leather"
+],
+[
+4291,
+30,
+"Silken Thread"
+]
+],
+"src": "Trainer \u2022 30",
+"c": 15,
+"safe": 19
+},
+{
+"k": "craft",
+"f": 211,
+"t": 225,
+"n": "Nightscape Boots",
+"s": 10558,
+"i": null,
+"m": [
+[
+4304,
+224,
+"Thick Leather"
+],
+[
+8343,
+28,
+"Heavy Silken Thread"
+]
+],
+"src": "Trainer \u2022 45",
+"c": 14,
+"safe": null
+},
+{
+"k": "craft",
+"f": 225,
+"t": 235,
+"n": "Rugged Armor Kit",
+"s": 19058,
+"i": null,
+"m": [
+[
+8170,
+65,
+"Rugged Leather"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 13,
+"safe": 16
+},
+{
+"k": "craft",
+"f": 235,
+"t": 265,
+"n": "Wicked Leather Gauntlets",
+"s": 19049,
+"i": null,
+"m": [
+[
+8170,
+264,
+"Rugged Leather"
+],
+[
+2325,
+33,
+"Black Dye"
+],
+[
+14341,
+33,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Werg Thickblade, Tirisfal Glades \u2022 120",
+"c": 33,
+"safe": 36
+},
+{
+"k": "craft",
+"f": 265,
+"t": 290,
+"n": "Heavy Timbermaw Belt",
+"s": 23628,
+"i": null,
+"m": [
+[
+8170,
+300,
+"Rugged Leather"
+],
+[
+7076,
+75,
+"Essence of Earth"
+],
+[
+12803,
+75,
+"Living Essence"
+],
+[
+14341,
+25,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Meilosh, Felwood \u2022 2964",
+"c": 25,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 290,
+"t": 299,
+"n": "Scalegut Belt",
+"s": 1297133,
+"i": null,
+"m": [
+[
+15408,
+77,
+"Heavy Scorpid Scale"
+],
+[
+12810,
+33,
+"Enchanted Leather"
+],
+[
+7078,
+33,
+"Essence of Fire"
+],
+[
+14341,
+66,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Aendel Windspear, Silithus \u2022 675",
+"c": 11,
+"safe": 15
+},
+{
+"k": "craft",
+"f": 299,
+"t": 300,
+"n": "Heavy Timbermaw Belt",
+"s": 23628,
+"i": null,
+"m": [
+[
+8170,
+36,
+"Rugged Leather"
+],
+[
+7076,
+9,
+"Essence of Earth"
+],
+[
+12803,
+9,
+"Living Essence"
+],
+[
+14341,
+3,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Meilosh, Felwood \u2022 2964",
+"c": 3,
+"safe": 7
+}
+]
+},
+"alchemy": {
+"title": "WoW Forever Alchemy Leveling Guide 1-300",
+"guide": "Easiest\nSteps\nShopping list\nHistory\n\nFro",
+"Alliance": [
+{
+"k": "craft",
+"f": 1,
+"t": 12,
+"n": "Minor Arcane Elixir",
+"s": 1245246,
+"i": null,
+"m": [
+[
+2447,
+11,
+"Peacebloom"
+],
+[
+3371,
+11,
+"Empty Vial"
+]
+],
+"src": "Trainer",
+"c": 11,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 12,
+"t": 62,
+"n": "Elixir of Minor Defense",
+"s": 7183,
+"i": null,
+"m": [
+[
+765,
+50,
+"Silverleaf"
+],
+[
+2447,
+50,
+"Peacebloom"
+],
+[
+3371,
+50,
+"Empty Vial"
+]
+],
+"src": "Trainer",
+"c": 50,
+"safe": 51
+},
+{
+"k": "craft",
+"f": 62,
+"t": 95,
+"n": "Lesser Discolored Healing Potion",
+"s": 1244645,
+"i": null,
+"m": [
+[
+3371,
+34,
+"Empty Vial"
+],
+[
+2450,
+34,
+"Briarthorn"
+],
+[
+730,
+34,
+"Murloc Eye"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 34,
+"safe": 36
+},
+{
+"k": "craft",
+"f": 95,
+"t": 122,
+"n": "Elixir of Wisdom",
+"s": 3171,
+"i": null,
+"m": [
+[
+785,
+27,
+"Mageroyal"
+],
+[
+2450,
+54,
+"Briarthorn"
+],
+[
+3371,
+27,
+"Empty Vial"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 27,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 122,
+"t": 152,
+"n": "Lesser Mana Potion",
+"s": 3173,
+"i": null,
+"m": [
+[
+785,
+30,
+"Mageroyal"
+],
+[
+3820,
+30,
+"Stranglekelp"
+],
+[
+3371,
+30,
+"Empty Vial"
+]
+],
+"src": "Trainer \u2022 15",
+"c": 30,
+"safe": 32
+},
+{
+"k": "craft",
+"f": 152,
+"t": 162,
+"n": "Elixir of Lesser Defense",
+"s": 3177,
+"i": null,
+"m": [
+[
+3355,
+10,
+"Wild Steelbloom"
+],
+[
+3820,
+10,
+"Stranglekelp"
+],
+[
+3372,
+10,
+"Leaded Vial"
+]
+],
+"src": "Trainer \u2022 20",
+"c": 10,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 162,
+"t": 187,
+"n": "Mana Potion",
+"s": 3452,
+"i": null,
+"m": [
+[
+3820,
+25,
+"Stranglekelp"
+],
+[
+3356,
+25,
+"Kingsblood"
+],
+[
+3372,
+25,
+"Leaded Vial"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 25,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 187,
+"t": 212,
+"n": "Elixir of Agility",
+"s": 11449,
+"i": null,
+"m": [
+[
+3820,
+25,
+"Stranglekelp"
+],
+[
+3821,
+25,
+"Goldthorn"
+],
+[
+3372,
+25,
+"Leaded Vial"
+]
+],
+"src": "Trainer \u2022 65",
+"c": 25,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 212,
+"t": 227,
+"n": "Catseye Draught",
+"s": 12609,
+"i": null,
+"m": [
+[
+3821,
+15,
+"Goldthorn"
+],
+[
+3818,
+15,
+"Fadeleaf"
+],
+[
+3372,
+15,
+"Leaded Vial"
+]
+],
+"src": "Trainer \u2022 80",
+"c": 15,
+"safe": 17
+},
+{
+"k": "craft",
+"f": 227,
+"t": 232,
+"n": "Superior Discolored Healing Potion",
+"s": 1244648,
+"i": null,
+"m": [
+[
+8925,
+5,
+"Crystal Vial"
+],
+[
+8838,
+5,
+"Sungrass"
+],
+[
+730,
+5,
+"Murloc Eye"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 5,
+"safe": 5
+},
+{
+"k": "craft",
+"f": 232,
+"t": 257,
+"n": "Draught of Detect Undead",
+"s": 11460,
+"i": null,
+"m": [
+[
+8836,
+27,
+"Arthas' Tears"
+],
+[
+8925,
+27,
+"Crystal Vial"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 27,
+"safe": 29
+},
+{
+"k": "craft",
+"f": 257,
+"t": 272,
+"n": "Draught of Detect Demon",
+"s": 11478,
+"i": null,
+"m": [
+[
+8846,
+30,
+"Gromsblood"
+],
+[
+8925,
+15,
+"Crystal Vial"
+]
+],
+"src": "Trainer \u2022 140",
+"c": 15,
+"safe": 17
+},
+{
+"k": "craft",
+"f": 272,
+"t": 300,
+"n": "Major Discolored Healing Potion",
+"s": 1231583,
+"i": null,
+"m": [
+[
+8925,
+29,
+"Crystal Vial"
+],
+[
+13466,
+29,
+"Plaguebloom"
+],
+[
+730,
+29,
+"Murloc Eye"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 29,
+"safe": 31
+}
+],
+"Horde": [
+{
+"k": "craft",
+"f": 1,
+"t": 12,
+"n": "Minor Arcane Elixir",
+"s": 1245246,
+"i": null,
+"m": [
+[
+2447,
+11,
+"Peacebloom"
+],
+[
+3371,
+11,
+"Empty Vial"
+]
+],
+"src": "Trainer",
+"c": 11,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 12,
+"t": 62,
+"n": "Elixir of Minor Defense",
+"s": 7183,
+"i": null,
+"m": [
+[
+765,
+50,
+"Silverleaf"
+],
+[
+2447,
+50,
+"Peacebloom"
+],
+[
+3371,
+50,
+"Empty Vial"
+]
+],
+"src": "Trainer",
+"c": 50,
+"safe": 51
+},
+{
+"k": "craft",
+"f": 62,
+"t": 95,
+"n": "Lesser Discolored Healing Potion",
+"s": 1244645,
+"i": null,
+"m": [
+[
+3371,
+34,
+"Empty Vial"
+],
+[
+2450,
+34,
+"Briarthorn"
+],
+[
+730,
+34,
+"Murloc Eye"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 34,
+"safe": 36
+},
+{
+"k": "craft",
+"f": 95,
+"t": 122,
+"n": "Elixir of Wisdom",
+"s": 3171,
+"i": null,
+"m": [
+[
+785,
+27,
+"Mageroyal"
+],
+[
+2450,
+54,
+"Briarthorn"
+],
+[
+3371,
+27,
+"Empty Vial"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 27,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 122,
+"t": 152,
+"n": "Lesser Mana Potion",
+"s": 3173,
+"i": null,
+"m": [
+[
+785,
+30,
+"Mageroyal"
+],
+[
+3820,
+30,
+"Stranglekelp"
+],
+[
+3371,
+30,
+"Empty Vial"
+]
+],
+"src": "Trainer \u2022 15",
+"c": 30,
+"safe": 32
+},
+{
+"k": "craft",
+"f": 152,
+"t": 162,
+"n": "Elixir of Lesser Defense",
+"s": 3177,
+"i": null,
+"m": [
+[
+3355,
+10,
+"Wild Steelbloom"
+],
+[
+3820,
+10,
+"Stranglekelp"
+],
+[
+3372,
+10,
+"Leaded Vial"
+]
+],
+"src": "Trainer \u2022 20",
+"c": 10,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 162,
+"t": 187,
+"n": "Mana Potion",
+"s": 3452,
+"i": null,
+"m": [
+[
+3820,
+25,
+"Stranglekelp"
+],
+[
+3356,
+25,
+"Kingsblood"
+],
+[
+3372,
+25,
+"Leaded Vial"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 25,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 187,
+"t": 212,
+"n": "Elixir of Agility",
+"s": 11449,
+"i": null,
+"m": [
+[
+3820,
+25,
+"Stranglekelp"
+],
+[
+3821,
+25,
+"Goldthorn"
+],
+[
+3372,
+25,
+"Leaded Vial"
+]
+],
+"src": "Trainer \u2022 65",
+"c": 25,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 212,
+"t": 227,
+"n": "Catseye Draught",
+"s": 12609,
+"i": null,
+"m": [
+[
+3821,
+15,
+"Goldthorn"
+],
+[
+3818,
+15,
+"Fadeleaf"
+],
+[
+3372,
+15,
+"Leaded Vial"
+]
+],
+"src": "Trainer \u2022 80",
+"c": 15,
+"safe": 17
+},
+{
+"k": "craft",
+"f": 227,
+"t": 232,
+"n": "Superior Discolored Healing Potion",
+"s": 1244648,
+"i": null,
+"m": [
+[
+8925,
+5,
+"Crystal Vial"
+],
+[
+8838,
+5,
+"Sungrass"
+],
+[
+730,
+5,
+"Murloc Eye"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 5,
+"safe": 5
+},
+{
+"k": "craft",
+"f": 232,
+"t": 257,
+"n": "Draught of Detect Undead",
+"s": 11460,
+"i": null,
+"m": [
+[
+8836,
+27,
+"Arthas' Tears"
+],
+[
+8925,
+27,
+"Crystal Vial"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 27,
+"safe": 29
+},
+{
+"k": "craft",
+"f": 257,
+"t": 272,
+"n": "Draught of Detect Demon",
+"s": 11478,
+"i": null,
+"m": [
+[
+8846,
+30,
+"Gromsblood"
+],
+[
+8925,
+15,
+"Crystal Vial"
+]
+],
+"src": "Trainer \u2022 140",
+"c": 15,
+"safe": 17
+},
+{
+"k": "craft",
+"f": 272,
+"t": 300,
+"n": "Major Discolored Healing Potion",
+"s": 1231583,
+"i": null,
+"m": [
+[
+8925,
+29,
+"Crystal Vial"
+],
+[
+13466,
+29,
+"Plaguebloom"
+],
+[
+730,
+29,
+"Murloc Eye"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 29,
+"safe": 31
+}
+]
+},
+"blacksmithing": {
+"title": "WoW Forever Blacksmithing Leveling Guide 1-300",
+"guide": "Easiest\nSteps\nShopping list\nHistory\n\nFro",
+"Alliance": [
+{
+"k": "craft",
+"f": 1,
+"t": 28,
+"n": "Rough Sharpening Stone",
+"s": 2660,
+"i": null,
+"m": [
+[
+2835,
+29,
+"Rough Stone"
+]
+],
+"src": "Trainer",
+"c": 29,
+"safe": 32
+},
+{
+"k": "craft",
+"f": 28,
+"t": 61,
+"n": "Rough Grinding Stone",
+"s": 3320,
+"i": null,
+"m": [
+[
+2835,
+74,
+"Rough Stone"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 37,
+"safe": 40
+},
+{
+"k": "craft",
+"f": 61,
+"t": 69,
+"n": "Coarse Grinding Stone",
+"s": 3326,
+"i": null,
+"m": [
+[
+2836,
+24,
+"Coarse Stone"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 12,
+"safe": 16
+},
+{
+"k": "buy",
+"f": null,
+"t": null,
+"n": null,
+"s": null,
+"i": null,
+"m": [],
+"src": null,
+"c": null,
+"safe": null,
+"txt": "Buy a Blacksmith Hammer from a trade supplies vendor and keep it in your bags. 10"
+},
+{
+"k": "craft",
+"f": 69,
+"t": 80,
+"n": "Copper Chain Belt",
+"s": 2661,
+"i": null,
+"m": [
+[
+2840,
+72,
+"Copper Bar"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 12,
+"safe": 14
+},
+{
+"k": "craft",
+"f": 80,
+"t": 100,
+"n": "Rough Bronze Leggings",
+"s": 2668,
+"i": null,
+"m": [
+[
+2841,
+120,
+"Bronze Bar"
+]
+],
+"src": "Trainer \u2022 3",
+"c": 20,
+"safe": null
+},
+{
+"k": "craft",
+"f": 100,
+"t": 109,
+"n": "Heavy Sharpening Stone",
+"s": 2674,
+"i": null,
+"m": [
+[
+2838,
+13,
+"Heavy Stone"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 13,
+"safe": 17
+},
+{
+"k": "craft",
+"f": 109,
+"t": 125,
+"n": "Rough Bronze Leggings",
+"s": 2668,
+"i": null,
+"m": [
+[
+2841,
+96,
+"Bronze Bar"
+]
+],
+"src": "Trainer \u2022 3",
+"c": 16,
+"safe": 17
+},
+{
+"k": "craft",
+"f": 125,
+"t": 129,
+"n": "Iron Buckle",
+"s": 8768,
+"i": null,
+"m": [
+[
+3575,
+6,
+"Iron Bar"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 6,
+"safe": 9
+},
+{
+"k": "craft",
+"f": 129,
+"t": 140,
+"n": "Bronze Warhammer",
+"s": 9985,
+"i": null,
+"m": [
+[
+2841,
+88,
+"Bronze Bar"
+],
+[
+3466,
+11,
+"Strong Flux"
+],
+[
+2319,
+11,
+"Medium Leather"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 11,
+"safe": null
+},
+{
+"k": "craft",
+"f": 140,
+"t": 175,
+"n": "Green Iron Bracers",
+"s": 3501,
+"i": null,
+"m": [
+[
+3575,
+222,
+"Iron Bar"
+],
+[
+2605,
+37,
+"Green Dye"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 37,
+"safe": 40
+},
+{
+"k": "craft",
+"f": 175,
+"t": 182,
+"n": "Solid Sharpening Stone",
+"s": 9918,
+"i": null,
+"m": [
+[
+7912,
+10,
+"Solid Stone"
+]
+],
+"src": "Trainer \u2022 25",
+"c": 10,
+"safe": 15
+},
+{
+"k": "craft",
+"f": 182,
+"t": 205,
+"n": "Heavy Mithril Gauntlet",
+"s": 9928,
+"i": null,
+"m": [
+[
+3860,
+138,
+"Mithril Bar"
+],
+[
+4338,
+92,
+"Mageweave Cloth"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 23,
+"safe": 25
+},
+{
+"k": "craft",
+"f": 205,
+"t": 208,
+"n": "Mithril Plate Pants",
+"s": 9931,
+"i": null,
+"m": [
+[
+3860,
+36,
+"Mithril Bar"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 3,
+"safe": 4
+},
+{
+"k": "craft",
+"f": 208,
+"t": 217,
+"n": "Mithril Plate Bracers",
+"s": 9937,
+"i": null,
+"m": [
+[
+3860,
+80,
+"Mithril Bar"
+],
+[
+3864,
+20,
+"Citrine"
+]
+],
+"src": "Vendor \u2022 Harggan, The Hinterlands \u2022 60",
+"c": 10,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 217,
+"t": 225,
+"n": "Heavy Mithril Breastplate",
+"s": 9959,
+"i": null,
+"m": [
+[
+3860,
+128,
+"Mithril Bar"
+]
+],
+"src": "Trainer \u2022 150",
+"c": 8,
+"safe": null
+},
+{
+"k": "craft",
+"f": 225,
+"t": 235,
+"n": "Dense Weightstone",
+"s": 16640,
+"i": null,
+"m": [
+[
+12365,
+15,
+"Dense Stone"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 15,
+"safe": 23
+},
+{
+"k": "craft",
+"f": 235,
+"t": 238,
+"n": "Heavy Mithril Boots",
+"s": 9968,
+"i": null,
+"m": [
+[
+3860,
+56,
+"Mithril Bar"
+],
+[
+4304,
+16,
+"Thick Leather"
+]
+],
+"src": "Trainer \u2022 2",
+"c": 4,
+"safe": 6
+},
+{
+"k": "craft",
+"f": 238,
+"t": 263,
+"n": "Ebon Shiv",
+"s": 10013,
+"i": null,
+"m": [
+[
+3860,
+312,
+"Mithril Bar"
+],
+[
+6037,
+156,
+"Truesilver Bar"
+],
+[
+7910,
+52,
+"Star Ruby"
+],
+[
+7966,
+26,
+"Solid Grinding Stone"
+],
+[
+7912,
+104,
+"Solid Stone"
+],
+[
+4304,
+52,
+"Thick Leather"
+]
+],
+"src": "Vendor \u2022 Magnus Frostwake, Western Plaguelands \u2022 1",
+"c": 26,
+"safe": 28
+},
+{
+"k": "craft",
+"f": 263,
+"t": 265,
+"n": "Ornate Thorium Handaxe",
+"s": 16969,
+"i": null,
+"m": [
+[
+12359,
+40,
+"Thorium Bar"
+],
+[
+12799,
+4,
+"Large Opal"
+],
+[
+12644,
+4,
+"Dense Grinding Stone"
+],
+[
+12365,
+16,
+"Dense Stone"
+],
+[
+8170,
+8,
+"Rugged Leather"
+]
+],
+"src": "Vendor \u2022 Magnus Frostwake, Western Plaguelands \u2022 160",
+"c": 2,
+"safe": null
+},
+{
+"k": "craft",
+"f": 265,
+"t": 300,
+"n": "Girdle of the Dawn",
+"s": 23632,
+"i": null,
+"m": [
+[
+12359,
+368,
+"Thorium Bar"
+],
+[
+6037,
+276,
+"Truesilver Bar"
+],
+[
+12811,
+46,
+"Righteous Orb"
+]
+],
+"src": "Vendor \u2022 Argent Quartermaster Hasana, Tirisfal Glades and 1 more \u2022 22129",
+"c": 46,
+"safe": 53
+}
+],
+"Horde": [
+{
+"k": "craft",
+"f": 1,
+"t": 28,
+"n": "Rough Sharpening Stone",
+"s": 2660,
+"i": null,
+"m": [
+[
+2835,
+29,
+"Rough Stone"
+]
+],
+"src": "Trainer",
+"c": 29,
+"safe": 32
+},
+{
+"k": "craft",
+"f": 28,
+"t": 61,
+"n": "Rough Grinding Stone",
+"s": 3320,
+"i": null,
+"m": [
+[
+2835,
+74,
+"Rough Stone"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 37,
+"safe": 40
+},
+{
+"k": "craft",
+"f": 61,
+"t": 69,
+"n": "Coarse Grinding Stone",
+"s": 3326,
+"i": null,
+"m": [
+[
+2836,
+24,
+"Coarse Stone"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 12,
+"safe": 16
+},
+{
+"k": "buy",
+"f": null,
+"t": null,
+"n": null,
+"s": null,
+"i": null,
+"m": [],
+"src": null,
+"c": null,
+"safe": null,
+"txt": "Buy a Blacksmith Hammer from a trade supplies vendor and keep it in your bags. 10"
+},
+{
+"k": "craft",
+"f": 69,
+"t": 80,
+"n": "Copper Chain Belt",
+"s": 2661,
+"i": null,
+"m": [
+[
+2840,
+72,
+"Copper Bar"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 12,
+"safe": 14
+},
+{
+"k": "craft",
+"f": 80,
+"t": 100,
+"n": "Rough Bronze Leggings",
+"s": 2668,
+"i": null,
+"m": [
+[
+2841,
+120,
+"Bronze Bar"
+]
+],
+"src": "Trainer \u2022 3",
+"c": 20,
+"safe": null
+},
+{
+"k": "craft",
+"f": 100,
+"t": 109,
+"n": "Heavy Sharpening Stone",
+"s": 2674,
+"i": null,
+"m": [
+[
+2838,
+13,
+"Heavy Stone"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 13,
+"safe": 17
+},
+{
+"k": "craft",
+"f": 109,
+"t": 125,
+"n": "Rough Bronze Leggings",
+"s": 2668,
+"i": null,
+"m": [
+[
+2841,
+96,
+"Bronze Bar"
+]
+],
+"src": "Trainer \u2022 3",
+"c": 16,
+"safe": 17
+},
+{
+"k": "craft",
+"f": 125,
+"t": 129,
+"n": "Iron Buckle",
+"s": 8768,
+"i": null,
+"m": [
+[
+3575,
+6,
+"Iron Bar"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 6,
+"safe": 9
+},
+{
+"k": "craft",
+"f": 129,
+"t": 140,
+"n": "Bronze Warhammer",
+"s": 9985,
+"i": null,
+"m": [
+[
+2841,
+88,
+"Bronze Bar"
+],
+[
+3466,
+11,
+"Strong Flux"
+],
+[
+2319,
+11,
+"Medium Leather"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 11,
+"safe": null
+},
+{
+"k": "craft",
+"f": 140,
+"t": 175,
+"n": "Green Iron Bracers",
+"s": 3501,
+"i": null,
+"m": [
+[
+3575,
+222,
+"Iron Bar"
+],
+[
+2605,
+37,
+"Green Dye"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 37,
+"safe": 40
+},
+{
+"k": "craft",
+"f": 175,
+"t": 182,
+"n": "Solid Sharpening Stone",
+"s": 9918,
+"i": null,
+"m": [
+[
+7912,
+10,
+"Solid Stone"
+]
+],
+"src": "Trainer \u2022 25",
+"c": 10,
+"safe": 15
+},
+{
+"k": "craft",
+"f": 182,
+"t": 205,
+"n": "Heavy Mithril Gauntlet",
+"s": 9928,
+"i": null,
+"m": [
+[
+3860,
+138,
+"Mithril Bar"
+],
+[
+4338,
+92,
+"Mageweave Cloth"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 23,
+"safe": 25
+},
+{
+"k": "craft",
+"f": 205,
+"t": 208,
+"n": "Mithril Plate Pants",
+"s": 9931,
+"i": null,
+"m": [
+[
+3860,
+36,
+"Mithril Bar"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 3,
+"safe": 4
+},
+{
+"k": "craft",
+"f": 208,
+"t": 217,
+"n": "Mithril Plate Bracers",
+"s": 9937,
+"i": null,
+"m": [
+[
+3860,
+80,
+"Mithril Bar"
+],
+[
+3864,
+20,
+"Citrine"
+]
+],
+"src": "Vendor \u2022 Gharash, Swamp of Sorrows \u2022 5684",
+"c": 10,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 217,
+"t": 225,
+"n": "Orcish War Leggings",
+"s": 9957,
+"i": null,
+"m": [
+[
+3860,
+96,
+"Mithril Bar"
+],
+[
+7067,
+8,
+"Elemental Earth"
+]
+],
+"src": "Vendor \u2022 Sumi, Orgrimmar \u2022 529",
+"c": 8,
+"safe": null
+},
+{
+"k": "craft",
+"f": 225,
+"t": 235,
+"n": "Dense Weightstone",
+"s": 16640,
+"i": null,
+"m": [
+[
+12365,
+15,
+"Dense Stone"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 15,
+"safe": 23
+},
+{
+"k": "craft",
+"f": 235,
+"t": 238,
+"n": "Heavy Mithril Boots",
+"s": 9968,
+"i": null,
+"m": [
+[
+3860,
+56,
+"Mithril Bar"
+],
+[
+4304,
+16,
+"Thick Leather"
+]
+],
+"src": "Trainer \u2022 2",
+"c": 4,
+"safe": 6
+},
+{
+"k": "craft",
+"f": 238,
+"t": 263,
+"n": "Ebon Shiv",
+"s": 10013,
+"i": null,
+"m": [
+[
+3860,
+312,
+"Mithril Bar"
+],
+[
+6037,
+156,
+"Truesilver Bar"
+],
+[
+7910,
+52,
+"Star Ruby"
+],
+[
+7966,
+26,
+"Solid Grinding Stone"
+],
+[
+7912,
+104,
+"Solid Stone"
+],
+[
+4304,
+52,
+"Thick Leather"
+]
+],
+"src": "Vendor \u2022 Magnus Frostwake, Western Plaguelands \u2022 1",
+"c": 26,
+"safe": 28
+},
+{
+"k": "craft",
+"f": 263,
+"t": 265,
+"n": "Ornate Thorium Handaxe",
+"s": 16969,
+"i": null,
+"m": [
+[
+12359,
+40,
+"Thorium Bar"
+],
+[
+12799,
+4,
+"Large Opal"
+],
+[
+12644,
+4,
+"Dense Grinding Stone"
+],
+[
+12365,
+16,
+"Dense Stone"
+],
+[
+8170,
+8,
+"Rugged Leather"
+]
+],
+"src": "Vendor \u2022 Magnus Frostwake, Western Plaguelands \u2022 160",
+"c": 2,
+"safe": null
+},
+{
+"k": "craft",
+"f": 265,
+"t": 300,
+"n": "Girdle of the Dawn",
+"s": 23632,
+"i": null,
+"m": [
+[
+12359,
+368,
+"Thorium Bar"
+],
+[
+6037,
+276,
+"Truesilver Bar"
+],
+[
+12811,
+46,
+"Righteous Orb"
+]
+],
+"src": "Vendor \u2022 Argent Quartermaster Hasana, Tirisfal Glades and 1 more \u2022 22129",
+"c": 46,
+"safe": 53
+}
+]
+},
+"enchanting": {
+"title": "WoW Forever Enchanting Leveling Guide 1-300",
+"guide": "Easiest\nSteps\nShopping list\nHistory\n\nFro",
+"Alliance": [
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Runed Copper Rod",
+"s": 7421,
+"i": null,
+"m": [
+[
+6217,
+1,
+"Copper Rod"
+],
+[
+247786,
+1,
+"Mote of Magic"
+]
+],
+"src": "Trainer",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nRuned Copper Rod\n\n1\n5\n7\n10\n\n1 Copper Rod\n\n1 Mote of Magic\n\nTrainer\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 1,
+"t": 2,
+"n": "Enchant Bracer - Minor Deflect",
+"s": 7428,
+"i": null,
+"m": [
+[
+10938,
+1,
+"Lesser Magic Essence"
+]
+],
+"src": "Trainer",
+"c": 1,
+"safe": null
+},
+{
+"k": "text",
+"f": 2,
+"t": 20,
+"n": null,
+"s": null,
+"i": null,
+"m": [],
+"src": null,
+"c": null,
+"safe": null
+},
+{
+"k": "craft",
+"f": 20,
+"t": 89,
+"n": "Enchant Bracer - Minor Deflect",
+"s": 7428,
+"i": null,
+"m": [
+[
+10938,
+70,
+"Lesser Magic Essence"
+]
+],
+"src": "Trainer",
+"c": 70,
+"safe": 72
+},
+{
+"k": "craft",
+"f": 89,
+"t": 103,
+"n": "Enchant Chest - Minor Absorption",
+"s": 7426,
+"i": null,
+"m": [
+[
+10938,
+16,
+"Lesser Magic Essence"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 16,
+"safe": 19
+},
+{
+"k": "craft",
+"f": 103,
+"t": 132,
+"n": "Enchant 2H Weapon - Minor Impact",
+"s": 7745,
+"i": null,
+"m": [
+[
+10940,
+29,
+"Strange Dust"
+],
+[
+10978,
+29,
+"Small Glimmering Shard"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 29,
+"safe": 29
+},
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Runed Silver Rod",
+"s": 7795,
+"i": null,
+"m": [
+[
+6338,
+1,
+"Silver Rod"
+],
+[
+10940,
+3,
+"Strange Dust"
+],
+[
+10938,
+4,
+"Lesser Magic Essence"
+],
+[
+1210,
+1,
+"Shadowgem"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nRuned Silver Rod\n\n100\n130\n150\n170\n\n1 Silver Rod\n\n3 Strange Dust\n\n4 Lesser Magic Essence\n\n1 Shadowgem\n\nTrainer\u00a0\u2022 10\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 132,
+"t": 164,
+"n": "Enchant Bracer - Lesser Stamina",
+"s": 13501,
+"i": null,
+"m": [
+[
+11083,
+33,
+"Soul Dust"
+]
+],
+"src": "Trainer \u2022 15",
+"c": 33,
+"safe": 34
+},
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Runed Golden Rod",
+"s": 13628,
+"i": null,
+"m": [
+[
+11128,
+1,
+"Golden Rod"
+],
+[
+5500,
+1,
+"Iridescent Pearl"
+],
+[
+11082,
+1,
+"Greater Astral Essence"
+],
+[
+11083,
+1,
+"Soul Dust"
+]
+],
+"src": "Trainer \u2022 25",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nRuned Golden Rod\n\n150\n175\n195\n215\n\n1 Golden Rod\n\n1 Iridescent Pearl\n\n1 Greater Astral Essence\n\n1 Soul Dust\n\nTrainer\u00a0\u2022 25\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 164,
+"t": 189,
+"n": "Enchant Boots - Lesser Agility",
+"s": 13637,
+"i": null,
+"m": [
+[
+11083,
+26,
+"Soul Dust"
+]
+],
+"src": "Trainer \u2022 28",
+"c": 26,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 189,
+"t": 214,
+"n": "Enchant Chest - Greater Intellect",
+"s": 13663,
+"i": null,
+"m": [
+[
+11134,
+26,
+"Lesser Mystic Essence"
+]
+],
+"src": "Trainer \u2022 38",
+"c": 26,
+"safe": 28
+},
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Runed Truesilver Rod",
+"s": 13702,
+"i": null,
+"m": [
+[
+11144,
+1,
+"Truesilver Rod"
+],
+[
+7971,
+1,
+"Black Pearl"
+],
+[
+11135,
+1,
+"Greater Mystic Essence"
+],
+[
+11137,
+1,
+"Vision Dust"
+]
+],
+"src": "Trainer \u2022 40",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nRuned Truesilver Rod\n\n200\n220\n240\n260\n\n1 Truesilver Rod\n\n1 Black Pearl\n\n1 Greater Mystic Essence\n\n1 Vision Dust\n\nTrainer\u00a0\u2022 40\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 214,
+"t": 239,
+"n": "Enchant Gloves - Agility",
+"s": 13815,
+"i": null,
+"m": [
+[
+11137,
+26,
+"Vision Dust"
+]
+],
+"src": "Trainer \u2022 44",
+"c": 26,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 239,
+"t": 268,
+"n": "Enchant Boots - Agility",
+"s": 13935,
+"i": null,
+"m": [
+[
+11175,
+31,
+"Greater Nether Essence"
+]
+],
+"src": "Trainer \u2022 58",
+"c": 31,
+"safe": 34
+},
+{
+"k": "craft",
+"f": 268,
+"t": 300,
+"n": "Enchant Gloves - Minor Haste",
+"s": 13948,
+"i": null,
+"m": [
+[
+11178,
+56,
+"Large Radiant Shard"
+],
+[
+8153,
+56,
+"Wildvine"
+]
+],
+"src": "Trainer \u2022 65",
+"c": 56,
+"safe": 67
+}
+],
+"Horde": [
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Runed Copper Rod",
+"s": 7421,
+"i": null,
+"m": [
+[
+6217,
+1,
+"Copper Rod"
+],
+[
+247786,
+1,
+"Mote of Magic"
+]
+],
+"src": "Trainer",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nRuned Copper Rod\n\n1\n5\n7\n10\n\n1 Copper Rod\n\n1 Mote of Magic\n\nTrainer\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 1,
+"t": 2,
+"n": "Enchant Bracer - Minor Deflect",
+"s": 7428,
+"i": null,
+"m": [
+[
+10938,
+1,
+"Lesser Magic Essence"
+]
+],
+"src": "Trainer",
+"c": 1,
+"safe": null
+},
+{
+"k": "text",
+"f": 2,
+"t": 20,
+"n": null,
+"s": null,
+"i": null,
+"m": [],
+"src": null,
+"c": null,
+"safe": null
+},
+{
+"k": "craft",
+"f": 20,
+"t": 89,
+"n": "Enchant Bracer - Minor Deflect",
+"s": 7428,
+"i": null,
+"m": [
+[
+10938,
+70,
+"Lesser Magic Essence"
+]
+],
+"src": "Trainer",
+"c": 70,
+"safe": 72
+},
+{
+"k": "craft",
+"f": 89,
+"t": 103,
+"n": "Enchant Chest - Minor Absorption",
+"s": 7426,
+"i": null,
+"m": [
+[
+10938,
+16,
+"Lesser Magic Essence"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 16,
+"safe": 19
+},
+{
+"k": "craft",
+"f": 103,
+"t": 132,
+"n": "Enchant 2H Weapon - Minor Impact",
+"s": 7745,
+"i": null,
+"m": [
+[
+10940,
+29,
+"Strange Dust"
+],
+[
+10978,
+29,
+"Small Glimmering Shard"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 29,
+"safe": 29
+},
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Runed Silver Rod",
+"s": 7795,
+"i": null,
+"m": [
+[
+6338,
+1,
+"Silver Rod"
+],
+[
+10940,
+3,
+"Strange Dust"
+],
+[
+10938,
+4,
+"Lesser Magic Essence"
+],
+[
+1210,
+1,
+"Shadowgem"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nRuned Silver Rod\n\n100\n130\n150\n170\n\n1 Silver Rod\n\n3 Strange Dust\n\n4 Lesser Magic Essence\n\n1 Shadowgem\n\nTrainer\u00a0\u2022 10\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 132,
+"t": 164,
+"n": "Enchant Bracer - Lesser Stamina",
+"s": 13501,
+"i": null,
+"m": [
+[
+11083,
+33,
+"Soul Dust"
+]
+],
+"src": "Trainer \u2022 15",
+"c": 33,
+"safe": 34
+},
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Runed Golden Rod",
+"s": 13628,
+"i": null,
+"m": [
+[
+11128,
+1,
+"Golden Rod"
+],
+[
+5500,
+1,
+"Iridescent Pearl"
+],
+[
+11082,
+1,
+"Greater Astral Essence"
+],
+[
+11083,
+1,
+"Soul Dust"
+]
+],
+"src": "Trainer \u2022 25",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nRuned Golden Rod\n\n150\n175\n195\n215\n\n1 Golden Rod\n\n1 Iridescent Pearl\n\n1 Greater Astral Essence\n\n1 Soul Dust\n\nTrainer\u00a0\u2022 25\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 164,
+"t": 189,
+"n": "Enchant Boots - Lesser Agility",
+"s": 13637,
+"i": null,
+"m": [
+[
+11083,
+26,
+"Soul Dust"
+]
+],
+"src": "Trainer \u2022 28",
+"c": 26,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 189,
+"t": 214,
+"n": "Enchant Chest - Greater Intellect",
+"s": 13663,
+"i": null,
+"m": [
+[
+11134,
+26,
+"Lesser Mystic Essence"
+]
+],
+"src": "Trainer \u2022 38",
+"c": 26,
+"safe": 28
+},
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Runed Truesilver Rod",
+"s": 13702,
+"i": null,
+"m": [
+[
+11144,
+1,
+"Truesilver Rod"
+],
+[
+7971,
+1,
+"Black Pearl"
+],
+[
+11135,
+1,
+"Greater Mystic Essence"
+],
+[
+11137,
+1,
+"Vision Dust"
+]
+],
+"src": "Trainer \u2022 40",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nRuned Truesilver Rod\n\n200\n220\n240\n260\n\n1 Truesilver Rod\n\n1 Black Pearl\n\n1 Greater Mystic Essence\n\n1 Vision Dust\n\nTrainer\u00a0\u2022 40\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 214,
+"t": 239,
+"n": "Enchant Gloves - Agility",
+"s": 13815,
+"i": null,
+"m": [
+[
+11137,
+26,
+"Vision Dust"
+]
+],
+"src": "Trainer \u2022 44",
+"c": 26,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 239,
+"t": 268,
+"n": "Enchant Boots - Agility",
+"s": 13935,
+"i": null,
+"m": [
+[
+11175,
+31,
+"Greater Nether Essence"
+]
+],
+"src": "Trainer \u2022 58",
+"c": 31,
+"safe": 34
+},
+{
+"k": "craft",
+"f": 268,
+"t": 300,
+"n": "Enchant Gloves - Minor Haste",
+"s": 13948,
+"i": null,
+"m": [
+[
+11178,
+56,
+"Large Radiant Shard"
+],
+[
+8153,
+56,
+"Wildvine"
+]
+],
+"src": "Trainer \u2022 65",
+"c": 56,
+"safe": 67
+}
+]
+},
+"engineering": {
+"title": "WoW Forever Engineering Leveling Guide 1-300",
+"guide": "Easiest\nSteps\nShopping list\nHistory\n\nFro",
+"Alliance": [
+{
+"k": "craft",
+"f": 1,
+"t": 30,
+"n": "Rough Blasting Powder",
+"s": 3918,
+"i": null,
+"m": [
+[
+2835,
+32,
+"Rough Stone"
+]
+],
+"src": "Trainer",
+"c": 32,
+"safe": 35
+},
+{
+"k": "buy",
+"f": null,
+"t": null,
+"n": null,
+"s": null,
+"i": null,
+"m": [],
+"src": null,
+"c": null,
+"safe": null,
+"txt": "Buy a Blacksmith Hammer from a trade supplies vendor and keep it in your bags. 10"
+},
+{
+"k": "craft",
+"f": 30,
+"t": 51,
+"n": "Handful of Copper Bolts",
+"s": 3922,
+"i": null,
+"m": [
+[
+2840,
+22,
+"Copper Bar"
+]
+],
+"src": "Trainer \u2022 115",
+"c": 22,
+"safe": 24
+},
+{
+"k": "craft",
+"f": 51,
+"t": 75,
+"n": "Copper Tube",
+"s": 3924,
+"i": null,
+"m": [
+[
+2840,
+48,
+"Copper Bar"
+],
+[
+2880,
+24,
+"Weak Flux"
+]
+],
+"src": "Trainer \u2022 150",
+"c": 24,
+"safe": null
+},
+{
+"k": "craft",
+"f": 75,
+"t": 90,
+"n": "Coarse Blasting Powder",
+"s": 3929,
+"i": null,
+"m": [
+[
+2836,
+16,
+"Coarse Stone"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 16,
+"safe": 18
+},
+{
+"k": "craft",
+"f": 90,
+"t": 123,
+"n": "Silver Contact",
+"s": 3973,
+"i": null,
+"m": [
+[
+2842,
+36,
+"Silver Bar"
+]
+],
+"src": "Trainer \u2022 3",
+"c": 36,
+"safe": 40
+},
+{
+"k": "craft",
+"f": 123,
+"t": 125,
+"n": "Sandpaper",
+"s": 1249634,
+"i": null,
+"m": [
+[
+249425,
+4,
+"Bauxite"
+],
+[
+2996,
+2,
+"Bolt of Linen Cloth"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 2,
+"safe": null
+},
+{
+"k": "craft",
+"f": 125,
+"t": 135,
+"n": "Heavy Blasting Powder",
+"s": 3945,
+"i": null,
+"m": [
+[
+2838,
+13,
+"Heavy Stone"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 13,
+"safe": 16
+},
+{
+"k": "craft",
+"f": 135,
+"t": 140,
+"n": "Sandpaper",
+"s": 1249634,
+"i": null,
+"m": [
+[
+249425,
+14,
+"Bauxite"
+],
+[
+2996,
+7,
+"Bolt of Linen Cloth"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 7,
+"safe": 9
+},
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Arclight Spanner",
+"s": 7430,
+"i": null,
+"m": [
+[
+2840,
+6,
+"Copper Bar"
+]
+],
+"src": "Trainer \u2022 150",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nArclight Spanner\n\n50\n70\n80\n90\n\n6 Copper Bar\n\nBlacksmith Hammer\n\nAnvil\n\nTrainer\u00a0\u2022 150\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 140,
+"t": 145,
+"n": "Whirring Bronze Gizmo",
+"s": 3942,
+"i": null,
+"m": [
+[
+2841,
+14,
+"Bronze Bar"
+],
+[
+2592,
+7,
+"Wool Cloth"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 7,
+"safe": 10
+},
+{
+"k": "craft",
+"f": 145,
+"t": 150,
+"n": "Bronze Framework",
+"s": 3953,
+"i": null,
+"m": [
+[
+2841,
+10,
+"Bronze Bar"
+],
+[
+2319,
+5,
+"Medium Leather"
+],
+[
+2592,
+5,
+"Wool Cloth"
+]
+],
+"src": "Trainer \u2022 6",
+"c": 5,
+"safe": 6
+},
+{
+"k": "craft",
+"f": 150,
+"t": 170,
+"n": "Gold Power Core",
+"s": 12584,
+"i": null,
+"m": [
+[
+3577,
+27,
+"Gold Bar"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 27,
+"safe": 32
+},
+{
+"k": "craft",
+"f": 170,
+"t": 175,
+"n": "Gyrochronatom",
+"s": 3961,
+"i": null,
+"m": [
+[
+3575,
+5,
+"Iron Bar"
+],
+[
+10558,
+5,
+"Gold Power Core"
+],
+[
+3577,
+2,
+"Gold Bar"
+]
+],
+"src": "Trainer \u2022 9",
+"c": 5,
+"safe": 6
+},
+{
+"k": "craft",
+"f": 175,
+"t": 185,
+"n": "Solid Blasting Powder",
+"s": 12585,
+"i": null,
+"m": [
+[
+7912,
+26,
+"Solid Stone"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 13,
+"safe": 16
+},
+{
+"k": "craft",
+"f": 185,
+"t": 195,
+"n": "Gyrochronatom",
+"s": 3961,
+"i": null,
+"m": [
+[
+3575,
+20,
+"Iron Bar"
+],
+[
+10558,
+20,
+"Gold Power Core"
+],
+[
+3577,
+7,
+"Gold Bar"
+]
+],
+"src": "Trainer \u2022 9",
+"c": 20,
+"safe": 26
+},
+{
+"k": "craft",
+"f": 195,
+"t": 215,
+"n": "Mithril Tube",
+"s": 12589,
+"i": null,
+"m": [
+[
+3860,
+81,
+"Mithril Bar"
+]
+],
+"src": "Trainer \u2022 13",
+"c": 27,
+"safe": 32
+},
+{
+"k": "craft",
+"f": 215,
+"t": 235,
+"n": "Mithril Casing",
+"s": 12599,
+"i": null,
+"m": [
+[
+3860,
+81,
+"Mithril Bar"
+]
+],
+"src": "Trainer \u2022 18",
+"c": 27,
+"safe": 32
+},
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Gyromatic Micro-Adjustor",
+"s": 12590,
+"i": null,
+"m": [
+[
+3859,
+4,
+"Steel Bar"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nGyromatic Micro-Adjustor\n\n175\n175\n195\n215\n\n4 Steel Bar\n\nBlacksmith Hammer\n\nAnvil\n\nTrainer\u00a0\u2022 10\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 235,
+"t": 250,
+"n": "Rose Colored Goggles",
+"s": 12618,
+"i": null,
+"m": [
+[
+4304,
+90,
+"Thick Leather"
+],
+[
+7910,
+30,
+"Star Ruby"
+]
+],
+"src": "Trainer \u2022 22",
+"c": 15,
+"safe": null
+},
+{
+"k": "craft",
+"f": 250,
+"t": 257,
+"n": "Dense Blasting Powder",
+"s": 19788,
+"i": null,
+"m": [
+[
+12365,
+20,
+"Dense Stone"
+]
+],
+"src": "Trainer \u2022 40",
+"c": 10,
+"safe": 15
+},
+{
+"k": "craft",
+"f": 257,
+"t": 260,
+"n": "Rose Colored Goggles",
+"s": 12618,
+"i": null,
+"m": [
+[
+4304,
+30,
+"Thick Leather"
+],
+[
+7910,
+10,
+"Star Ruby"
+]
+],
+"src": "Trainer \u2022 22",
+"c": 5,
+"safe": 7
+},
+{
+"k": "craft",
+"f": 260,
+"t": 290,
+"n": "Thorium Widget",
+"s": 19791,
+"i": null,
+"m": [
+[
+12359,
+99,
+"Thorium Bar"
+],
+[
+14047,
+33,
+"Runecloth"
+]
+],
+"src": "Vendor \u2022 Gearcutter Cogspinner, Ironforge \u2022 12631",
+"c": 33,
+"safe": 36
+},
+{
+"k": "craft",
+"f": 290,
+"t": 300,
+"n": "Thorium Tube",
+"s": 19795,
+"i": null,
+"m": [
+[
+12359,
+60,
+"Thorium Bar"
+]
+],
+"src": "Vendor \u2022 Xizzer Fizzbolt, Winterspring and 1 more \u2022 16842",
+"c": 10,
+"safe": 12
+}
+],
+"Horde": [
+{
+"k": "craft",
+"f": 1,
+"t": 30,
+"n": "Rough Blasting Powder",
+"s": 3918,
+"i": null,
+"m": [
+[
+2835,
+32,
+"Rough Stone"
+]
+],
+"src": "Trainer",
+"c": 32,
+"safe": 35
+},
+{
+"k": "buy",
+"f": null,
+"t": null,
+"n": null,
+"s": null,
+"i": null,
+"m": [],
+"src": null,
+"c": null,
+"safe": null,
+"txt": "Buy a Blacksmith Hammer from a trade supplies vendor and keep it in your bags. 10"
+},
+{
+"k": "craft",
+"f": 30,
+"t": 51,
+"n": "Handful of Copper Bolts",
+"s": 3922,
+"i": null,
+"m": [
+[
+2840,
+22,
+"Copper Bar"
+]
+],
+"src": "Trainer \u2022 115",
+"c": 22,
+"safe": 24
+},
+{
+"k": "craft",
+"f": 51,
+"t": 75,
+"n": "Copper Tube",
+"s": 3924,
+"i": null,
+"m": [
+[
+2840,
+48,
+"Copper Bar"
+],
+[
+2880,
+24,
+"Weak Flux"
+]
+],
+"src": "Trainer \u2022 150",
+"c": 24,
+"safe": null
+},
+{
+"k": "craft",
+"f": 75,
+"t": 90,
+"n": "Coarse Blasting Powder",
+"s": 3929,
+"i": null,
+"m": [
+[
+2836,
+16,
+"Coarse Stone"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 16,
+"safe": 18
+},
+{
+"k": "craft",
+"f": 90,
+"t": 123,
+"n": "Silver Contact",
+"s": 3973,
+"i": null,
+"m": [
+[
+2842,
+36,
+"Silver Bar"
+]
+],
+"src": "Trainer \u2022 3",
+"c": 36,
+"safe": 40
+},
+{
+"k": "craft",
+"f": 123,
+"t": 125,
+"n": "Sandpaper",
+"s": 1249634,
+"i": null,
+"m": [
+[
+249425,
+4,
+"Bauxite"
+],
+[
+2996,
+2,
+"Bolt of Linen Cloth"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 2,
+"safe": null
+},
+{
+"k": "craft",
+"f": 125,
+"t": 135,
+"n": "Heavy Blasting Powder",
+"s": 3945,
+"i": null,
+"m": [
+[
+2838,
+13,
+"Heavy Stone"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 13,
+"safe": 16
+},
+{
+"k": "craft",
+"f": 135,
+"t": 140,
+"n": "Sandpaper",
+"s": 1249634,
+"i": null,
+"m": [
+[
+249425,
+14,
+"Bauxite"
+],
+[
+2996,
+7,
+"Bolt of Linen Cloth"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 7,
+"safe": 9
+},
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Arclight Spanner",
+"s": 7430,
+"i": null,
+"m": [
+[
+2840,
+6,
+"Copper Bar"
+]
+],
+"src": "Trainer \u2022 150",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nArclight Spanner\n\n50\n70\n80\n90\n\n6 Copper Bar\n\nBlacksmith Hammer\n\nAnvil\n\nTrainer\u00a0\u2022 150\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 140,
+"t": 145,
+"n": "Whirring Bronze Gizmo",
+"s": 3942,
+"i": null,
+"m": [
+[
+2841,
+14,
+"Bronze Bar"
+],
+[
+2592,
+7,
+"Wool Cloth"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 7,
+"safe": 10
+},
+{
+"k": "craft",
+"f": 145,
+"t": 150,
+"n": "Bronze Framework",
+"s": 3953,
+"i": null,
+"m": [
+[
+2841,
+10,
+"Bronze Bar"
+],
+[
+2319,
+5,
+"Medium Leather"
+],
+[
+2592,
+5,
+"Wool Cloth"
+]
+],
+"src": "Trainer \u2022 6",
+"c": 5,
+"safe": 6
+},
+{
+"k": "craft",
+"f": 150,
+"t": 170,
+"n": "Gold Power Core",
+"s": 12584,
+"i": null,
+"m": [
+[
+3577,
+27,
+"Gold Bar"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 27,
+"safe": 32
+},
+{
+"k": "craft",
+"f": 170,
+"t": 175,
+"n": "Gyrochronatom",
+"s": 3961,
+"i": null,
+"m": [
+[
+3575,
+5,
+"Iron Bar"
+],
+[
+10558,
+5,
+"Gold Power Core"
+],
+[
+3577,
+2,
+"Gold Bar"
+]
+],
+"src": "Trainer \u2022 9",
+"c": 5,
+"safe": 6
+},
+{
+"k": "craft",
+"f": 175,
+"t": 185,
+"n": "Solid Blasting Powder",
+"s": 12585,
+"i": null,
+"m": [
+[
+7912,
+26,
+"Solid Stone"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 13,
+"safe": 16
+},
+{
+"k": "craft",
+"f": 185,
+"t": 195,
+"n": "Gyrochronatom",
+"s": 3961,
+"i": null,
+"m": [
+[
+3575,
+20,
+"Iron Bar"
+],
+[
+10558,
+20,
+"Gold Power Core"
+],
+[
+3577,
+7,
+"Gold Bar"
+]
+],
+"src": "Trainer \u2022 9",
+"c": 20,
+"safe": 26
+},
+{
+"k": "craft",
+"f": 195,
+"t": 215,
+"n": "Mithril Tube",
+"s": 12589,
+"i": null,
+"m": [
+[
+3860,
+81,
+"Mithril Bar"
+]
+],
+"src": "Trainer \u2022 13",
+"c": 27,
+"safe": 32
+},
+{
+"k": "craft",
+"f": 215,
+"t": 235,
+"n": "Mithril Casing",
+"s": 12599,
+"i": null,
+"m": [
+[
+3860,
+81,
+"Mithril Bar"
+]
+],
+"src": "Trainer \u2022 18",
+"c": 27,
+"safe": 32
+},
+{
+"k": "tool",
+"f": null,
+"t": null,
+"n": "Gyromatic Micro-Adjustor",
+"s": 12590,
+"i": null,
+"m": [
+[
+3859,
+4,
+"Steel Bar"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 1,
+"safe": null,
+"txt": "TOOL\n\nGyromatic Micro-Adjustor\n\n175\n175\n195\n215\n\n4 Steel Bar\n\nBlacksmith Hammer\n\nAnvil\n\nTrainer\u00a0\u2022 10\n\n1\n\nguaranteed\n\nMake one and keep it in your bags."
+},
+{
+"k": "craft",
+"f": 235,
+"t": 250,
+"n": "Rose Colored Goggles",
+"s": 12618,
+"i": null,
+"m": [
+[
+4304,
+90,
+"Thick Leather"
+],
+[
+7910,
+30,
+"Star Ruby"
+]
+],
+"src": "Trainer \u2022 22",
+"c": 15,
+"safe": null
+},
+{
+"k": "craft",
+"f": 250,
+"t": 257,
+"n": "Dense Blasting Powder",
+"s": 19788,
+"i": null,
+"m": [
+[
+12365,
+20,
+"Dense Stone"
+]
+],
+"src": "Trainer \u2022 40",
+"c": 10,
+"safe": 15
+},
+{
+"k": "craft",
+"f": 257,
+"t": 260,
+"n": "Rose Colored Goggles",
+"s": 12618,
+"i": null,
+"m": [
+[
+4304,
+30,
+"Thick Leather"
+],
+[
+7910,
+10,
+"Star Ruby"
+]
+],
+"src": "Trainer \u2022 22",
+"c": 5,
+"safe": 7
+},
+{
+"k": "craft",
+"f": 260,
+"t": 290,
+"n": "Thorium Widget",
+"s": 19791,
+"i": null,
+"m": [
+[
+12359,
+99,
+"Thorium Bar"
+],
+[
+14047,
+33,
+"Runecloth"
+]
+],
+"src": "Vendor \u2022 Sovik, Orgrimmar \u2022 12631",
+"c": 33,
+"safe": 36
+},
+{
+"k": "craft",
+"f": 290,
+"t": 300,
+"n": "Thorium Tube",
+"s": 19795,
+"i": null,
+"m": [
+[
+12359,
+60,
+"Thorium Bar"
+]
+],
+"src": "Vendor \u2022 Xizzer Fizzbolt, Winterspring and 1 more \u2022 16842",
+"c": 10,
+"safe": 12
+}
+]
+},
+"tailoring": {
+"title": "WoW Forever Tailoring Leveling Guide 1-300",
+"guide": "Easiest\nSteps\nShopping list\nHistory\n\nFro",
+"Alliance": [
+{
+"k": "craft",
+"f": 1,
+"t": 38,
+"n": "Bolt of Linen Cloth",
+"s": 2963,
+"i": null,
+"m": [
+[
+2589,
+82,
+"Linen Cloth"
+]
+],
+"src": "Trainer",
+"c": 41,
+"safe": 46
+},
+{
+"k": "craft",
+"f": 38,
+"t": 55,
+"n": "Linen Belt",
+"s": 8776,
+"i": null,
+"m": [
+[
+2996,
+17,
+"Bolt of Linen Cloth"
+],
+[
+2589,
+34,
+"Linen Cloth"
+],
+[
+2320,
+17,
+"Coarse Thread"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 17,
+"safe": 18
+},
+{
+"k": "craft",
+"f": 55,
+"t": 78,
+"n": "Bolt of Woolen Cloth",
+"s": 2964,
+"i": null,
+"m": [
+[
+2592,
+78,
+"Wool Cloth"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 26,
+"safe": 29
+},
+{
+"k": "craft",
+"f": 78,
+"t": 100,
+"n": "Woolen Cape",
+"s": 2402,
+"i": null,
+"m": [
+[
+2997,
+31,
+"Bolt of Woolen Cloth"
+],
+[
+2592,
+93,
+"Wool Cloth"
+],
+[
+2321,
+31,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 31,
+"safe": 37
+},
+{
+"k": "craft",
+"f": 100,
+"t": 116,
+"n": "Bolt of Silk Cloth",
+"s": 3839,
+"i": null,
+"m": [
+[
+4306,
+72,
+"Silk Cloth"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 18,
+"safe": 21
+},
+{
+"k": "craft",
+"f": 116,
+"t": 125,
+"n": "Bright Yellow Shirt",
+"s": 3869,
+"i": null,
+"m": [
+[
+4305,
+10,
+"Bolt of Silk Cloth"
+],
+[
+4306,
+40,
+"Silk Cloth"
+],
+[
+4341,
+10,
+"Yellow Dye"
+],
+[
+2321,
+10,
+"Fine Thread"
+]
+],
+"src": "Vendor \u2022 Danielle Zipstitch, Duskwood \u2022 847",
+"c": 10,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 125,
+"t": 132,
+"n": "Azure Silk Hood",
+"s": 8760,
+"i": null,
+"m": [
+[
+4305,
+14,
+"Bolt of Silk Cloth"
+],
+[
+4306,
+56,
+"Silk Cloth"
+],
+[
+6260,
+14,
+"Blue Dye"
+],
+[
+2321,
+7,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 6",
+"c": 7,
+"safe": 7
+},
+{
+"k": "craft",
+"f": 132,
+"t": 138,
+"n": "Lesser Wizard's Robe",
+"s": 6690,
+"i": null,
+"m": [
+[
+4305,
+14,
+"Bolt of Silk Cloth"
+],
+[
+4306,
+56,
+"Silk Cloth"
+],
+[
+2321,
+14,
+"Fine Thread"
+],
+[
+3182,
+14,
+"Spider's Silk"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 7,
+"safe": 9
+},
+{
+"k": "craft",
+"f": 138,
+"t": 140,
+"n": "Earthen Vest",
+"s": 8764,
+"i": null,
+"m": [
+[
+4305,
+6,
+"Bolt of Silk Cloth"
+],
+[
+4306,
+24,
+"Silk Cloth"
+],
+[
+7067,
+2,
+"Elemental Earth"
+],
+[
+2321,
+4,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 9",
+"c": 2,
+"safe": null
+},
+{
+"k": "craft",
+"f": 140,
+"t": 149,
+"n": "Bolt of Mageweave",
+"s": 3865,
+"i": null,
+"m": [
+[
+4338,
+55,
+"Mageweave Cloth"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 11,
+"safe": 14
+},
+{
+"k": "craft",
+"f": 149,
+"t": 158,
+"n": "Earthen Vest",
+"s": 8764,
+"i": null,
+"m": [
+[
+4305,
+27,
+"Bolt of Silk Cloth"
+],
+[
+4306,
+108,
+"Silk Cloth"
+],
+[
+7067,
+9,
+"Elemental Earth"
+],
+[
+2321,
+18,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 9",
+"c": 9,
+"safe": 10
+},
+{
+"k": "craft",
+"f": 158,
+"t": 170,
+"n": "Robe of Power",
+"s": 8770,
+"i": null,
+"m": [
+[
+4339,
+24,
+"Bolt of Mageweave"
+],
+[
+4338,
+120,
+"Mageweave Cloth"
+],
+[
+7067,
+24,
+"Elemental Earth"
+],
+[
+7070,
+24,
+"Elemental Water"
+],
+[
+7068,
+24,
+"Elemental Fire"
+],
+[
+7069,
+24,
+"Elemental Air"
+],
+[
+4291,
+24,
+"Silken Thread"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 12,
+"safe": null
+},
+{
+"k": "craft",
+"f": 170,
+"t": 180,
+"n": "Black Mageweave Vest",
+"s": 12048,
+"i": null,
+"m": [
+[
+4339,
+20,
+"Bolt of Mageweave"
+],
+[
+4338,
+100,
+"Mageweave Cloth"
+],
+[
+4291,
+30,
+"Silken Thread"
+]
+],
+"src": "Trainer \u2022 40",
+"c": 10,
+"safe": null
+},
+{
+"k": "craft",
+"f": 180,
+"t": 190,
+"n": "Orange Mageweave Shirt",
+"s": 12061,
+"i": null,
+"m": [
+[
+4339,
+11,
+"Bolt of Mageweave"
+],
+[
+4338,
+55,
+"Mageweave Cloth"
+],
+[
+6261,
+11,
+"Orange Dye"
+],
+[
+8343,
+11,
+"Heavy Silken Thread"
+]
+],
+"src": "Trainer \u2022 25",
+"c": 11,
+"safe": 13
+},
+{
+"k": "craft",
+"f": 190,
+"t": 205,
+"n": "Black Mageweave Gloves",
+"s": 12053,
+"i": null,
+"m": [
+[
+4339,
+34,
+"Bolt of Mageweave"
+],
+[
+4338,
+170,
+"Mageweave Cloth"
+],
+[
+8343,
+34,
+"Heavy Silken Thread"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 17,
+"safe": 19
+},
+{
+"k": "craft",
+"f": 205,
+"t": 214,
+"n": "Bolt of Runecloth",
+"s": 18401,
+"i": null,
+"m": [
+[
+14047,
+55,
+"Runecloth"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 11,
+"safe": 14
+},
+{
+"k": "craft",
+"f": 214,
+"t": 234,
+"n": "Runecloth Belt",
+"s": 18402,
+"i": null,
+"m": [
+[
+14048,
+63,
+"Bolt of Runecloth"
+],
+[
+14047,
+315,
+"Runecloth"
+],
+[
+14341,
+21,
+"Rune Thread"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 21,
+"safe": 23
+},
+{
+"k": "craft",
+"f": 234,
+"t": 245,
+"n": "Runecloth Cloak",
+"s": 18409,
+"i": null,
+"m": [
+[
+14048,
+44,
+"Bolt of Runecloth"
+],
+[
+14047,
+220,
+"Runecloth"
+],
+[
+14227,
+11,
+"Ironweb Spider Silk"
+],
+[
+14341,
+11,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Darnall, Moonglade \u2022 120",
+"c": 11,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 245,
+"t": 249,
+"n": "Runecloth Gloves",
+"s": 18417,
+"i": null,
+"m": [
+[
+14048,
+16,
+"Bolt of Runecloth"
+],
+[
+14047,
+80,
+"Runecloth"
+],
+[
+8170,
+16,
+"Rugged Leather"
+],
+[
+14341,
+4,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Qia, Winterspring \u2022 16842",
+"c": 4,
+"safe": 5
+},
+{
+"k": "craft",
+"f": 249,
+"t": 254,
+"n": "Runecloth Boots",
+"s": 18423,
+"i": null,
+"m": [
+[
+14048,
+20,
+"Bolt of Runecloth"
+],
+[
+14047,
+100,
+"Runecloth"
+],
+[
+14227,
+10,
+"Ironweb Spider Silk"
+],
+[
+8170,
+20,
+"Rugged Leather"
+],
+[
+14341,
+5,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Darnall, Moonglade \u2022 2",
+"c": 5,
+"safe": 6
+},
+{
+"k": "craft",
+"f": 254,
+"t": 285,
+"n": "Runecloth Cuffs",
+"s": 1257487,
+"i": null,
+"m": [
+[
+14048,
+215,
+"Bolt of Runecloth"
+],
+[
+14047,
+1075,
+"Runecloth"
+],
+[
+14227,
+43,
+"Ironweb Spider Silk"
+],
+[
+14341,
+43,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Pexmit, Mount Hyjal \u2022 950",
+"c": 43,
+"safe": 49
+},
+{
+"k": "craft",
+"f": 285,
+"t": 292,
+"n": "Venomspew Gloves",
+"s": 1297120,
+"i": null,
+"m": [
+[
+14048,
+28,
+"Bolt of Runecloth"
+],
+[
+14047,
+140,
+"Runecloth"
+],
+[
+14343,
+7,
+"Small Brilliant Shard"
+],
+[
+7082,
+21,
+"Essence of Air"
+],
+[
+14341,
+42,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Mishta, Silithus \u2022 78947",
+"c": 7,
+"safe": 8
+},
+{
+"k": "craft",
+"f": 292,
+"t": 299,
+"n": "Venomspew Cord",
+"s": 1297121,
+"i": null,
+"m": [
+[
+14048,
+54,
+"Bolt of Runecloth"
+],
+[
+14047,
+270,
+"Runecloth"
+],
+[
+14343,
+9,
+"Small Brilliant Shard"
+],
+[
+7082,
+27,
+"Essence of Air"
+],
+[
+14341,
+54,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Mishta, Silithus \u2022 78947",
+"c": 9,
+"safe": 13
+},
+{
+"k": "craft",
+"f": 299,
+"t": 300,
+"n": "Venomspew Footpads",
+"s": 1297122,
+"i": null,
+"m": [
+[
+14048,
+20,
+"Bolt of Runecloth"
+],
+[
+14047,
+100,
+"Runecloth"
+],
+[
+14343,
+4,
+"Small Brilliant Shard"
+],
+[
+7082,
+12,
+"Essence of Air"
+],
+[
+14341,
+24,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Mishta, Silithus \u2022 78947",
+"c": 4,
+"safe": 11
+}
+],
+"Horde": [
+{
+"k": "craft",
+"f": 1,
+"t": 38,
+"n": "Bolt of Linen Cloth",
+"s": 2963,
+"i": null,
+"m": [
+[
+2589,
+84,
+"Linen Cloth"
+]
+],
+"src": "Trainer",
+"c": 42,
+"safe": 45
+},
+{
+"k": "craft",
+"f": 38,
+"t": 55,
+"n": "Linen Belt",
+"s": 8776,
+"i": null,
+"m": [
+[
+2996,
+17,
+"Bolt of Linen Cloth"
+],
+[
+2589,
+34,
+"Linen Cloth"
+],
+[
+2320,
+17,
+"Coarse Thread"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 17,
+"safe": 18
+},
+{
+"k": "craft",
+"f": 55,
+"t": 78,
+"n": "Bolt of Woolen Cloth",
+"s": 2964,
+"i": null,
+"m": [
+[
+2592,
+78,
+"Wool Cloth"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 26,
+"safe": 29
+},
+{
+"k": "craft",
+"f": 78,
+"t": 100,
+"n": "Woolen Cape",
+"s": 2402,
+"i": null,
+"m": [
+[
+2997,
+31,
+"Bolt of Woolen Cloth"
+],
+[
+2592,
+93,
+"Wool Cloth"
+],
+[
+2321,
+31,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 31,
+"safe": 36
+},
+{
+"k": "craft",
+"f": 100,
+"t": 117,
+"n": "Bolt of Silk Cloth",
+"s": 3839,
+"i": null,
+"m": [
+[
+4306,
+80,
+"Silk Cloth"
+]
+],
+"src": "Trainer \u2022 5",
+"c": 20,
+"safe": 25
+},
+{
+"k": "craft",
+"f": 117,
+"t": 138,
+"n": "Lesser Wizard's Robe",
+"s": 6690,
+"i": null,
+"m": [
+[
+4305,
+44,
+"Bolt of Silk Cloth"
+],
+[
+4306,
+176,
+"Silk Cloth"
+],
+[
+2321,
+44,
+"Fine Thread"
+],
+[
+3182,
+44,
+"Spider's Silk"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 22,
+"safe": 24
+},
+{
+"k": "craft",
+"f": 138,
+"t": 140,
+"n": "Earthen Vest",
+"s": 8764,
+"i": null,
+"m": [
+[
+4305,
+6,
+"Bolt of Silk Cloth"
+],
+[
+4306,
+24,
+"Silk Cloth"
+],
+[
+7067,
+2,
+"Elemental Earth"
+],
+[
+2321,
+4,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 9",
+"c": 2,
+"safe": null
+},
+{
+"k": "craft",
+"f": 140,
+"t": 149,
+"n": "Bolt of Mageweave",
+"s": 3865,
+"i": null,
+"m": [
+[
+4338,
+55,
+"Mageweave Cloth"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 11,
+"safe": 14
+},
+{
+"k": "craft",
+"f": 149,
+"t": 158,
+"n": "Earthen Vest",
+"s": 8764,
+"i": null,
+"m": [
+[
+4305,
+27,
+"Bolt of Silk Cloth"
+],
+[
+4306,
+108,
+"Silk Cloth"
+],
+[
+7067,
+9,
+"Elemental Earth"
+],
+[
+2321,
+18,
+"Fine Thread"
+]
+],
+"src": "Trainer \u2022 9",
+"c": 9,
+"safe": 10
+},
+{
+"k": "craft",
+"f": 158,
+"t": 170,
+"n": "Robe of Power",
+"s": 8770,
+"i": null,
+"m": [
+[
+4339,
+24,
+"Bolt of Mageweave"
+],
+[
+4338,
+120,
+"Mageweave Cloth"
+],
+[
+7067,
+24,
+"Elemental Earth"
+],
+[
+7070,
+24,
+"Elemental Water"
+],
+[
+7068,
+24,
+"Elemental Fire"
+],
+[
+7069,
+24,
+"Elemental Air"
+],
+[
+4291,
+24,
+"Silken Thread"
+]
+],
+"src": "Trainer \u2022 10",
+"c": 12,
+"safe": null
+},
+{
+"k": "craft",
+"f": 170,
+"t": 180,
+"n": "Black Mageweave Vest",
+"s": 12048,
+"i": null,
+"m": [
+[
+4339,
+20,
+"Bolt of Mageweave"
+],
+[
+4338,
+100,
+"Mageweave Cloth"
+],
+[
+4291,
+30,
+"Silken Thread"
+]
+],
+"src": "Trainer \u2022 40",
+"c": 10,
+"safe": null
+},
+{
+"k": "craft",
+"f": 180,
+"t": 190,
+"n": "Orange Mageweave Shirt",
+"s": 12061,
+"i": null,
+"m": [
+[
+4339,
+11,
+"Bolt of Mageweave"
+],
+[
+4338,
+55,
+"Mageweave Cloth"
+],
+[
+6261,
+11,
+"Orange Dye"
+],
+[
+8343,
+11,
+"Heavy Silken Thread"
+]
+],
+"src": "Trainer \u2022 25",
+"c": 11,
+"safe": 14
+},
+{
+"k": "craft",
+"f": 190,
+"t": 205,
+"n": "Black Mageweave Gloves",
+"s": 12053,
+"i": null,
+"m": [
+[
+4339,
+34,
+"Bolt of Mageweave"
+],
+[
+4338,
+170,
+"Mageweave Cloth"
+],
+[
+8343,
+34,
+"Heavy Silken Thread"
+]
+],
+"src": "Trainer \u2022 50",
+"c": 17,
+"safe": 19
+},
+{
+"k": "craft",
+"f": 205,
+"t": 214,
+"n": "Bolt of Runecloth",
+"s": 18401,
+"i": null,
+"m": [
+[
+14047,
+55,
+"Runecloth"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 11,
+"safe": 14
+},
+{
+"k": "craft",
+"f": 214,
+"t": 234,
+"n": "Runecloth Belt",
+"s": 18402,
+"i": null,
+"m": [
+[
+14048,
+63,
+"Bolt of Runecloth"
+],
+[
+14047,
+315,
+"Runecloth"
+],
+[
+14341,
+21,
+"Rune Thread"
+]
+],
+"src": "Trainer \u2022 1",
+"c": 21,
+"safe": 23
+},
+{
+"k": "craft",
+"f": 234,
+"t": 245,
+"n": "Runecloth Cloak",
+"s": 18409,
+"i": null,
+"m": [
+[
+14048,
+44,
+"Bolt of Runecloth"
+],
+[
+14047,
+220,
+"Runecloth"
+],
+[
+14227,
+11,
+"Ironweb Spider Silk"
+],
+[
+14341,
+11,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Darnall, Moonglade \u2022 120",
+"c": 11,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 245,
+"t": 249,
+"n": "Runecloth Gloves",
+"s": 18417,
+"i": null,
+"m": [
+[
+14048,
+16,
+"Bolt of Runecloth"
+],
+[
+14047,
+80,
+"Runecloth"
+],
+[
+8170,
+16,
+"Rugged Leather"
+],
+[
+14341,
+4,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Qia, Winterspring \u2022 16842",
+"c": 4,
+"safe": 5
+},
+{
+"k": "craft",
+"f": 249,
+"t": 254,
+"n": "Runecloth Boots",
+"s": 18423,
+"i": null,
+"m": [
+[
+14048,
+20,
+"Bolt of Runecloth"
+],
+[
+14047,
+100,
+"Runecloth"
+],
+[
+14227,
+10,
+"Ironweb Spider Silk"
+],
+[
+8170,
+20,
+"Rugged Leather"
+],
+[
+14341,
+5,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Darnall, Moonglade \u2022 2",
+"c": 5,
+"safe": 6
+},
+{
+"k": "craft",
+"f": 254,
+"t": 285,
+"n": "Runecloth Cuffs",
+"s": 1257487,
+"i": null,
+"m": [
+[
+14048,
+210,
+"Bolt of Runecloth"
+],
+[
+14047,
+1050,
+"Runecloth"
+],
+[
+14227,
+42,
+"Ironweb Spider Silk"
+],
+[
+14341,
+42,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Pexmit, Mount Hyjal \u2022 950",
+"c": 42,
+"safe": 50
+},
+{
+"k": "craft",
+"f": 285,
+"t": 292,
+"n": "Venomspew Gloves",
+"s": 1297120,
+"i": null,
+"m": [
+[
+14048,
+28,
+"Bolt of Runecloth"
+],
+[
+14047,
+140,
+"Runecloth"
+],
+[
+14343,
+7,
+"Small Brilliant Shard"
+],
+[
+7082,
+21,
+"Essence of Air"
+],
+[
+14341,
+42,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Mishta, Silithus \u2022 78947",
+"c": 7,
+"safe": 8
+},
+{
+"k": "craft",
+"f": 292,
+"t": 299,
+"n": "Venomspew Cord",
+"s": 1297121,
+"i": null,
+"m": [
+[
+14048,
+54,
+"Bolt of Runecloth"
+],
+[
+14047,
+270,
+"Runecloth"
+],
+[
+14343,
+9,
+"Small Brilliant Shard"
+],
+[
+7082,
+27,
+"Essence of Air"
+],
+[
+14341,
+54,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Mishta, Silithus \u2022 78947",
+"c": 9,
+"safe": 12
+},
+{
+"k": "craft",
+"f": 299,
+"t": 300,
+"n": "Venomspew Footpads",
+"s": 1297122,
+"i": null,
+"m": [
+[
+14048,
+20,
+"Bolt of Runecloth"
+],
+[
+14047,
+100,
+"Runecloth"
+],
+[
+14343,
+4,
+"Small Brilliant Shard"
+],
+[
+7082,
+12,
+"Essence of Air"
+],
+[
+14341,
+24,
+"Rune Thread"
+]
+],
+"src": "Vendor \u2022 Mishta, Silithus \u2022 78947",
+"c": 4,
+"safe": 10
+}
+]
+},
+"cooking": {
+"title": "WoW Forever Cooking Leveling Guide 1-300",
+"guide": "Easiest\nSteps\nShopping list\nHistory\n\nFro",
+"Alliance": [
+{
+"k": "craft",
+"f": 1,
+"t": 54,
+"n": "Charred Wolf Meat",
+"s": 2538,
+"i": null,
+"m": [
+[
+2672,
+54,
+"Stringy Wolf Meat"
+]
+],
+"src": "Trainer",
+"c": 54,
+"safe": 55
+},
+{
+"k": "craft",
+"f": 54,
+"t": 101,
+"n": "Coyote Steak",
+"s": 2541,
+"i": null,
+"m": [
+[
+2673,
+48,
+"Coyote Meat"
+]
+],
+"src": "Trainer \u2022 15",
+"c": 48,
+"safe": 50
+},
+{
+"k": "craft",
+"f": 101,
+"t": 153,
+"n": "Bristle Whisker Catfish",
+"s": 7755,
+"i": null,
+"m": [
+[
+6308,
+54,
+"Raw Bristle Whisker Catfish"
+]
+],
+"src": "Vendor \u2022 Catherine Leland, Stormwind City and 3 more \u2022 1140",
+"c": 54,
+"safe": 57
+},
+{
+"k": "craft",
+"f": 153,
+"t": 175,
+"n": "Goblin Deviled Clams",
+"s": 6500,
+"i": null,
+"m": [
+[
+5504,
+23,
+"Tangy Clam Meat"
+],
+[
+2692,
+23,
+"Hot Spices"
+]
+],
+"src": "Trainer \u2022 315",
+"c": 23,
+"safe": 25
+},
+{
+"k": "craft",
+"f": 175,
+"t": 226,
+"n": "Mithril Headed Trout",
+"s": 20916,
+"i": null,
+"m": [
+[
+8365,
+52,
+"Raw Mithril Head Trout"
+]
+],
+"src": "Vendor \u2022 Kelsey Yance, Stranglethorn Vale and 4 more \u2022 1980",
+"c": 52,
+"safe": 55
+},
+{
+"k": "craft",
+"f": 226,
+"t": 281,
+"n": "Spotted Yellowtail",
+"s": 18238,
+"i": null,
+"m": [
+[
+4603,
+59,
+"Raw Spotted Yellowtail"
+]
+],
+"src": "Vendor \u2022 Gikkix, Tanaris \u2022 144",
+"c": 59,
+"safe": 63
+},
+{
+"k": "craft",
+"f": 281,
+"t": 300,
+"n": "Poached Sunscale Salmon",
+"s": 18244,
+"i": null,
+"m": [
+[
+13760,
+20,
+"Raw Sunscale Salmon"
+]
+],
+"src": "Vendor \u2022 Gikkix, Tanaris \u2022 180",
+"c": 20,
+"safe": 22
+}
+],
+"Horde": [
+{
+"k": "craft",
+"f": 1,
+"t": 54,
+"n": "Charred Wolf Meat",
+"s": 2538,
+"i": null,
+"m": [
+[
+2672,
+54,
+"Stringy Wolf Meat"
+]
+],
+"src": "Trainer",
+"c": 54,
+"safe": 55
+},
+{
+"k": "craft",
+"f": 54,
+"t": 101,
+"n": "Coyote Steak",
+"s": 2541,
+"i": null,
+"m": [
+[
+2673,
+48,
+"Coyote Meat"
+]
+],
+"src": "Trainer \u2022 15",
+"c": 48,
+"safe": 50
+},
+{
+"k": "craft",
+"f": 101,
+"t": 153,
+"n": "Bristle Whisker Catfish",
+"s": 7755,
+"i": null,
+"m": [
+[
+6308,
+54,
+"Raw Bristle Whisker Catfish"
+]
+],
+"src": "Vendor \u2022 Kilxx, The Barrens and 5 more \u2022 1263",
+"c": 54,
+"safe": 57
+},
+{
+"k": "craft",
+"f": 153,
+"t": 175,
+"n": "Goblin Deviled Clams",
+"s": 6500,
+"i": null,
+"m": [
+[
+5504,
+23,
+"Tangy Clam Meat"
+],
+[
+2692,
+23,
+"Hot Spices"
+]
+],
+"src": "Trainer \u2022 315",
+"c": 23,
+"safe": 25
+},
+{
+"k": "craft",
+"f": 175,
+"t": 226,
+"n": "Mithril Headed Trout",
+"s": 20916,
+"i": null,
+"m": [
+[
+8365,
+52,
+"Raw Mithril Head Trout"
+]
+],
+"src": "Vendor \u2022 Kelsey Yance, Stranglethorn Vale and 4 more \u2022 1980",
+"c": 52,
+"safe": 55
+},
+{
+"k": "craft",
+"f": 226,
+"t": 281,
+"n": "Spotted Yellowtail",
+"s": 18238,
+"i": null,
+"m": [
+[
+4603,
+59,
+"Raw Spotted Yellowtail"
+]
+],
+"src": "Vendor \u2022 Gikkix, Tanaris \u2022 144",
+"c": 59,
+"safe": 63
+},
+{
+"k": "craft",
+"f": 281,
+"t": 300,
+"n": "Poached Sunscale Salmon",
+"s": 18244,
+"i": null,
+"m": [
+[
+13760,
+20,
+"Raw Sunscale Salmon"
+]
+],
+"src": "Vendor \u2022 Gikkix, Tanaris \u2022 180",
+"c": 20,
+"safe": 22
+}
+]
+},
+"first-aid": {
+"title": "WoW Forever First Aid Leveling Guide 1-300",
+"guide": "Easiest\nSteps\nShopping list\nHistory\n\nFro",
+"Alliance": [
+{
+"k": "craft",
+"f": 1,
+"t": 40,
+"n": "Linen Bandage",
+"s": 3275,
+"i": null,
+"m": [
+[
+2589,
+41,
+"Linen Cloth"
+]
+],
+"src": "Trainer",
+"c": 41,
+"safe": 43
+},
+{
+"k": "craft",
+"f": 40,
+"t": 68,
+"n": "Heavy Linen Bandage",
+"s": 3276,
+"i": null,
+"m": [
+[
+2589,
+64,
+"Linen Cloth"
+]
+],
+"src": "Trainer \u2022 15",
+"c": 32,
+"safe": 35
+},
+{
+"k": "craft",
+"f": 68,
+"t": 80,
+"n": "Lesser Healing Potion",
+"s": 1244432,
+"i": null,
+"m": [
+[
+3371,
+12,
+"Empty Vial"
+],
+[
+2678,
+24,
+"Mild Spices"
+],
+[
+2450,
+12,
+"Briarthorn"
+]
+],
+"src": "Trainer \u2022 157",
+"c": 12,
+"safe": null
+},
+{
+"k": "craft",
+"f": 80,
+"t": 110,
+"n": "Wool Bandage",
+"s": 3277,
+"i": null,
+"m": [
+[
+2592,
+38,
+"Wool Cloth"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 38,
+"safe": 44
+},
+{
+"k": "craft",
+"f": 110,
+"t": 150,
+"n": "Healing Potion",
+"s": 1244433,
+"i": null,
+"m": [
+[
+3372,
+43,
+"Leaded Vial"
+],
+[
+2692,
+43,
+"Hot Spices"
+],
+[
+2453,
+43,
+"Bruiseweed"
+]
+],
+"src": "Trainer \u2022 842",
+"c": 43,
+"safe": 46
+},
+{
+"k": "craft",
+"f": 150,
+"t": 180,
+"n": "Silk Bandage",
+"s": 7928,
+"i": null,
+"m": [
+[
+4306,
+40,
+"Silk Cloth"
+]
+],
+"src": "Trainer \u2022 5263",
+"c": 40,
+"safe": 46
+},
+{
+"k": "craft",
+"f": 180,
+"t": 210,
+"n": "Heavy Silk Bandage",
+"s": 7929,
+"i": null,
+"m": [
+[
+4306,
+82,
+"Silk Cloth"
+]
+],
+"src": "Vendor \u2022 Deneb Walker, Arathi Highlands \u2022 2212",
+"c": 41,
+"safe": 47
+},
+{
+"k": "craft",
+"f": 210,
+"t": 240,
+"n": "Mageweave Bandage",
+"s": 10840,
+"i": null,
+"m": [
+[
+4338,
+40,
+"Mageweave Cloth"
+]
+],
+"src": "Vendor \u2022 Deneb Walker, Arathi Highlands \u2022 5029",
+"c": 40,
+"safe": 46
+},
+{
+"k": "craft",
+"f": 240,
+"t": 260,
+"n": "Heavy Mageweave Bandage",
+"s": 10841,
+"i": null,
+"m": [
+[
+4338,
+48,
+"Mageweave Cloth"
+]
+],
+"src": "Trainer",
+"c": 24,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 260,
+"t": 290,
+"n": "Runecloth Bandage",
+"s": 18629,
+"i": null,
+"m": [
+[
+14047,
+41,
+"Runecloth"
+]
+],
+"src": "Trainer",
+"c": 41,
+"safe": 47
+},
+{
+"k": "craft",
+"f": 290,
+"t": 300,
+"n": "Heavy Runecloth Bandage",
+"s": 18630,
+"i": null,
+"m": [
+[
+14047,
+22,
+"Runecloth"
+]
+],
+"src": "Trainer",
+"c": 11,
+"safe": 12
+}
+],
+"Horde": [
+{
+"k": "craft",
+"f": 1,
+"t": 40,
+"n": "Linen Bandage",
+"s": 3275,
+"i": null,
+"m": [
+[
+2589,
+41,
+"Linen Cloth"
+]
+],
+"src": "Trainer",
+"c": 41,
+"safe": 43
+},
+{
+"k": "craft",
+"f": 40,
+"t": 68,
+"n": "Heavy Linen Bandage",
+"s": 3276,
+"i": null,
+"m": [
+[
+2589,
+64,
+"Linen Cloth"
+]
+],
+"src": "Trainer \u2022 15",
+"c": 32,
+"safe": 35
+},
+{
+"k": "craft",
+"f": 68,
+"t": 80,
+"n": "Lesser Healing Potion",
+"s": 1244432,
+"i": null,
+"m": [
+[
+3371,
+12,
+"Empty Vial"
+],
+[
+2678,
+24,
+"Mild Spices"
+],
+[
+2450,
+12,
+"Briarthorn"
+]
+],
+"src": "Trainer \u2022 157",
+"c": 12,
+"safe": null
+},
+{
+"k": "craft",
+"f": 80,
+"t": 110,
+"n": "Wool Bandage",
+"s": 3277,
+"i": null,
+"m": [
+[
+2592,
+38,
+"Wool Cloth"
+]
+],
+"src": "Trainer \u2022 250",
+"c": 38,
+"safe": 44
+},
+{
+"k": "craft",
+"f": 110,
+"t": 150,
+"n": "Healing Potion",
+"s": 1244433,
+"i": null,
+"m": [
+[
+3372,
+43,
+"Leaded Vial"
+],
+[
+2692,
+43,
+"Hot Spices"
+],
+[
+2453,
+43,
+"Bruiseweed"
+]
+],
+"src": "Trainer \u2022 842",
+"c": 43,
+"safe": 46
+},
+{
+"k": "craft",
+"f": 150,
+"t": 180,
+"n": "Silk Bandage",
+"s": 7928,
+"i": null,
+"m": [
+[
+4306,
+40,
+"Silk Cloth"
+]
+],
+"src": "Trainer \u2022 5263",
+"c": 40,
+"safe": 46
+},
+{
+"k": "craft",
+"f": 180,
+"t": 210,
+"n": "Heavy Silk Bandage",
+"s": 7929,
+"i": null,
+"m": [
+[
+4306,
+82,
+"Silk Cloth"
+]
+],
+"src": "Vendor \u2022 Balai Lok'Wein, Dustwallow Marsh \u2022 2329",
+"c": 41,
+"safe": 47
+},
+{
+"k": "craft",
+"f": 210,
+"t": 240,
+"n": "Mageweave Bandage",
+"s": 10840,
+"i": null,
+"m": [
+[
+4338,
+40,
+"Mageweave Cloth"
+]
+],
+"src": "Vendor \u2022 Balai Lok'Wein, Dustwallow Marsh \u2022 5294",
+"c": 40,
+"safe": 46
+},
+{
+"k": "craft",
+"f": 240,
+"t": 260,
+"n": "Heavy Mageweave Bandage",
+"s": 10841,
+"i": null,
+"m": [
+[
+4338,
+48,
+"Mageweave Cloth"
+]
+],
+"src": "Trainer",
+"c": 24,
+"safe": 27
+},
+{
+"k": "craft",
+"f": 260,
+"t": 290,
+"n": "Runecloth Bandage",
+"s": 18629,
+"i": null,
+"m": [
+[
+14047,
+41,
+"Runecloth"
+]
+],
+"src": "Trainer",
+"c": 41,
+"safe": 47
+},
+{
+"k": "craft",
+"f": 290,
+"t": 300,
+"n": "Heavy Runecloth Bandage",
+"s": 18630,
+"i": null,
+"m": [
+[
+14047,
+22,
+"Runecloth"
+]
+],
+"src": "Trainer",
+"c": 11,
+"safe": 12
+}
+]
+}
+}

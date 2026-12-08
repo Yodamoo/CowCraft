@@ -100,7 +100,7 @@ local function Collect()
 	if not prof or not T.GetAllRecipeIDs then return nil end
 	local skill = info and info.skillLevel or 0
 	local guideName
-	local g = ns.CRAFT_GUIDES[prof]
+	local g = ns.GuideFor(prof)
 	if g then
 		local i = ns.StepIndex(g.steps, skill)
 		if i then guideName = g.steps[i].name end

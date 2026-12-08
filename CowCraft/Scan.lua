@@ -86,7 +86,7 @@ local function CharItems(key, prof, set, mats)
 			for _, m in ipairs(rec.mats or {}) do set[m[1]] = true mats[m[1]] = true end
 		end
 	end
-	local g = ns.CRAFT_GUIDES[prof]
+	local g = ns.GuideFor(prof, key)
 	local i = g and skill < 300 and ns.StepIndex(g.steps, skill)
 	if i then
 		for n = i, #g.steps do

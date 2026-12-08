@@ -497,6 +497,32 @@ end
 -- Guides
 -- ---------------------------------------------------------------------------
 
+-- The leveling route a character follows for a profession. Each character picks one (/cc route, or
+-- the Route button on the Guide tab): "tested" = Wowhead's Tried & Tested guide (default),
+-- "easiest" = Wowhead's calculated Easiest planner (per faction). who = char key or char record.
+-- Professions without an Easiest route (Mining's smelting) always use Tried & Tested.
+function ns.RouteOf(who)
+	local c = type(who) == "table" and who or (ns.db and ns.db.chars[who or ns.charKey])
+	return c and c.route == "easiest" and "easiest" or "tested"
+end
+function ns.GuideFor(prof, who)
+	local c = type(who) == "table" and who or (ns.db and ns.db.chars[who or ns.charKey])
+	if c and c.route == "easiest" then
+		local e = ns.EASIEST_GUIDES and ns.EASIEST_GUIDES[prof]
+		if e then return e[c.faction == "Horde" and "Horde" or "Alliance"] or e.Alliance end
+	end
+	return ns.CRAFT_GUIDES[prof]
+end
+function ns.RouteName(route) return route == "easiest" and "Easiest (Wowhead's calculated planner)" or "Tried & Tested" end
+function ns.SetRoute(key, route)
+	local c = ns.db.chars[key or ns.charKey]
+	if not c then return end
+	c.route = route == "easiest" and "easiest" or nil
+	ns.cache = nil
+	ns.Changed()
+	print("|cff66ccffCowCraft:|r " .. (c.name or "this character") .. " now follows the " .. ns.RouteName(ns.RouteOf(c)) .. " route. Bank, mail, shopping and advice use it too.")
+end
+
 -- step that covers this skill, or the next one if skill is in a gap
 function ns.StepIndex(steps, skill)
 	for i, s in ipairs(steps) do
@@ -612,7 +638,7 @@ local function BuildDemand()
 	for _, key in ipairs(ns.Chars()) do
 		local c = ns.db.chars[key]
 		for prof, p in pairs(c.profs or {}) do
-			local g = ns.CRAFT_GUIDES[prof]
+			local g = ns.GuideFor(prof, c)
 			if g and p.skill and p.skill < 300 then
 				local first = ns.StepIndex(g.steps, p.skill)
 				if first then
@@ -923,10 +949,16 @@ function ns.Analyze()
 		itemProfs[id][prof] = true
 	end
 	if my then
-		for prof, g in pairs(ns.CRAFT_GUIDES) do
+		-- both routes: a mat on either one belongs to that profession
+		local function addGuide(prof, g)
 			for _, st in ipairs(g.steps) do
 				for _, m in ipairs(st.mats or {}) do addProf(m[1], prof) end
 			end
+		end
+		for prof, g in pairs(ns.CRAFT_GUIDES) do addGuide(prof, g) end
+		for prof, e in pairs(ns.EASIEST_GUIDES or {}) do
+			addGuide(prof, e.Alliance)
+			if e.Horde ~= e.Alliance then addGuide(prof, e.Horde) end
 		end
 		for id, list in pairs(recipeUses) do
 			local keep = {}

@@ -209,7 +209,7 @@ local function ProfStatus(c, p, pr)
 			return ("Capped at %d: train %s to keep going"):format(pr.max, rank), "learn"
 		end
 	end
-	local g = ns.CRAFT_GUIDES[p]
+	local g = ns.GuideFor(p, c)
 	if g then
 		local i = ns.StepIndex(g.steps, pr.skill)
 		local s = i and g.steps[i]
@@ -434,7 +434,7 @@ end
 local HoldSourceText
 function ns.HoldSourceText(u) return HoldSourceText(u) end
 HoldSourceText = function(u)
-	local g = ns.CRAFT_GUIDES[u.prof]
+	local g = ns.GuideFor(u.prof, u.key)
 	if g then
 		for _, s in ipairs(g.steps) do
 			if (s.spell and s.spell == u.rid) or s.name == u.rec.name then return SourceText(u.key, u.prof, s, true) end
@@ -648,7 +648,7 @@ local function ViewGuide()
 	end
 	local pr = c.profs[prof]
 	ns.charFaction = c.faction
-	local g, gg = ns.CRAFT_GUIDES[prof], ns.GATHER_GUIDES[prof]
+	local g, gg = ns.GuideFor(prof, c), ns.GATHER_GUIDES[prof]
 	-- build the sections first (they fill the summary), then put the box on top
 	local todo = {}
 	local hint = ns.RankHint(prof, pr.skill, pr.max, c)
@@ -926,7 +926,7 @@ local function ViewHelp()
 		L("/cc mailto  who gets each profession's mats (/cc mailto leatherworking Bertha, or clear).  /cc mailconfirm  list before mailing on/off.  /cc mailfriends  friends included automatically on/off.  /cc needs  friends' needs (off|on to stop sharing yours).")
 		L("/cc find <items>  ask friends' CowCraft who has spare of them (only spare after their leveling).  /cc found  list answers.  /cc want <n> <item>  request it.")
 		L("/cc item <link>  how CowCraft sees one item (recipe level, who learns it, bank or bags).")
-		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).  /cc metalfirst engineering|blacksmithing  who gets bars first.  /cc tiers on|off  keep only the current + next tier (on) or the whole route.")
+		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).  /cc metalfirst engineering|blacksmithing  who gets bars first.  /cc tiers on|off  keep only the current + next tier (on) or the whole route.  /cc route easiest|tested [character]  which Wowhead leveling route a character follows.")
 		L("/cc share  guildmates with CowCraft share their latest AH scans (on by default).  /cc share off  stop.  /cc share Name  send yours to a friend.")
 		L("/cc transmute  transmute cooldown alarm.  /cc scan  rescan.  /cc tooltip  item tooltip lines on/off.")
 	end
@@ -974,6 +974,7 @@ local function BuildToolbar()
 	if state.tab ~= "guide" then
 		bar:Hide()
 		if frame.buyStep then frame.buyStep:Hide() frame.buyAll:Hide() end
+		if frame.routeButton then frame.routeButton:Hide() end
 		scroll:SetPoint("TOPLEFT", 14, -70)
 		return
 	end
@@ -1033,6 +1034,27 @@ local function BuildToolbar()
 	local canShop = state.prof and ns.CRAFT_GUIDES[state.prof] and true or false
 	frame.buyStep:SetShown(canShop)
 	frame.buyAll:SetShown(canShop)
+	-- which Wowhead route this character follows (all its professions)
+	if not frame.routeButton then
+		local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+		b:SetSize(150, 22)
+		b:SetPoint("RIGHT", frame.buyStep, "LEFT", -4, 0)
+		b:SetScript("OnClick", function()
+			ns.SetRoute(state.char, ns.RouteOf(state.char) == "easiest" and "tested" or "easiest")
+		end)
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetText("Leveling route")
+			GameTooltip:AddLine("Tried & Tested: the route Wowhead's writers played in Forever.", 1, 1, 1, true)
+			GameTooltip:AddLine("Easiest: Wowhead's calculated planner (experimental): fewer crafts, but it doesn't know prices and some recipes need reputation.", 1, 1, 1, true)
+			GameTooltip:AddLine("Click to switch. It's per character, for all its professions; bank, mail, shopping and advice follow it.", 0.6, 0.6, 0.6, true)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		frame.routeButton = b
+	end
+	frame.routeButton:SetText(ns.RouteOf(state.char) == "easiest" and "Route: Easiest" or "Route: Tried & Tested")
+	frame.routeButton:SetShown(state.prof and ns.EASIEST_GUIDES and ns.EASIEST_GUIDES[state.prof] and true or false)
 end
 
 local function ShowRowTip(r)
@@ -1544,6 +1566,26 @@ SlashCmdList.COWCRAFT = function(msg)
 		ns.Changed()
 	elseif cmd == "holds" then
 		ns.HoldReminder(true)
+	elseif cmd == "route" then
+		-- /cc route [easiest|tested] [character name]
+		local a, who = (rest or ""):match("^%s*(%S*)%s*(.-)%s*$")
+		a = (a or ""):lower()
+		local key = ns.charKey
+		if who and who ~= "" then
+			key = nil
+			for k, c in pairs(ns.db.chars) do
+				if c.name and c.name:lower() == who:lower() then key = k end
+			end
+			if not key then print("|cff66ccffCowCraft:|r no character called " .. who .. ".") return end
+		end
+		if a == "easiest" or a == "tested" then ns.SetRoute(key, a)
+		else
+			for _, k in ipairs(ns.Chars()) do
+				local c = ns.db.chars[k]
+				print("|cff66ccffCowCraft:|r " .. (c.name or k) .. ": " .. ns.RouteName(ns.RouteOf(c)))
+			end
+			print("|cff66ccffCowCraft:|r /cc route easiest|tested [character]  (or the Route button on the Guide tab)")
+		end
 	elseif cmd == "tiers" then
 		local a = (rest or ""):lower()
 		if a == "off" then ns.db.settings.tierKeep = false elseif a == "on" then ns.db.settings.tierKeep = nil end

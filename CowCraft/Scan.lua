@@ -624,6 +624,12 @@ local function SharedStore()
 	ns.db.shared[k] = ns.db.shared[k] or {}
 	return ns.db.shared[k]
 end
+-- who we swapped prices with, kept between sessions so /cc share can show it's working
+local function ShareLog(who)
+	ns.db.shareLog = ns.db.shareLog or {}
+	ns.db.shareLog[who] = ns.db.shareLog[who] or {}
+	return ns.db.shareLog[who]
+end
 local function B36(n) n = math.floor(n) local s, d = "", "0123456789abcdefghijklmnopqrstuvwxyz" repeat local r = n % 36 s = d:sub(r + 1, r + 1) .. s n = (n - r) / 36 until n == 0 return s end
 local function N36(s) return s and tonumber(s, 36) end
 
@@ -683,6 +689,8 @@ local function Serve(sender, sinceMin)
 	table.sort(list, function(x, y) return x.age < y.age end)
 	while #list > MAX_SEND do table.remove(list) end
 	if #list == 0 then return end
+	local lg = ShareLog(Ambiguate and Ambiguate(sender, "none") or sender)
+	lg.sentT, lg.sentN = time(), #list
 	Queue("S:" .. #list, "WHISPER", sender)
 	local buf = "D:"
 	for _, e in ipairs(list) do
@@ -723,6 +731,8 @@ local function OnShare(text, channel, sender)
 		local realm, faction, age = rest:match("^([^:]+):([^:]+):(%d+)")
 		age = tonumber(age)
 		if realm ~= RealmKey() or faction ~= Faction() or not age then return end
+		local lg = ShareLog(who)
+		lg.offerT, lg.offerAge, lg.offerN = time(), age, tonumber(rest:match("^[^:]+:[^:]+:%d+:(%d+)"))
 		local mine = NewestAge()
 		-- ask only when theirs is at least 30 minutes newer than yours, once per 10 minutes overall
 		if mine and mine - age < 30 then return end
@@ -746,6 +756,10 @@ local function OnShare(text, channel, sender)
 	elseif kind == "E" then
 		local inc = sh.incoming[who]
 		sh.incoming[who] = nil
+		if inc then
+			local lg = ShareLog(who)
+			lg.gotT, lg.got, lg.kept = time(), inc.got, inc.kept
+		end
 		if inc and inc.kept > 0 then
 			ns.ClearPrices() ns.cache = nil
 			if ns.Changed then ns.Changed() end
@@ -788,10 +802,39 @@ function ns.ShareCommand(arg)
 		ns.say("offered your prices to " .. arg .. " (they need CowCraft, same realm and faction).")
 	else
 		local n, newest = 0, nil
-		for _, p in pairs(ns.db.shared and SharedStore() or {}) do n = n + 1 if not newest or p.t > newest.t then newest = p end end
+		local per = {}   -- from -> { n, used, newest }
+		for id, p in pairs(ns.db.shared and SharedStore() or {}) do
+			n = n + 1
+			if not newest or p.t > newest.t then newest = p end
+			local f = p.from or "?"
+			per[f] = per[f] or { n = 0, used = 0, t = 0 }
+			per[f].n = per[f].n + 1
+			if p.t > per[f].t then per[f].t = p.t end
+			if ns.SharedPrice(id) then per[f].used = per[f].used + 1 end
+		end
 		ns.say("price sharing is " .. (ShareOn() and "on" or "off") .. ". " .. n .. " shared prices kept"
 			.. (newest and (", newest from " .. newest.from .. " " .. ns.AgeText(time() - newest.t)) or "")
-			.. ". /cc share off, /cc share on, /cc share <name> (send yours to a friend).")
+			.. ". Your own newest scan: " .. (NewestAge() and (NewestAge() .. " min ago") or "none") .. ".")
+		-- per person: what we hold from them, and the last swap each way
+		local names = {}
+		for who in pairs(per) do names[who] = true end
+		for who in pairs(ns.db.shareLog or {}) do names[who] = true end
+		local sorted = {}
+		for who in pairs(names) do table.insert(sorted, who) end
+		table.sort(sorted)
+		local now = time()
+		for _, who in ipairs(sorted) do
+			local p, lg = per[who], (ns.db.shareLog or {})[who] or {}
+			local bits = {}
+			if p then table.insert(bits, p.n .. " of their prices kept, " .. p.used .. " newer than yours and in use") end
+			if lg.offerT then table.insert(bits, "last offer " .. ns.AgeText(now - lg.offerT) .. (lg.offerN and (" (" .. lg.offerN .. " prices, scanned " .. (lg.offerAge or "?") .. " min before)") or "")) end
+			if lg.gotT then table.insert(bits, "last received " .. ns.AgeText(now - lg.gotT) .. ": " .. (lg.got or 0) .. " sent, " .. (lg.kept or 0) .. " newer kept") end
+			if lg.sentT then table.insert(bits, "you sent them " .. (lg.sentN or 0) .. " " .. ns.AgeText(now - lg.sentT)) end
+			ns.say("  " .. who .. ": " .. table.concat(bits, "; ") .. ".")
+		end
+		if #sorted == 0 then ns.say("  no price swaps yet. They happen when a guild or group member with CowCraft has a scan at least 30 minutes newer than yours.") end
+		if ns.FriendsReport then ns.FriendsReport() end
+		ns.say("/cc share off, /cc share on, /cc share <name> (send yours to a friend).")
 	end
 end
 

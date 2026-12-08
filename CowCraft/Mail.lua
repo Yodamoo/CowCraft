@@ -334,6 +334,27 @@ local function OnNeeds(text, channel, sender)
 	end
 end
 
+-- /cc share: what each friend's CowCraft has told us (professions, leveling needs), and when
+function ns.FriendsReport()
+	local names = {}
+	for name in pairs(Friends()) do table.insert(names, name) end
+	table.sort(names)
+	if #names == 0 then ns.say("No friends' CowCraft has shared professions or needs with you yet.") return end
+	ns.say("Friends' characters (professions and leveling needs they shared):")
+	local now = time()
+	for _, name in ipairs(names) do
+		local f = Friends()[name]
+		local profs, wants = {}, 0
+		for p, sk in pairs(f.profs or {}) do table.insert(profs, p .. " " .. sk) end
+		table.sort(profs)
+		for _, items in pairs(f.want or {}) do for _ in pairs(items) do wants = wants + 1 end end
+		local seen = math.max(f.seen or 0, f.t or 0)
+		ns.say("  " .. name .. (f.from and f.from ~= name and (" (via " .. f.from .. ")") or "") .. ": " .. (#profs > 0 and table.concat(profs, ", ") or "no professions")
+			.. "; needs " .. wants .. " kinds of mats; heard " .. (seen > 0 and ns.AgeText(now - seen) or "never")
+			.. (now - seen >= FRIEND_MAX_AGE and " (too old: not mailed to)" or ""))
+	end
+end
+
 -- your own character with that name (any realm), its key
 function ns.OwnCharByName(name)
 	local low = Lower(name)
@@ -405,18 +426,89 @@ local function FriendTargets(now)
 	return list
 end
 
--- how well someone can fill a crate: 3 = holds a whole bundle, 2 = gathers or makes one, 0 = can't.
--- Returns score, bundle, producer, skill
+-- how well someone can fill a crate: 3 = holds a whole bundle, 2 = gathers or makes one now,
+-- 1 = has a profession for it but isn't skilled enough yet, 0 = can't.
+-- Returns score, bundle, producer
 local function CrateFit(crate, profs, held)
 	local best, bOpt, bProd, bSkill = 0
 	for _, o in ipairs(crate[2]) do
 		if held and held(o[1]) >= o[2] then return 3, o end
 		for _, p in ipairs(ns.ItemProducers(o[1])) do
 			local sk = ProfSkill(profs, p.prof)
-			if sk and sk >= p.skill and (best < 2 or sk - p.skill > bSkill) then best, bOpt, bProd, bSkill = 2, o, p, sk - p.skill end
+			if sk then
+				local sc = sk >= p.skill and 2 or 1
+				if sc > best or (sc == best and sk - p.skill > bSkill) then best, bOpt, bProd, bSkill = sc, o, p, sk - p.skill end
+			end
 		end
 	end
 	return best, bOpt, bProd
+end
+
+-- What happens with one Waylaid Crate (Bob's order, 2026-12-08):
+--   "here"   this character holds a whole bundle (bags + bank): fill it here, bundle comes out of the bank too
+--   "alt"    else an alt that holds a bundle, or can gather / make one (also later, once skilled enough)
+--   "friend" else a friend whose CowCraft shares a profession for it ("Friends too" on)
+--   "sell"   else nobody you know can fill it: sell it
+--   "wait"   this character gathers / makes a bundle itself (or will): it stays until you have one
+-- A typed "Waylaid crates" recipient wins (typing this character keeps them here).
+-- reserved: who -> item -> already promised to an earlier crate (pass the same table for each crate).
+-- Returns verdict, mail name, char key, bundle, producer, score
+function ns.CrateVerdict(id, reserved, now)
+	local crate = ns.CRATES and ns.CRATES[id]
+	if not crate then return nil end
+	reserved = reserved or {}
+	local me = ns.charKey
+	local function heldBy(key)
+		return function(item) return Held(key, item) - ((reserved[key] or {})[item] or 0) end
+	end
+	local t = MailTo()[CRATE_KEY]
+	if t and t ~= "" then
+		local own = ns.OwnCharByName(t)
+		if own == me then return "here", nil, me, select(2, CrateFit(crate, ns.db.chars[me].profs, heldBy(me))) end
+		local sc, o, p
+		if own then sc, o, p = CrateFit(crate, ns.db.chars[own].profs, heldBy(own)) end
+		return own and "alt" or "friend", own and ns.CharMailName(own) or FullName(t), own, o, p, sc or 0
+	end
+	local mine, myOpt, myProd = CrateFit(crate, ns.db.chars[me] and ns.db.chars[me].profs, heldBy(me))
+	if mine == 3 then return "here", nil, me, myOpt, nil, 3 end
+	local best, bKey, bOpt, bProd = 0
+	for _, k in ipairs(ns.Chars()) do
+		if k ~= me then
+			local sc, o, p = CrateFit(crate, ns.db.chars[k].profs, heldBy(k))
+			if sc > best then best, bKey, bOpt, bProd = sc, k, o, p end
+		end
+	end
+	-- your own characters, best fit first; this one wins a tie (no mail needed)
+	if best == 3 then return "alt", ns.CharMailName(bKey), bKey, bOpt, bProd, 3 end
+	if mine >= best and mine > 0 then return "wait", nil, me, myOpt, myProd, mine end
+	if best > 0 then return "alt", ns.CharMailName(bKey), bKey, bOpt, bProd, best end
+	if Settings().mailFriends ~= false then
+		local fBest, fTo, fOpt, fProd = 0
+		for _, fr in ipairs(FriendTargets(now or time())) do
+			local sc, o, p = CrateFit(crate, fr.profs, nil)
+			if sc > fBest then fBest, fTo, fOpt, fProd = sc, fr.full, o, p end
+		end
+		if fBest > 0 then return "friend", fTo, nil, fOpt, fProd, fBest end
+	end
+	return "sell"
+end
+
+-- the same verdicts for a list of crate stacks, in order, sharing bundle reservations
+function ns.CrateVerdicts(stacks)
+	local reserved, out = {}, {}
+	local now = time()
+	for _, st in ipairs(stacks) do
+		for _ = 1, st.count or 1 do
+			local v, to, key, opt, prod, sc = ns.CrateVerdict(st.id, reserved, now)
+			local who = key or to
+			if who and opt and (v == "here" or sc == 3) then
+				reserved[who] = reserved[who] or {}
+				reserved[who][opt[1]] = (reserved[who][opt[1]] or 0) + opt[2]
+			end
+			table.insert(out, { st = st, verdict = v, to = to, key = key, opt = opt, prod = prod })
+		end
+	end
+	return out
 end
 
 PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
@@ -497,7 +589,7 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 			if to then give(to, key, id, avail[id], why) else ns.mailBoxesStuck[id] = "no rogue with Lockpicking " .. need end
 		end
 	end
-	-- Waylaid Crates, one at a time (each takes one bundle)
+	-- Waylaid Crates, one at a time (each takes one bundle): ns.CrateVerdict decides
 	local reserved = {}   -- who -> item -> promised to an earlier crate
 	local function heldBy(key)
 		return function(item) return Held(key, item) - ((reserved[key] or {})[item] or 0) end
@@ -508,31 +600,17 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 	end
 	for _, id in ipairs(ids) do
 		local crate = ns.CRATES[id]
-		while crate and (avail[id] or 0) > 0 do
-			local myScore, myOpt = CrateFit(crate, ns.db.chars[me].profs, heldBy(me))
-			local to, key = typed(CRATE_KEY)
-			if key == me then break end   -- you typed this character: they stay
-			local score, opt, prod
-			if not to and myScore >= 2 then
-				-- you can fill it yourself: it stays (none of the rest of this kind are sent either)
-				break
-			elseif to then
-				if key then score, opt, prod = CrateFit(crate, ns.db.chars[key].profs, heldBy(key)) end
-			else
-				for _, k in ipairs(ns.Chars()) do
-					if k ~= me then
-						local s, o, p = CrateFit(crate, ns.db.chars[k].profs, heldBy(k))
-						if s > (score or 0) then score, opt, prod, to, key = s, o, p, ns.CharMailName(k), k end
-					end
-				end
-				if not to then
-					for _, fr in ipairs(friends) do
-						local s, o, p = CrateFit(crate, fr.profs, nil)
-						if s > (score or 0) then score, opt, prod, to, key = s, o, p, fr.full, nil end
-					end
-				end
+		local n = crate and avail[id] or 0
+		while n > 0 do
+			n = n - 1
+			local v, to, key, opt, prod = ns.CrateVerdict(id, reserved, now)
+			if v == "here" or v == "wait" then
+				if v == "here" and opt then reserve(me, opt[1], opt[2]) end
+				if ns.mailKept then ns.mailKept[id] = { n = (ns.mailKept[id] and ns.mailKept[id].n or 0) + 1, why = v == "here" and ("fill it here with " .. opt[2] .. " " .. ns.ItemName(opt[1])) or "you gather or make its bundle yourself" } end
+			elseif v == "sell" then
+				if ns.mailKept then ns.mailKept[id] = { n = (ns.mailKept[id] and ns.mailKept[id].n or 0) + 1, why = "nobody you know can fill it: sell it" } end
 			end
-			if not to then ns.mailBoxesStuck[id] = "nobody can fill it" break end
+			if v == "alt" or v == "friend" then
 			local label = opt and (" with " .. opt[2] .. " " .. ns.ItemName(opt[1]) .. (prod and (" (" .. prod.prof .. ")") or "")) or ""
 			give(to, key, id, 1, "Waylaid Crate: fill" .. label)
 			if opt then
@@ -553,6 +631,7 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 						end
 					end
 				end
+			end
 			end
 		end
 	end

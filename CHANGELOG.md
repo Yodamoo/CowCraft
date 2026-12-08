@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.45
+
+- Waylaid Crates follow one order everywhere (bank Clear out, Mail mats, AH posting, vendor):
+  1. You hold a full bundle for it (bags or bank): it's filled here. Clear out pulls the crate **and** the bundle out of the bank.
+  2. Else an alt holds a bundle or has a profession for it (skilled enough first, then one still leveling into it): mailed to that alt.
+  3. Else a friend's CowCraft shares a profession for it: mailed to them.
+  4. Else nobody you know can fill it: it's sold (AH when it has a price, otherwise a vendor).
+  A crate this character gathers or makes the bundle for itself stays in the bank until you have the bundle. A typed "Waylaid crates" recipient still wins.
+- Clear out's Why column says which case applies ("fill here", "mail to <name>", "to sell", "for a crate").
+- `/cc share` now shows, for each person: how many of their AH prices you hold and use, their last offer, the last prices received from them and sent to them, plus every friend's character with their shared professions, how many mats they need and when you last heard from them.
+
 ## 1.0.44
 
 - Fixed: recipes didn't go to the bank with "Deposit spare mats", and a level 20 pattern came out with the Leatherworking Withdraw button. WoW: Forever patterns have no level of their own; the "Requires Level 20" in their tooltip belongs to the item they make. CowCraft now reads that level from the tooltip (and remembers it), and a recipe whose level it can't tell stays where it is.

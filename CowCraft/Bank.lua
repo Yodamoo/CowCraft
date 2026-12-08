@@ -355,6 +355,16 @@ function ns.VendorSellList()
 	local spare = {}
 	for _, s in ipairs(a.surplus) do if s.kind == "vendor" and a.relevant(s.id) then spare[s.id] = s.count end end
 	local hold = ns.db.settings.hold or {}
+	-- Waylaid Crates nobody you know can fill and the AH has no price for: a vendor takes them
+	if ns.CrateVerdicts then
+		local cs = {}
+		for _, st in ipairs(Stacks(ns.BagList())) do if ns.CRATES[st.id] and not hold[st.id] then table.insert(cs, st) end end
+		local sell = {}
+		for _, v in ipairs(ns.CrateVerdicts(cs)) do if v.verdict == "sell" then sell[v.st.id] = (sell[v.st.id] or 0) + 1 end end
+		for id, n in pairs(sell) do
+			if not ns.Price(id) and (ns.VendorPrice(id) or 0) > 0 then spare[id] = (spare[id] or 0) + n end
+		end
+	end
 	local list, used = {}, {}
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
@@ -436,6 +446,24 @@ function ns.PlanClearOut()
 	local left = {}
 	for id, n in pairs(keep) do left[id] = n - (inBags[id] or 0) end
 	local moves = {}
+	-- Waylaid Crates (ns.CrateVerdict, Mail.lua): bag crates first (already out), then bank ones.
+	-- A crate you fill here pulls its bundle out of the bank with it; one you'll fill yourself later stays.
+	local crateWhy, crateMats = {}, {}
+	if ns.CrateVerdicts then
+		local cs = {}
+		for _, st in ipairs(Stacks(ns.BagList())) do if ns.CRATES[st.id] and not hold[st.id] then table.insert(cs, st) end end
+		for _, st in ipairs(Stacks(ns.BankList())) do if ns.CRATES[st.id] and not hold[st.id] then table.insert(cs, st) end end
+		for _, v in ipairs(ns.CrateVerdicts(cs)) do
+			local st = v.st
+			if v.verdict == "here" and v.opt then crateMats[v.opt[1]] = (crateMats[v.opt[1]] or 0) + v.opt[2] end
+			local short = v.to and v.to:match("^[^%-]+") or nil
+			local why = ({ here = "fill here", alt = "mail to " .. tostring(short), friend = "mail to " .. tostring(short), sell = "to sell" })[v.verdict]
+			local k = st.bag .. ":" .. st.slot
+			crateWhy[k] = crateWhy[k] or {}
+			table.insert(crateWhy[k], { verdict = v.verdict, why = why })
+		end
+		for id, n in pairs(crateMats) do crateMats[id] = n - (inBags[id] or 0) end
+	end
 	for _, st in ipairs(Stacks(ns.BankList())) do
 		local id = st.id
 		local lock = not hold[id] and ns.LockboxSkill and ns.LockboxSkill(id, st.bag, st.slot)
@@ -453,10 +481,18 @@ function ns.PlanClearOut()
 			if not why and #needers > 0 then why = "mail" end
 			if not why and ns.db.recipeWanted and ns.db.recipeWanted[id] and next(ns.db.recipeWanted[id]) and ns.db.settings.mailFriends ~= false then why = "mail" end
 			if why then table.insert(moves, { from = st, id = id, count = st.count, why = why }) end
-		elseif lock or (not hold[id] and ns.CRATES and ns.CRATES[id]) then
-			-- lockboxes and Waylaid Crates always come out: to open / fill here, or to mail on
+		elseif crateWhy[st.bag .. ":" .. st.slot] then
+			-- a stack moves as a whole: it comes out when any crate in it has somewhere to go
+			local out
+			for _, v in ipairs(crateWhy[st.bag .. ":" .. st.slot]) do if v.verdict ~= "wait" and not out then out = v end end
+			if out then table.insert(moves, { from = st, id = id, count = st.count, why = "crate", whyText = out.why }) end
+		elseif (crateMats[id] or 0) > 0 and not hold[id] then
+			crateMats[id] = crateMats[id] - st.count
+			table.insert(moves, { from = st, id = id, count = st.count, why = "crate", whyText = "for a crate" })
+		elseif lock then
+			-- lockboxes always come out: to open here, or to mail on to a rogue
 			local mine = ns.CharLockpick and ns.CharLockpick(me)
-			table.insert(moves, { from = st, id = id, count = st.count, why = lock and (mine and mine >= lock and "open" or "rogue") or "crate" })
+			table.insert(moves, { from = st, id = id, count = st.count, why = mine and mine >= lock and "open" or "rogue" })
 		elseif ns.IsMaterialItem(id) and not TOOLS[id] and not ns.KeepDrink(id) and not hold[id] and not held[id] then
 			if (left[id] or 0) > 0 then
 				left[id] = left[id] - st.count   -- this stack is what you need: it stays
@@ -533,16 +569,17 @@ end
 -- one row per item: total count moved, and (withdraw) why
 local WHY = { level = "|cff40ff40for leveling|r", craft = "|cff9fd7ffto craft|r", sell = "|cffffd100to sell|r", mail = "|cffd0a0ffto mail away|r", open = "|cff40ff40to open|r", learn = "|cff40ff40to learn|r", rogue = "|cffd0a0fffor a rogue|r", crate = "|cffd0a0ffcrate to fill|r" }
 local function Rows(moves, withWhy)
-	local per, why, order = {}, {}, {}
+	local per, why, order, txt = {}, {}, {}, {}
 	for _, m in ipairs(moves) do
 		if not per[m.id] then per[m.id] = 0 table.insert(order, m.id) end
 		per[m.id] = per[m.id] + m.count
 		why[m.id] = why[m.id] or m.why
+		if m.whyText and not txt[m.id] then txt[m.id] = "|cffd0a0ff" .. m.whyText .. "|r" end
 	end
 	local rows = {}
 	for _, id in ipairs(order) do
 		local cells = { ns.ItemCell(id), "x" .. per[id] }
-		if withWhy then cells[3] = WHY[why[id]] or "" end
+		if withWhy then cells[3] = txt[id] or WHY[why[id]] or "" end
 		table.insert(rows, { id = id, cells = cells })
 	end
 	return rows
@@ -591,7 +628,7 @@ function ns.DoClearOut()
 		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " this character doesn't need for any of its professions come out.",
 		cols = { { "Item", 220 }, { "Amount", 70, "RIGHT" }, { "Why", 100, "RIGHT" } },
 		rows = Rows(moves, true),
-		note = "Then mail them (Mail mats at the mailbox), post them (AH panel) or sell to a vendor. Lockboxes, Waylaid Crates and recipes one of your characters (or a friend) still has to learn come out too: Mail mats sends them on. Mats for this character's leveling, skill-ups and crafts, held items, tools and drinks stay in the bank.",
+		note = "Then mail them (Mail mats at the mailbox), post them (AH panel) or sell to a vendor. Lockboxes and recipes one of your characters (or a friend) still has to learn come out too: Mail mats sends them on. Waylaid Crates come out to fill here (with their bundle), to mail to whoever can fill them, or to sell when nobody can; ones you'll fill yourself later stay. Mats for this character's leveling, skill-ups and crafts, held items, tools and drinks stay in the bank.",
 		accept = "Withdraw",
 		onAccept = function() Run(moves, "Clear out") end,
 	})

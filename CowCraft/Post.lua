@@ -95,6 +95,16 @@ function ns.PostList()
 	for _, s in ipairs(a.surplus) do
 		if SELL[s.kind] and a.relevant(s.id) then add(s.id, s.count, "spare") end
 	end
+	-- Waylaid Crates nobody you know can fill (ns.CrateVerdict): sell them, here when they have an AH price
+	if ns.CrateVerdicts then
+		local cs, sell = {}, {}
+		for id, b in pairs(bags) do if ns.CRATES[id] then table.insert(cs, { id = id, count = b.n }) end end
+		table.sort(cs, function(x, y) return x.id < y.id end)
+		for _, v in ipairs(ns.CrateVerdicts(cs)) do if v.verdict == "sell" then sell[v.st.id] = (sell[v.st.id] or 0) + 1 end end
+		for id, n in pairs(sell) do
+			if ns.Price(id) or not ((ns.VendorPrice(id) or 0) > 0) then add(id, n, "crate nobody can fill") end
+		end
+	end
 	-- products of this character's recipes sitting in its bags that nothing needs
 	local need = ns.NeedNow and ns.NeedNow() or {}
 	local skill = ns.SkillNeed and ns.SkillNeed() or {}

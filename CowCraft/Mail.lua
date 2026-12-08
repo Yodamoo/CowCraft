@@ -216,6 +216,11 @@ local function SendNeeds(channel, target)
 		-- rogues: their Lockpicking, so friends' lockboxes can come to them
 		local lp = ns.CharLockpick and ns.CharLockpick(k)
 		if lp then table.insert(parts, "Lockpicking=" .. lp) end
+		-- mages: Comprehension and level, so friends' mage scrolls can come to them
+		if c.class == "MAGE" then
+			table.insert(parts, "Comprehension=" .. (c.comprehension or 0))
+			table.insert(parts, "MageLevel=" .. (c.level or 1))
+		end
 		if #parts > 0 then Queue("C:" .. ns.CharMailName(k) .. ":" .. table.concat(parts, ","), channel, target) end
 	end
 	for name, profs in pairs(NetWants()) do
@@ -494,6 +499,48 @@ function ns.CrateVerdict(id, reserved, now)
 	return "sell"
 end
 
+-- What happens with a mage scroll (untranslated "cipher" or deciphered "scroll"), Bob 2026-12-08:
+--   "here"   this character is a mage who can use it now
+--   "later"  this character is a mage who can't yet: it waits in the bank
+--   "alt"    else one of your own mages (one who can use it now first, else the closest), even too low
+--   "friend" else a friend's mage who can use it now, then one who will later
+--   "sell"   else no mage you know: sell it
+-- Typed recipients don't apply (like recipes). Returns verdict, mail name, key, why
+function ns.ScrollVerdict(id, bag, slot, now)
+	local kind, req = ns.MageScroll(id, bag, slot)
+	if not kind then return nil end
+	local me = ns.charKey
+	local what = kind == "cipher" and ("Comprehension " .. req) or ("level " .. req)
+	local mine = ns.MageFit(me, kind, req)
+	if mine == 2 then return "here", nil, me, "use it here (" .. what .. ")" end
+	if mine == 1 then return "later", nil, me, "for this mage later (" .. what .. ")" end
+	local best, bKey, bVal
+	for _, k in ipairs(ns.Chars()) do
+		if k ~= me then
+			local f = ns.MageFit(k, kind, req)
+			if f then
+				local c = ns.db.chars[k]
+				local v = kind == "cipher" and (c.comprehension or (c.level or 0) * 5) or (c.level or 0)
+				if not best or f > best or (f == best and v > bVal) then best, bKey, bVal = f, k, v end
+			end
+		end
+	end
+	if bKey then return "alt", ns.CharMailName(bKey), bKey, (best == 2 and "for your mage " or "for your mage, later: ") .. ns.CharMailName(bKey) .. " (" .. what .. ")" end
+	if Settings().mailFriends ~= false then
+		local fBest, fTo, fV = 0
+		for _, fr in ipairs(FriendTargets(now or time())) do
+			local lvl = tonumber(fr.profs.MageLevel)
+			if lvl then
+				local v = kind == "cipher" and (tonumber(fr.profs.Comprehension) or 0) or lvl
+				local f = v >= req and 2 or 1
+				if f > fBest or (f == fBest and v > fV) then fBest, fTo, fV = f, fr.full, v end
+			end
+		end
+		if fTo then return "friend", fTo, nil, (fBest == 2 and "for a friend's mage " or "for a friend's mage, later: ") .. fTo .. " (" .. what .. ")" end
+	end
+	return "sell", nil, nil, "no mage you know: sell it"
+end
+
 -- the same verdicts for a list of crate stacks, in order, sharing bundle reservations
 function ns.CrateVerdicts(stacks)
 	local reserved, out = {}, {}
@@ -528,9 +575,19 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 	-- recipes: your own characters that have the profession and haven't learned it come first, even
 	-- if they're far from using it (never a friend while one of yours still can); then friends' characters
 	-- whose CowCraft said they need it (ns.AskRecipes asks when the mailbox opens)
+	-- mage scrolls (ns.ScrollVerdict): your mages first, even too low, then friends' mages
+	for _, id in ipairs(ids) do
+		local st = slots and slots[id] and slots[id][1]
+		if (avail[id] or 0) > 0 and ns.MageScroll(id, st and st.bag, st and st.slot) then
+			local v, to, key, why = ns.ScrollVerdict(id, st and st.bag, st and st.slot, now)
+			if v == "alt" or v == "friend" then give(to, key, id, avail[id], why)
+			elseif ns.mailKept then ns.mailKept[id] = { n = avail[id], why = why } end
+		end
+	end
 	ns.mailRecipesAsk = {}
 	for _, id in ipairs(ids) do
 		local prof, craft = ns.RecipeInfo(id)
+		if ns.MageScroll(id) then prof = nil end
 		if prof and not ns.CRATES[id] and (avail[id] or 0) > 0 then
 			local st = slots and slots[id] and slots[id][1]
 			if prof == "?" then
@@ -652,7 +709,7 @@ function ns.PlanMail()
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
 		-- vendor-bought mats (thread, vials, flux, ...) are never mailed: everyone buys their own
-		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.LockboxSkill(id, st.bag, st.slot) or ns.RecipeInfo(id))
+		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.MageScroll(id, st.bag, st.slot) or ns.LockboxSkill(id, st.bag, st.slot) or ns.RecipeInfo(id))
 		if not box and ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
 			avail[id] = (avail[id] or 0) + st.count
 			slots[id] = slots[id] or {}

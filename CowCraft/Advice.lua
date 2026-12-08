@@ -1458,3 +1458,51 @@ function ns.MatRank(prof, id)
 	for i, p in ipairs(order) do if p == prof then return i end end
 	return #order + 1
 end
+
+-- ---------------------------------------------------------------------------
+-- Mage scrolls (Forever's mage-only Comprehension skill, max 5 x level). Checked on Wowhead Forever
+-- 2026-12-08. Untranslated scrolls ("Scroll: KWYJIBO") drop for everyone, sell for 15c, and a mage
+-- deciphers them with Comprehend Scroll at Comprehension 1 / 15 / 50 / 175 into a random scroll of
+-- that tier. Deciphered scrolls are mage-only consumables (stack of 5) with a level requirement.
+-- ---------------------------------------------------------------------------
+ns.MAGE_CIPHERS = {
+	[211780] = 1, [211785] = 1, [211786] = 1, [211787] = 1,
+	[211784] = 15, [211853] = 15, [211854] = 15, [211855] = 15,
+	[213543] = 50, [213544] = 50, [213545] = 50, [213546] = 50, [213547] = 50,
+	[281015] = 175, [281016] = 175, [281017] = 175, [281018] = 175,
+}
+-- deciphered scrolls: level needed to use them
+ns.MAGE_SCROLLS = {
+	[215257] = 1, [275067] = 5, [274947] = 5, [213564] = 1, [275069] = 5,
+	[217495] = 16, [277484] = 16, [277483] = 16, [277487] = 16, [277485] = 16, [277488] = 16, [277489] = 16, [277486] = 16, [277490] = 16,
+	[277493] = 25, [277496] = 25, [277494] = 25, [277497] = 25, [277498] = 25, [277495] = 25, [277492] = 25, [277491] = 25, [217496] = 25,
+	[277504] = 46, [277499] = 46, [277500] = 46, [277501] = 46, [277502] = 46, [277503] = 46,
+}
+
+-- "cipher", Comprehension needed / "scroll", level needed / nil. bag/slot lets a tooltip teach
+-- CowCraft a cipher it doesn't know ("Requires Comprehension (N)").
+function ns.MageScroll(id, bag, slot)
+	if not id then return nil end
+	if ns.MAGE_CIPHERS[id] then return "cipher", ns.MAGE_CIPHERS[id] end
+	if ns.MAGE_SCROLLS[id] then return "scroll", ns.MAGE_SCROLLS[id] end
+	ns.db.mageCipher = ns.db.mageCipher or {}
+	if ns.db.mageCipher[id] then return "cipher", ns.db.mageCipher[id] end
+	if bag and slot then
+		for _, t in ipairs(TipLines(bag, slot)) do
+			local n = type(t) == "string" and t:match("Requires " .. (ns.COMPREHENSION_NAME or "Comprehension") .. " %((%d+)%)")
+			if n then ns.db.mageCipher[id] = tonumber(n) return "cipher", tonumber(n) end
+		end
+	end
+	return nil
+end
+
+-- a character's use of a scroll: 2 = can use it now, 1 = a mage who will (too low yet, or skill
+-- unknown), nil = not a mage
+function ns.MageFit(key, kind, req)
+	local c = ns.db.chars[key]
+	if not c or c.class ~= "MAGE" then return nil end
+	if kind == "scroll" then return (c.level or 0) >= req and 2 or 1 end
+	-- skill not seen yet: guess from its cap (5 x level)
+	local sk = c.comprehension or (c.level or 0) * 5
+	return sk >= req and 2 or 1, sk
+end

@@ -104,6 +104,11 @@ function ns.PostList()
 		for id, n in pairs(sell) do
 			if ns.Price(id) or not ((ns.VendorPrice(id) or 0) > 0) then add(id, n, "crate nobody can fill") end
 		end
+		-- mage scrolls no mage you know can use
+		for id, b in pairs(bags) do
+			local sl = b.slots[1]
+			if ns.ScrollVerdict and ns.ScrollVerdict(id, sl[1], sl[2]) == "sell" and (ns.Price(id) or not ((ns.VendorPrice(id) or 0) > 0)) then add(id, b.n, "no mage for this scroll") end
+		end
 	end
 	-- products of this character's recipes sitting in its bags that nothing needs
 	local need = ns.NeedNow and ns.NeedNow() or {}

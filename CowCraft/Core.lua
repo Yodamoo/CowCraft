@@ -447,6 +447,7 @@ function ns.ScanProfessions()
 			local idx = list[i]
 			if idx then
 				local pname, _, rank, maxRank, _, _, skillLine = GetProfessionInfo(idx)
+				if pname == (ns.COMPREHENSION_NAME or "Comprehension") then me.comprehension = rank end
 				local canon = ns.CanonicalProf(pname, skillLine)
 				if canon then
 					SetProf(canon, rank, maxRank)
@@ -460,6 +461,7 @@ function ns.ScanProfessions()
 			local sname, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
 			local canon = not isHeader and ns.CanonicalProf(sname)
 			if not isHeader and rank and sname == (ns.LOCKPICKING_NAME or "Lockpicking") then me.lockpick = rank end
+			if not isHeader and rank and sname == (ns.COMPREHENSION_NAME or "Comprehension") then me.comprehension = rank end
 			if canon and rank then
 				SetProf(canon, rank, maxRank)
 				found[canon] = true

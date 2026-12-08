@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.47
+
+- Mage scrolls (Forever's mage-only Comprehension skill) are routed like recipes, in mailing, the bank, the AH and the vendor button:
+  - Untranslated scrolls ("Scroll: KWYJIBO" and the rest, all 17) need Comprehension 1 / 15 / 50 / 175 to decipher. Deciphered scrolls (familiars, imbues, Cryoblast, ...) need level 5 / 16 / 25 / 46.
+  - This character is a mage who can use it: it stays (Withdraw All brings it out of the bank). A mage who can't yet: Deposit spare mats banks it.
+  - Else your own mage gets it, one who can use it now first, else the closest, even if too low for now.
+  - Else a friend's mage who can use it now, then one who will later. Else it's sold (AH when it has a price, otherwise the vendor).
+  - The bank and mail previews say why ("for your mage, later: Airlia (Comprehension 50)").
+- Your mages' Comprehension and level are now shared with friends' CowCraft, and `/cc item` shows how a scroll or crate is handled.
+
 ## 1.0.46
 
 - New: ask friends who has spare of specific items, without sharing anyone's bags or bank.

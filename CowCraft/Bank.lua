@@ -257,7 +257,7 @@ function ns.PlanDeposit()
 	local kept, moves = {}, {}
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
-		if ns.RecipeForLater(id, st.bag, st.slot) then
+		if ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later") then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
 		elseif not TOOLS[id] and not ns.KeepDrink(id) and not spare[id] and ns.IsMaterialItem(id) and a.relevant(id) then
 			local want = need[id] or 0
@@ -278,7 +278,7 @@ function ns.PlanDepositAll()
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
-		if (ns.RecipeForLater(id, st.bag, st.slot) or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
+		if (ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later") or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
 		end
 	end
@@ -361,6 +361,9 @@ function ns.VendorSellList()
 		for _, st in ipairs(Stacks(ns.BagList())) do if ns.CRATES[st.id] and not hold[st.id] then table.insert(cs, st) end end
 		local sell = {}
 		for _, v in ipairs(ns.CrateVerdicts(cs)) do if v.verdict == "sell" then sell[v.st.id] = (sell[v.st.id] or 0) + 1 end end
+		for _, st in ipairs(Stacks(ns.BagList())) do
+			if not hold[st.id] and ns.ScrollVerdict and ns.ScrollVerdict(st.id, st.bag, st.slot) == "sell" then sell[st.id] = (sell[st.id] or 0) + st.count end
+		end
 		for id, n in pairs(sell) do
 			if not ns.Price(id) and (ns.VendorPrice(id) or 0) > 0 then spare[id] = (spare[id] or 0) + n end
 		end
@@ -398,6 +401,14 @@ function ns.PlanWithdraw(prof)
 		local id = st.id
 		-- recipes this character will learn and can use before its next even level come out with their
 		-- profession's button (or All); ones for later wait in the bank
+		-- mage scrolls this mage can use now come out with All
+		if not only or only == "all" then
+			local v = ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot)
+			if v == "here" and not got[id] then
+				table.insert(moves, { from = st, id = id, count = st.count, why = "learn", whyText = "to use" })
+				got[id] = st.count
+			end
+		end
 		local rprof, rcraft
 		if ns.RecipeInfo then rprof, rcraft = ns.RecipeInfo(id) end
 		if rprof and rprof ~= "?" and (not only or only == "all" or only == rprof) and ns.RecipeReqLevel(id, st.bag, st.slot) and not ns.RecipeForLater(id, st.bag, st.slot) then
@@ -481,6 +492,14 @@ function ns.PlanClearOut()
 			if not why and #needers > 0 then why = "mail" end
 			if not why and ns.db.recipeWanted and ns.db.recipeWanted[id] and next(ns.db.recipeWanted[id]) and ns.db.settings.mailFriends ~= false then why = "mail" end
 			if why then table.insert(moves, { from = st, id = id, count = st.count, why = why }) end
+		elseif not hold[id] and ns.MageScroll and ns.MageScroll(id, st.bag, st.slot) then
+			-- mage scrolls: out for another mage or to sell; this mage's stay (All withdraws usable ones)
+			local v, to = ns.ScrollVerdict(id, st.bag, st.slot)
+			if v == "alt" or v == "friend" then
+				table.insert(moves, { from = st, id = id, count = st.count, why = "mail", whyText = "mail to " .. tostring(to and to:match("^[^%-]+")) })
+			elseif v == "sell" then
+				table.insert(moves, { from = st, id = id, count = st.count, why = "sell", whyText = "to sell" })
+			end
 		elseif crateWhy[st.bag .. ":" .. st.slot] then
 			-- a stack moves as a whole: it comes out when any crate in it has somewhere to go
 			local out

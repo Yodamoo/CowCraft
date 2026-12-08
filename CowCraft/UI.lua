@@ -1593,6 +1593,13 @@ SlashCmdList.COWCRAFT = function(msg)
 			ns.say("  still to learn it: " .. (#names > 0 and table.concat(names, ", ") or "nobody") .. ". " .. (later and "Bank: waits in the bank (for later)." or (lv and "Bank: may come out with its profession's Withdraw button." or "Bank: level unknown, stays where it is.")))
 		else
 			ns.say("  not a recipe. Material: " .. tostring(ns.IsMaterialItem and ns.IsMaterialItem(id)) .. ", lockbox skill " .. tostring(ns.LockboxSkill and ns.LockboxSkill(id, bag, slot)) .. ", Waylaid Crate " .. tostring(ns.CRATES and ns.CRATES[id] and true or false) .. ", vendor reagent " .. tostring(ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and true or false))
+			local mk, mreq
+			if ns.MageScroll then mk, mreq = ns.MageScroll(id, bag, slot) end
+			if mk then
+				local v, _, _, why = ns.ScrollVerdict(id, bag, slot)
+				ns.say("  mage " .. (mk == "cipher" and ("untranslated scroll, needs Comprehension " .. mreq) or ("scroll, needs level " .. mreq)) .. ": " .. tostring(v) .. " (" .. tostring(why) .. ")")
+			end
+			if ns.CRATES and ns.CRATES[id] and ns.CrateVerdict then ns.say("  crate: " .. tostring((ns.CrateVerdict(id)))) end
 			if ns.BagReasons then
 				for _, r in ipairs(ns.BagReasons()) do if r.id == id then ns.say("  in bags because: " .. r.why) end end
 			end

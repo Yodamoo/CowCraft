@@ -174,6 +174,17 @@ end
 local function B36(n) n = math.floor(n) local s, d = "", "0123456789abcdefghijklmnopqrstuvwxyz" repeat local r = n % 36 s = d:sub(r + 1, r + 1) .. s n = (n - r) / 36 until n == 0 return s end
 
 local function SyncOn() return Settings().shareNeeds ~= false end
+-- one clock for everybody: server time, so relayed data can be compared ("newest wins")
+local function Now() return (GetServerTime and GetServerTime()) or time() end
+ns.ServerNow = Now
+-- short hash of a recipe name (shared lists of known recipes stay small): base 36, ~6 chars
+local function NameHash(name)
+	local h = 7
+	name = (name or ""):lower()
+	for i = 1, #name do h = (h * 31 + name:byte(i)) % 2147483629 end
+	return B36(h)
+end
+ns.RecipeNameHash = NameHash
 
 -- what this account still needs, net of everything it owns (so friends only fill real gaps)
 local function NetWants()
@@ -204,6 +215,21 @@ local function NetWants()
 end
 
 local lastSent = {}
+local function Friends()
+	ns.db.friends = ns.db.friends or {}
+	return ns.db.friends
+end
+local function SendKnown(name, prof, t, owner, list, channel, target)
+	local head = "K:" .. name .. ":" .. prof .. ":" .. B36(t) .. ":" .. owner .. ":"
+	local chunks, buf = {}, ""
+	for h in list:gmatch("[^,]+") do
+		if #head + 8 + #buf + #h + 1 > 250 then table.insert(chunks, buf) buf = "" end
+		buf = buf .. (buf == "" and "" or ",") .. h
+	end
+	if buf ~= "" then table.insert(chunks, buf) end
+	if #chunks > 12 then return end
+	for i, ch in ipairs(chunks) do Queue(head .. i .. "/" .. #chunks .. ":" .. ch, channel, target) end
+end
 local function SendNeeds(channel, target)
 	if not SyncOn() then return end
 	local key = channel .. (target or "")
@@ -221,7 +247,35 @@ local function SendNeeds(channel, target)
 			table.insert(parts, "Comprehension=" .. (c.comprehension or 0))
 			table.insert(parts, "MageLevel=" .. (c.level or 1))
 		end
-		if #parts > 0 then Queue("C:" .. ns.CharMailName(k) .. ":" .. table.concat(parts, ","), channel, target) end
+		if #parts > 0 then
+			Queue("C:" .. ns.CharMailName(k) .. ":" .. table.concat(parts, ","), channel, target)   -- CowCraft before 1.0.52
+			Queue("D:" .. ns.CharMailName(k) .. ":" .. B36(Now()) .. ":" .. (UnitName("player") or "?") .. ":" .. table.concat(parts, ","), channel, target)
+		end
+		-- the recipes this character knows, per profession (hashed names), so friends know which
+		-- recipe items it still needs even while it's offline
+		for prof, r in pairs(c.recipes or {}) do
+			local hs = {}
+			for _, rec in pairs(r.list or {}) do if rec.name and not rec.unlearned then table.insert(hs, NameHash(rec.name)) end end
+			if #hs > 0 then
+				table.sort(hs)
+				SendKnown(ns.CharMailName(k), Canon(prof), r.when or Now(), UnitName("player") or "?", table.concat(hs, ","), channel, target)
+			end
+		end
+	end
+	-- pass on what we know about other friends (newest wins on their side; sent only with this
+	-- 10-minute broadcast, never on receipt, so nothing loops): professions and known recipes
+	local relayed, cutoff = 0, Now() - 3 * 86400
+	for name, f in pairs(Friends()) do
+		if relayed >= 30 then break end
+		if f.st and f.st > cutoff and f.profs and next(f.profs) and not ns.OwnCharByName(name) then
+			local parts = {}
+			for p, sk in pairs(f.profs) do table.insert(parts, p .. "=" .. sk) end
+			Queue("D:" .. name .. ":" .. B36(f.st) .. ":" .. (f.from or "?") .. ":" .. table.concat(parts, ","), channel, target)
+			for prof, kn in pairs(f.known or {}) do
+				if kn.t and kn.t > cutoff and kn.list then SendKnown(name, prof, kn.t, f.from or "?", kn.list, channel, target) end
+			end
+			relayed = relayed + 1
+		end
 	end
 	for name, profs in pairs(NetWants()) do
 		for prof, items in pairs(profs) do
@@ -271,10 +325,6 @@ function ns.AskRecipes()
 	ns.AskRecipeIds(ns.mailRecipesAsk)
 end
 
-local function Friends()
-	ns.db.friends = ns.db.friends or {}
-	return ns.db.friends
-end
 
 local incoming = {}
 local function OnNeeds(text, channel, sender)
@@ -317,10 +367,46 @@ local function OnNeeds(text, channel, sender)
 		local first = name:match("^(%S+) ")
 		if first and Friends()[first] and Friends()[first].from == from then Friends()[first] = nil end
 		local f = Friends()[name] or {}
+		if f.st and f.st >= Now() - 5 then return end   -- a D line (1.0.52+) carries the same, with its time
 		f.profs, f.from, f.seen = {}, from, time()
 		for p, sk in list:gmatch("([^=,]+)=(%d+)") do f.profs[p] = tonumber(sk) end
 		f.want = f.want or {}
 		Friends()[name] = f
+	elseif kind == "D" then
+		-- professions with the time they were true (from that player, or relayed by another friend)
+		local name, t36, owner, list = rest:match("^([^:]+):(%w+):([^:]*):(.*)$")
+		local t = t36 and tonumber(t36, 36)
+		if not name or not t or ns.OwnCharByName(name) or t > Now() + 600 then return end
+		local f = Friends()[name] or {}
+		if f.st and f.st >= t then return end   -- we already know something newer
+		f.profs, f.st = {}, t
+		f.from = (owner ~= "" and owner ~= "?") and owner or f.from or from
+		f.seen = math.max(f.seen or 0, t)
+		for p, sk in list:gmatch("([^=,]+)=(%d+)") do f.profs[p] = tonumber(sk) end
+		f.want = f.want or {}
+		Friends()[name] = f
+	elseif kind == "K" then
+		local name, prof, t36, owner, i, n, data = rest:match("^([^:]+):([^:]+):(%w+):([^:]*):(%d+)/(%d+):(.*)$")
+		local t = t36 and tonumber(t36, 36)
+		i, n = tonumber(i), tonumber(n)
+		if not name or not t or not i or n > 12 or ns.OwnCharByName(name) then return end
+		local f = Friends()[name] or { profs = {}, from = owner }
+		f.known = f.known or {}
+		local cur = f.known[prof]
+		if cur and cur.t and cur.t >= t and not (cur.partial and cur.t == t) then return end
+		local pk = "K" .. name .. prof .. t
+		if i == 1 then incoming[pk] = {} end
+		local acc = incoming[pk]
+		if not acc then return end
+		table.insert(acc, data)
+		if i == n then
+			incoming[pk] = nil
+			local list = table.concat(acc, ",")
+			local h = {}
+			for x in list:gmatch("[^,]+") do h[x] = true end
+			f.known[prof] = { t = t, h = h, list = list }
+			Friends()[name] = f
+		end
 	elseif kind == "W" then
 		local name, prof, i, n, data = rest:match("^([^:]+):([^:]+):(%d+)/(%d+):(.*)$")
 		i, n = tonumber(i), tonumber(n)
@@ -361,6 +447,10 @@ function ns.FriendsReport()
 		table.sort(profs)
 		for _, items in pairs(f.want or {}) do for _ in pairs(items) do wants = wants + 1 end end
 		local seen = math.max(f.seen or 0, f.t or 0)
+		local kn = {}
+		for prof, k in pairs(f.known or {}) do local n = 0 for _ in pairs(k.h or {}) do n = n + 1 end table.insert(kn, prof .. " " .. n) end
+		table.sort(kn)
+		if #kn > 0 then table.insert(profs, "recipes known: " .. table.concat(kn, ", ")) end
 		ns.say("  " .. name .. (f.from and f.from ~= name and (" (via " .. f.from .. ")") or "") .. ": " .. (#profs > 0 and table.concat(profs, ", ") or "no professions")
 			.. "; needs " .. wants .. " kinds of mats; heard " .. (seen > 0 and ns.AgeText(now - seen) or "never")
 			.. (now - seen >= FRIEND_MAX_AGE and " (too old: not mailed to)" or ""))
@@ -547,9 +637,16 @@ function ns.ScrollVerdict(id, bag, slot, now)
 	return "sell", nil, nil, "no mage you know: sell it"
 end
 
--- What happens with a lockbox: "here" (this character opens it), "later" (this character is a rogue
--- who can't yet: bank), "alt"/"friend" (a rogue who can, else one of your rogues who will, else a
--- friend's rogue who will), "sell" (no rogue you know). A typed "Lockboxes" recipient wins.
+-- What happens with a lockbox (Bob 2026-12-08: get it opened as fast as possible, unlike crates):
+--   "here"   this character can open it
+--   "alt"/"friend": a rogue who can open it now AND still gets skill from it (Lockpicking below the
+--            box's skill + 75, green per the Forever guides), else any rogue who can open it now
+--            (your own before friends' at each step)
+--   "later"  nobody can open it yet but this character is a rogue who will: it waits in the bank
+--   "alt"/"friend": else a rogue who will open it later (closest first, yours first)
+--   "sell"   no rogue you know
+-- A typed "Lockboxes" recipient wins.
+local LOCK_GAIN = 75
 function ns.LockboxVerdict(id, bag, slot, now)
 	local need = ns.LockboxSkill(id, bag, slot)
 	if not need then return nil end
@@ -563,65 +660,84 @@ function ns.LockboxVerdict(id, bag, slot, now)
 	end
 	local mine = ns.CharLockpick(me)
 	if mine and mine >= need then return "here", nil, me, "open it here (" .. what .. ")" end
-	local function rogue(k) local c = ns.db.chars[k] return c and c.class == "ROGUE" end
-	if rogue(me) then return "later", nil, me, "for this rogue later (" .. what .. ")" end
-	local best, bKey, later, lKey
+	-- every rogue you know: { to, key, lp }
+	local rogues = {}
 	for _, k in ipairs(ns.Chars()) do
-		if k ~= me and rogue(k) then
-			local lp = ns.CharLockpick(k) or 0
-			if lp >= need and (not best or lp > best) then best, bKey = lp, k end
-			if not later or lp > later then later, lKey = lp, k end
-		end
+		local c = ns.db.chars[k]
+		if k ~= me and c and c.class == "ROGUE" then table.insert(rogues, { to = ns.CharMailName(k), key = k, lp = ns.CharLockpick(k) or 0, own = true }) end
 	end
-	if bKey then return "alt", ns.CharMailName(bKey), bKey, "lockbox (" .. what .. ")" end
-	local fNow, fNowTo, fAny, fAnyTo
 	if Settings().mailFriends ~= false then
 		for _, fr in ipairs(FriendTargets(now or time())) do
 			local lp = tonumber(fr.profs.Lockpicking)
-			if lp then
-				if lp >= need and (not fNow or lp > fNow) then fNow, fNowTo = lp, fr.full end
-				if not fAny or lp > fAny then fAny, fAnyTo = lp, fr.full end
-			end
+			if lp then table.insert(rogues, { to = fr.full, lp = lp, own = false }) end
 		end
 	end
-	-- your own rogue who'll get there beats a friend's (own first, Bob)
-	if lKey then return "alt", ns.CharMailName(lKey), lKey, "lockbox for later (" .. what .. ")" end
-	if fNowTo then return "friend", fNowTo, nil, "lockbox (" .. what .. ")" end
-	if fAnyTo then return "friend", fAnyTo, nil, "lockbox for later (" .. what .. ")" end
+	local function pick(test, prefer)
+		local best
+		for _, r in ipairs(rogues) do
+			if test(r) and (not best or (r.own and not best.own) or (r.own == best.own and prefer(r, best))) then best = r end
+		end
+		return best
+	end
+	local function ret(r, why)
+		return r.own and "alt" or "friend", r.to, r.key, why .. " (" .. what .. ", " .. (r.own and "your rogue" or "a friend's rogue") .. " has " .. r.lp .. ")"
+	end
+	local r = pick(function(x) return x.lp >= need and x.lp < need + LOCK_GAIN end, function(x, y) return x.lp < y.lp end)
+	if r then return ret(r, "lockbox to open, with a skill-up") end
+	r = pick(function(x) return x.lp >= need end, function(x, y) return x.lp > y.lp end)
+	if r then return ret(r, "lockbox to open") end
+	local c = ns.db.chars[me]
+	if c and c.class == "ROGUE" then return "later", nil, me, "nobody can open it yet: this rogue will (" .. what .. ")" end
+	r = pick(function() return true end, function(x, y) return x.lp > y.lp end)
+	if r then return ret(r, "lockbox for later") end
 	return "sell", nil, nil, "no rogue you know: sell it"
 end
 
--- What happens with a recipe: "here" (learn it now), "later" (this character, but not before its
--- next training level: bank), "alt" (another of your characters still has to learn it), "friend"
--- (a friend's CowCraft asked for it), "ask" (friends haven't been asked yet: keep it a little),
--- "sell" (nobody you know needs it). Recipes ignore typed names.
-function ns.RecipeVerdict(id, bag, slot)
+-- What happens with a recipe (Bob 2026-12-08): "here" (learn it now), "later" (this character, but
+-- not before its next training level: bank), "alt" (another of your characters still has to learn
+-- it), "friend" (a friend's character with the profession that doesn't know it, from the recipe lists
+-- friends' CowCraft share and relay, so it works while they're offline), "ask" (a friend has the
+-- profession but we don't know their recipes yet: keep it, never sold on a guess), "sell" (nobody you
+-- know can use it). Recipes ignore typed names. skip: names already given a copy.
+function ns.RecipeVerdict(id, bag, slot, skip)
 	local prof, craft = ns.RecipeInfo(id)
 	if not prof then return nil end
 	if prof == "?" then return "keep", nil, nil, "can't tell which profession it's for" end
 	local me = ns.charKey
-	for _, n in ipairs(ns.RecipeOwnNeeders(prof, craft, id, bag, slot)) do
-		if n.key == me then
+	skip = skip or {}
+	local needers = ns.RecipeOwnNeeders(prof, craft, id, bag, slot)
+	for _, n in ipairs(needers) do
+		if n.key == me and not skip[me] then
 			if ns.RecipeForLater and ns.RecipeForLater(id, bag, slot) then return "later", nil, me, "learn it here later (" .. prof .. ")" end
 			return "here", nil, me, "learn it here (" .. prof .. " " .. n.skill .. ")"
 		end
-		return "alt", ns.CharMailName(n.key), n.key, "recipe to learn (" .. prof .. " " .. n.skill .. ")"
+	end
+	for _, n in ipairs(needers) do
+		if n.key ~= me and not skip[n.key] then return "alt", ns.CharMailName(n.key), n.key, "recipe to learn (" .. prof .. " " .. n.skill .. ")" end
 	end
 	if Settings().mailFriends == false or not SyncOn() then return "sell", nil, nil, "your characters know it (Friends too is off): sell it" end
-	local wanted = ns.db.recipeWanted and ns.db.recipeWanted[id]
-	if wanted then
-		for name, t in pairs(wanted) do
-			if time() - t < 3 * 86400 and not ns.OwnCharByName(name) then return "friend", FullName(name) or name, nil, "a friend hasn't learned it (" .. prof .. ")" end
+	local h = NameHash(craft)
+	local wanted = ns.db.recipeWanted and ns.db.recipeWanted[id] or {}
+	local best, bestSk, unknown = nil, -1, {}
+	for _, fr in ipairs(FriendTargets(Now())) do
+		local f = Friends()[fr.name] or {}
+		local sk = ProfSkill(f.profs, prof)
+		if not skip[fr.full] then
+			local kn = f.known and f.known[prof]
+			local needs
+			if wanted[fr.name] and time() - wanted[fr.name] < 3 * 86400 then needs = true
+			elseif sk and kn then needs = not kn.h[h]
+			elseif sk then unknown[#unknown + 1] = fr.name end
+			if needs and (sk or 0) > bestSk then best, bestSk = fr.full, sk or 0 end
 		end
 	end
-	-- friends get asked (at the mailbox, bank or AH); sell only once nobody answered for a minute
-	local at = ns.db.recipeAsked and ns.db.recipeAsked[id]
-	if not at or time() - at > 3 * 86400 then
+	if best then return "friend", best, nil, "recipe a friend hasn't learned (" .. prof .. ")" end
+	if #unknown > 0 then
 		ns.AskRecipeIds({ [id] = true })
-		return "ask", nil, nil, "asking friends' CowCraft first"
+		table.sort(unknown)
+		return "ask", nil, nil, "waiting to hear whether " .. table.concat(unknown, ", ") .. " knows it"
 	end
-	if time() - at < 60 then return "ask", nil, nil, "waiting for friends' CowCraft to answer" end
-	return "sell", nil, nil, "nobody you know needs it: sell it"
+	return "sell", nil, nil, "nobody you know can use it: sell it"
 end
 
 -- every bag item the plan says to sell, with why: { [id] = { n, why } }. Bank Clear out, AH posting
@@ -653,7 +769,7 @@ function ns.SellPlan(extra)
 			elseif ns.IsMaterialItem(id) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not an.relevant(id) then
 				-- a mat none of this character's professions use, that Mail mats isn't sending anywhere
 				local k = kept[id]
-				if not (k and k.why and k.why:find("^none of your")) and not (k and k.why and k.why:find("^vendor mat")) then v = nil
+				if not (k and k.why and k.why:find("^none of your")) and not (k and k.why and k.why:find("^vendor mat none")) then v = nil
 				else v, why = "sell", k.why end
 			end
 			if v == "sell" then
@@ -718,40 +834,23 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 	end
 	ns.mailRecipesAsk = {}
 	for _, id in ipairs(ids) do
-		local prof, craft = ns.RecipeInfo(id)
-		if ns.MageScroll(id) then prof = nil end
-		if prof and not ns.CRATES[id] and (avail[id] or 0) > 0 then
-			local st = slots and slots[id] and slots[id][1]
-			if prof == "?" then
-				ns.mailBoxesStuck[id] = "can't tell which profession this recipe is for"
+		local prof = not ns.MageScroll(id) and not ns.CRATES[id] and ns.RecipeInfo(id)
+		local st = slots and slots[id] and slots[id][1]
+		local skip = {}
+		while prof and (avail[id] or 0) > 0 do
+			local v, to, key, why = ns.RecipeVerdict(id, st and st.bag, st and st.slot, skip)
+			if v == "alt" or v == "friend" then
+				give(to, key, id, 1, why)
+				skip[key or to] = true
+			elseif v == "here" and (avail[id] or 0) > 1 and not skip[me] then
+				-- one copy stays to learn here, the rest go on
+				avail[id] = avail[id] - 1
+				skip[me] = true
+				if ns.mailKept then ns.mailKept[id] = { n = 1, why = why } end
 			else
-				local left = avail[id]
-				for _, n in ipairs(ns.RecipeOwnNeeders(prof, craft, id, st and st.bag, st and st.slot)) do
-					if left <= 0 then break end
-					if n.key == me then
-						-- it stays: learn it here (recipes ignore typed names: only a character who can learn one gets it)
-						left = left - 1
-						if ns.mailKept then ns.mailKept[id] = { n = 1, why = "learn it here (" .. prof .. " " .. n.skill .. ")" } end
-					else left = left - give(ns.CharMailName(n.key), n.key, id, 1, "recipe to learn (" .. prof .. " " .. n.skill .. ")") end
-
-				end
-				if left > 0 and friendsOn then
-					local wanted = ns.db.recipeWanted and ns.db.recipeWanted[id] or {}
-					local names = {}
-					for name, t in pairs(wanted) do
-						local full = FullName(name)
-						if now - t < 3 * 86400 and not ns.OwnCharByName(name) and full and (not IsForever() or full:find("%s")) then table.insert(names, full) end
-					end
-					table.sort(names)
-					for _, full in ipairs(names) do
-						if left <= 0 then break end
-						left = left - give(full, nil, id, 1, "recipe a friend hasn't learned (" .. prof .. ")")
-					end
-				end
-				if left > 0 and (avail[id] or 0) > 0 then
-					ns.mailRecipesAsk[id] = true
-					ns.mailBoxesStuck[id] = friendsOn and "no friend's CowCraft has asked for it yet" or "your characters know it (Friends too is off)"
-				end
+				if v == "ask" then ns.mailRecipesAsk[id] = true end
+				if ns.mailKept then ns.mailKept[id] = { n = avail[id], why = why } end
+				break
 			end
 		end
 	end
@@ -1061,7 +1160,9 @@ function ns.PlanMail(extra)
 	end
 	for id, n in pairs(vendorMats) do
 		if not ns.mailKept[id] and not (an and an.relevant and an.relevant(id)) then
-			ns.mailKept[id] = { n = n, why = "vendor mat: never mailed, everyone buys their own (sell it to a vendor)" }
+			local user, uprof = ns.AccountUser(id)
+			ns.mailKept[id] = { n = n, why = user and ("vendor mat " .. (ns.CharMailName(user) or user) .. " uses for " .. uprof .. ": vendor mats aren't mailed, mail it yourself if you want")
+				or "vendor mat none of your characters uses: sell it to a vendor" }
 		end
 	end
 	-- whole stacks where they fit, split stacks for the rest

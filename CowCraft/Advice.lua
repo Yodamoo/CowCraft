@@ -762,6 +762,8 @@ ns.VENDOR_REAGENTS = {
 	[4605] = true, [17194] = true, [17196] = true,                                           -- red-speckled mushroom, holiday spices / spirits
 }
 
+ns.VENDOR_STACKS_KEPT = 2   -- stacks of each vendor reagent your professions use kept on hand
+
 -- Best way to turn surplus of `id` into gold. Returns an advice table.
 -- ctx (second pass) = { spare = {id -> spare count}, value = {id -> what one is worth to you} }:
 -- the other mats of a recipe then cost what they're worth to you (or more if they're held for
@@ -939,6 +941,13 @@ function ns.Analyze()
 			local hold = ns.db.settings.hold and ns.db.settings.hold[id]
 			local keep = hold and (hold == 0 and math.huge or hold) or 0
 			keep = math.max(keep, ns.ToolKeep(id) or 0)
+			-- vendor-bought reagents your professions use (vials, thread, dyes, flux, ...): a couple of
+			-- stacks stay on hand for crafting; only the rest is spare (Bob 2026-12-08)
+			if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] then
+				local stack = select(8, ns.GetItemInfo(id))
+				stack = (type(stack) == "number" and stack > 1) and stack or 20
+				keep = math.max(keep, ns.VENDOR_STACKS_KEPT * stack)
+			end
 			if ns.KeepDrink(id) then keep = math.huge end
 			if n then table.insert(useful, { id = id, have = have, where = where, need = n }) end
 			local extra = have - (n and n.total or 0) - keep
@@ -1505,4 +1514,25 @@ function ns.MageFit(key, kind, req)
 	-- skill not seen yet: guess from its cap (5 x level)
 	local sk = c.comprehension or (c.level or 0) * 5
 	return sk >= req and 2 or 1, sk
+end
+
+
+-- which of your characters has a profession that uses an item (recipe reagent), or nil
+local reagentOf = {}   -- prof -> { [item] = true }, vendor reagents included
+local function ProfReagents(prof)
+	if reagentOf[prof] then return reagentOf[prof] end
+	local t = {}
+	for _, r in pairs(ns.ALL_RECIPES or {}) do
+		if r[1] == prof then for _, m in ipairs(r[4] or {}) do t[m[1]] = true end end
+	end
+	reagentOf[prof] = t
+	return t
+end
+function ns.AccountUser(id)
+	for _, key in ipairs(ns.Chars()) do
+		for p in pairs(ns.db.chars[key].profs or {}) do
+			local cp = ns.CanonicalProf and ns.CanonicalProf(p) or p
+			if ProfReagents(cp)[id] or ns.ProfItems(cp)[id] then return key, cp end
+		end
+	end
 end

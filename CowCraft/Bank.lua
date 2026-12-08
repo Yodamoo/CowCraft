@@ -549,7 +549,7 @@ function ns.PlanClearOut()
 			end
 		end
 	end
-	local mailTo, sellIds = {}, {}
+	local mailTo, sellIds, sellQty, vendorKeys = {}, {}, {}, {}
 	ns.clearStays = {}
 	if #cands > 0 then
 		if ns.PlanMail then
@@ -560,10 +560,17 @@ function ns.PlanClearOut()
 				for _, it in ipairs(m.items) do mailTo[it.id] = mailTo[it.id] or (m.to and m.to:match("^[^%-]+")) end
 			end
 		end
+		-- how much each panel would really take: Post a quantity (minus what's already in your bags),
+		-- the vendor button whole stacks
 		local ok1, plist = pcall(ns.PostList, cands)
-		for _, p in ipairs(ok1 and plist or {}) do sellIds[p.id] = "ah" end
+		for _, p in ipairs(ok1 and plist or {}) do
+			local q = p.qty - (inBags[p.id] or 0)
+			if q > 0 then sellIds[p.id] = "ah" sellQty[p.id] = q end
+		end
 		local ok2, vlist = pcall(ns.VendorSellList, cands)
-		for _, st in ipairs(ok2 and vlist or {}) do sellIds[st.id] = sellIds[st.id] or "vendor" end
+		for _, st in ipairs(ok2 and vlist or {}) do
+			if st.bag and candKey[st.bag .. ":" .. st.slot] then vendorKeys[st.bag .. ":" .. st.slot] = true sellIds[st.id] = sellIds[st.id] or "vendor" end
+		end
 		local kinds = {}
 		for _, sp in ipairs(a.surplus or {}) do kinds[sp.id] = sp end
 		for _, c in ipairs(cands) do
@@ -574,6 +581,7 @@ function ns.PlanClearOut()
 				if sp and sp.kind == "hold" then why = "held for a recipe you'll learn"
 				elseif sp and sp.kind == "craft" then why = "worth more crafted (Sell tab)"
 				elseif n and a.relevant(c.id) then why = "your characters still need it for leveling"
+				elseif ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[c.id] and ns.AccountUser(c.id) then why = "vendor mat " .. (ns.CharMailName(ns.AccountUser(c.id)) or "an alt") .. " uses (never auto-mailed)"
 				elseif not (ns.Price(c.id) or (ns.VendorPrice(c.id) or 0) > 0) then why = "no AH or vendor price known yet"
 				else why = "nothing would mail or sell it" end
 				ns.clearStays[c.id] = why
@@ -616,8 +624,13 @@ function ns.PlanClearOut()
 		elseif candKey[st.bag .. ":" .. st.slot] then
 			if mailTo[id] then
 				table.insert(moves, { from = st, id = id, count = st.count, why = "mail", whyText = "mail to " .. mailTo[id] })
+			elseif vendorKeys[st.bag .. ":" .. st.slot] then
+				table.insert(moves, { from = st, id = id, count = st.count, why = "sell", whyText = "to vendor" })
+			elseif (sellQty[id] or 0) > 0 then
+				sellQty[id] = sellQty[id] - st.count
+				table.insert(moves, { from = st, id = id, count = st.count, why = "sell", whyText = "to sell (AH)" })
 			elseif sellIds[id] then
-				table.insert(moves, { from = st, id = id, count = st.count, why = "sell", whyText = sellIds[id] == "vendor" and "to vendor" or "to sell (AH)" })
+				ns.clearStays[id] = "kept on hand (a couple of stacks of vendor mats stay in the bank)"
 			end
 		end
 	end

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.52
+
+- Friends share what they know about each other. Each CowCraft now also sends the professions (with the time they were true) and the recipes each of its characters knows, and passes on what it heard about other friends: if Ruga is offline but Bertha saw Ruga's recipes, Bertha's CowCraft tells you. Newest information wins, and it's only passed on with the normal 10-minute update, so nothing loops or spams. `/cc share` shows how many recipes each friend knows.
+- Recipes no longer get sold after a one-minute wait. A recipe goes to your own character who still has to learn it, else to a friend's character with the profession whose shared list doesn't have it. It's only sold when nobody you know can use it. If a friend has the profession but hasn't shared their recipe list yet (older CowCraft, or they never opened that profession window), the recipe is kept until you know.
+- Lockboxes: getting them opened fast comes first (unlike crates). This character opens it if it can; else a rogue who can open it now and still gets skill from it (Lockpicking below the box's level + 75); else any rogue who can open it now; else a rogue who will later; else it's sold. Your own rogue goes first at each step, but never one who can't open it while someone else can.
+- Vendor-bought reagents your professions use (vials, thread, dyes, flux, salt, ...): two stacks stay in the bank for crafting, the rest is sold. Vendor mats only one of your other characters uses aren't sold; they stay and say which character uses them.
+- Clear out now withdraws only the amount Post or the vendor will actually sell.
+- Cross-checked: bank Deposit / Deposit all / Withdraw / Clear out, Mail mats, Post my sell list, vendor button, Sell tab spare counts and friend sharing all use the same lockbox, recipe and vendor-mat rules. Cross-panel test, lockbox / recipe / relay tests and all earlier tests pass.
+
 ## 1.0.51
 
 - Waylaid Crates you'll fill yourself later (you gather or make the bundle, but don't have it yet) now go to the bank with "Deposit spare mats" and "Deposit all mats", like mats. Withdraw All brings a crate out once you have its bundle, together with the bundle if that's in the bank.

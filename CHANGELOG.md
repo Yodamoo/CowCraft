@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.50
+
+- Fixed: Clear out pulled Earthroot, Empty Vials, Gray Dye, Naga Scales and similar "to sell", but neither Post my sell list nor the vendor button sold them. Clear out now asks Mail mats, Post my sell list and the vendor button directly (with those bank stacks counted as if in your bags): a mat only comes out as "mail to <name>", "to sell (AH)" or "to vendor" when that panel really takes it. Anything else stays in the bank, and the Clear out window lists what stays and why (your characters still need it for leveling, held for a recipe, worth more crafted, no price known).
+- `/cc why` explains bag mats that nobody gets by mail and which button sells them.
+
 ## 1.0.49
 
 Bank, mailbox and AH now share one plan per item, so nothing gets withdrawn for a job no other panel does.

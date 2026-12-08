@@ -628,21 +628,22 @@ end
 -- and the vendor button all read this, so nothing is withdrawn "to sell" that then can't be sold.
 -- Covers mats no one of yours (or a friend) gets via Mail mats, and lockboxes, recipes, crates and
 -- mage scrolls nobody you know can use.
-function ns.SellPlan()
+function ns.SellPlan(extra)
 	local out = {}
 	local hold = Settings().hold or {}
 	local saved = { ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept }
-	local ok, mails = pcall(ns.PlanMail)
+	local ok, mails = pcall(ns.PlanMail, extra)
 	local kept = ok and ns.mailKept or {}
 	ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = saved[1], saved[2], saved[3]
 	local sent = {}
 	for _, m in ipairs(ok and mails or {}) do for _, it in ipairs(m.items) do sent[it.id] = (sent[it.id] or 0) + it.count end end
 	local an = ns.Analyze()
 	local stacks = ns.Stacks(ns.BagList())
+	for _, st in ipairs(extra or {}) do table.insert(stacks, st) end
 	local crates = {}
 	for _i, st in ipairs(stacks) do
 		local id = st.id
-		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
+		local info = st.bag and C_Container.GetContainerItemInfo(st.bag, st.slot)
 		if not hold[id] and not (info and info.isBound) and not out[id] then
 			local v, why
 			if ns.CRATES[id] then table.insert(crates, st)

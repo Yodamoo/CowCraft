@@ -68,9 +68,15 @@ local function Bound(id)
 	return bind == 1
 end
 
-function ns.PostList()
+-- extra: bank stacks to count as if they were in your bags (Clear out asks "would Post sell this?")
+function ns.PostList(extra)
 	local a = ns.Analyze()
 	local bags = BagStacks()
+	for _, st in ipairs(extra or {}) do
+		bags[st.id] = bags[st.id] or { n = 0, slots = {} }
+		bags[st.id].n = bags[st.id].n + st.count
+		table.insert(bags[st.id].slots, { st.bag, st.slot })
+	end
 	local hold = S().hold or {}
 	local list, seen = {}, {}
 	local function add(id, want, why)
@@ -98,7 +104,7 @@ function ns.PostList()
 	-- the sell plan (Mail.lua ns.SellPlan): mats nobody of yours or your friends gets, and lockboxes,
 	-- recipes, Waylaid Crates and mage scrolls nobody you know can use; the AH when it pays more
 	if ns.SellPlan then
-		for id, e in pairs(ns.SellPlan()) do
+		for id, e in pairs(ns.SellPlan(extra)) do
 			if ns.SellWhere(id) == "ah" then add(id, e.n, e.why or "nobody needs it") end
 		end
 	end

@@ -329,7 +329,10 @@ function ns.BagReasons()
 				why = "not needed now: Deposit puts it in the bank"
 			end
 			tag = "bank"
-		elseif not a.relevant(id) then why, tag = "not for this character's professions: CowCraft leaves it to you (mail it to the alt that uses it)", "mail"
+		elseif not a.relevant(id) then
+			local sp = ns.SellPlan and ns.SellPlan()[id]
+			if sp then why, tag = "nobody gets it by mail: " .. (ns.SellWhere(id) == "vendor" and "the vendor's 'sell spare' button sells it" or "Post my sell list (AH) sells it") .. " (" .. (sp.why or "") .. ")", "sell"
+			else why, tag = "not for this character's professions: Mail mats sends it to the character or friend who needs it", "mail" end
 		elseif now[id] then
 			local via
 			for _, u in ipairs(a.need[id] and a.need[id].uses or {}) do if u.now and u.via then via = u.via break end end
@@ -362,7 +365,7 @@ function ns.SellWhere(id)
 end
 
 -- spare mats in bags that are worth more at a vendor than on the AH: whole stacks only
-function ns.VendorSellList()
+function ns.VendorSellList(extra)
 	local a = ns.Analyze()
 	local spare = {}
 	for _, s in ipairs(a.surplus) do if s.kind == "vendor" and a.relevant(s.id) then spare[s.id] = s.count end end
@@ -370,12 +373,14 @@ function ns.VendorSellList()
 	-- anything the plan says to sell (mats nobody gets, lockboxes / recipes / crates / scrolls nobody
 	-- can use) that a vendor pays more for than the AH
 	if ns.SellPlan then
-		for id, e in pairs(ns.SellPlan()) do
+		for id, e in pairs(ns.SellPlan(extra)) do
 			if ns.SellWhere(id) == "vendor" then spare[id] = math.max(spare[id] or 0, e.n) end
 		end
 	end
 	local list, used = {}, {}
-	for _, st in ipairs(Stacks(ns.BagList())) do
+	local all = Stacks(ns.BagList())
+	for _, st in ipairs(extra or {}) do table.insert(all, st) end
+	for _, st in ipairs(all) do
 		local id = st.id
 		if spare[id] and not hold[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and (used[id] or 0) + st.count <= spare[id] then
 			used[id] = (used[id] or 0) + st.count
@@ -481,22 +486,55 @@ function ns.PlanClearOut()
 		end
 		for id, n in pairs(crateMats) do crateMats[id] = n - (inBags[id] or 0) end
 	end
-	-- materials this character doesn't use: only "to mail" when Mail mats would really send them
-	-- (same plan, with these bank stacks counted as if in your bags); otherwise "to sell"
-	local mailTo = {}
-	if ns.PlanMail then
-		local extra = {}
+	-- materials this character doesn't need come out only for a job another panel really does: "mail to
+	-- <name>" when Mail mats would send them (the same plan, with these stacks counted as in your bags),
+	-- "to sell" when Post my sell list or the vendor button would sell them. Anything else stays, and the
+	-- dialog says why (ns.clearStays).
+	local cands, candKey = {}, {}
+	do
+		local left2 = {}
+		for id, n in pairs(left) do left2[id] = n end
 		for _, st in ipairs(Stacks(ns.BankList())) do
-			if ns.IsMaterialItem(st.id) and not hold[st.id] and not held[st.id] and not a.relevant(st.id) then
-				table.insert(extra, { id = st.id, count = st.count, bag = st.bag, slot = st.slot })
+			local id = st.id
+			if ns.IsMaterialItem(id) and not TOOLS[id] and not ns.KeepDrink(id) and not hold[id] and not held[id]
+				and not ns.CRATES[id] and not (ns.MageScroll and ns.MageScroll(id)) and not (crateMats[id] and crateMats[id] > 0) then
+				if (left2[id] or 0) > 0 then left2[id] = left2[id] - st.count
+				else
+					local c = { id = id, count = st.count, bag = st.bag, slot = st.slot }
+					table.insert(cands, c)
+					candKey[st.bag .. ":" .. st.slot] = true
+				end
 			end
 		end
-		if #extra > 0 then
+	end
+	local mailTo, sellIds = {}, {}
+	ns.clearStays = {}
+	if #cands > 0 then
+		if ns.PlanMail then
 			local saved = { ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept }
-			local ok, mails = pcall(ns.PlanMail, extra)
+			local ok, mails = pcall(ns.PlanMail, cands)
 			ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = saved[1], saved[2], saved[3]
 			for _, m in ipairs(ok and mails or {}) do
 				for _, it in ipairs(m.items) do mailTo[it.id] = mailTo[it.id] or (m.to and m.to:match("^[^%-]+")) end
+			end
+		end
+		local ok1, plist = pcall(ns.PostList, cands)
+		for _, p in ipairs(ok1 and plist or {}) do sellIds[p.id] = "ah" end
+		local ok2, vlist = pcall(ns.VendorSellList, cands)
+		for _, st in ipairs(ok2 and vlist or {}) do sellIds[st.id] = sellIds[st.id] or "vendor" end
+		local kinds = {}
+		for _, sp in ipairs(a.surplus or {}) do kinds[sp.id] = sp end
+		for _, c in ipairs(cands) do
+			if not mailTo[c.id] and not sellIds[c.id] then
+				local n = a.need and a.need[c.id]
+				local sp = kinds[c.id]
+				local why
+				if sp and sp.kind == "hold" then why = "held for a recipe you'll learn"
+				elseif sp and sp.kind == "craft" then why = "worth more crafted (Sell tab)"
+				elseif n and a.relevant(c.id) then why = "your characters still need it for leveling"
+				elseif not (ns.Price(c.id) or (ns.VendorPrice(c.id) or 0) > 0) then why = "no AH or vendor price known yet"
+				else why = "nothing would mail or sell it" end
+				ns.clearStays[c.id] = why
 			end
 		end
 	end
@@ -533,15 +571,11 @@ function ns.PlanClearOut()
 		elseif (crateMats[id] or 0) > 0 and not hold[id] then
 			crateMats[id] = crateMats[id] - st.count
 			table.insert(moves, { from = st, id = id, count = st.count, why = "crate", whyText = "for a crate" })
-		elseif ns.IsMaterialItem(id) and not TOOLS[id] and not ns.KeepDrink(id) and not hold[id] and not held[id] then
-			if (left[id] or 0) > 0 then
-				left[id] = left[id] - st.count   -- this stack is what you need: it stays
-			else
-				if a.relevant(id) or not mailTo[id] then
-					table.insert(moves, { from = st, id = id, count = st.count, why = "sell" })
-				else
-					table.insert(moves, { from = st, id = id, count = st.count, why = "mail", whyText = "mail to " .. mailTo[id] })
-				end
+		elseif candKey[st.bag .. ":" .. st.slot] then
+			if mailTo[id] then
+				table.insert(moves, { from = st, id = id, count = st.count, why = "mail", whyText = "mail to " .. mailTo[id] })
+			elseif sellIds[id] then
+				table.insert(moves, { from = st, id = id, count = st.count, why = "sell", whyText = sellIds[id] == "vendor" and "to vendor" or "to sell (AH)" })
 			end
 		end
 	end
@@ -663,16 +697,23 @@ function ns.DoWithdraw(prof)
 	})
 end
 
+local function StaysText()
+	local list = {}
+	for id, why in pairs(ns.clearStays or {}) do table.insert(list, ns.ItemName(id) .. " (" .. why .. ")") end
+	table.sort(list)
+	if #list == 0 then return "" end
+	return "\nStays in the bank: " .. table.concat(list, ", ") .. "."
+end
 function ns.DoClearOut()
 	local moves = ns.PlanClearOut()
-	if #moves == 0 then ns.say("nothing to clear out: everything in your bank is needed by this character, held, or not a material.") return end
+	if #moves == 0 then ns.say("nothing to clear out: everything in your bank is needed by this character, held, or not a material." .. StaysText()) return end
 	ns.Dialog({
 		icon = "Interface\\Icons\\INV_Misc_Bag_08",
 		title = "Clear out the bank",
 		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " this character doesn't need for any of its professions come out.",
 		cols = { { "Item", 220 }, { "Amount", 70, "RIGHT" }, { "Why", 100, "RIGHT" } },
 		rows = Rows(moves, true),
-		note = "Then mail them (Mail mats at the mailbox), post them (AH panel) or sell to a vendor. Lockboxes and recipes one of your characters (or a friend) still has to learn come out too: Mail mats sends them on. Waylaid Crates come out to fill here (with their bundle), to mail to whoever can fill them, or to sell when nobody can; ones you'll fill yourself later stay. Mats for this character's leveling, skill-ups and crafts, held items, tools and drinks stay in the bank.",
+		note = "Then mail them (Mail mats at the mailbox), post them (AH panel) or sell to a vendor. Lockboxes and recipes one of your characters (or a friend) still has to learn come out too: Mail mats sends them on. Waylaid Crates come out to fill here (with their bundle), to mail to whoever can fill them, or to sell when nobody can; ones you'll fill yourself later stay. Mats for this character's leveling, skill-ups and crafts, held items, tools and drinks stay in the bank." .. StaysText(),
 		accept = "Withdraw",
 		onAccept = function() Run(moves, "Clear out") end,
 	})

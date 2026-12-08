@@ -246,6 +246,43 @@ function ns.RecipeForLater(id, bag, slot)
 	return false
 end
 
+-- Waylaid Crates (ns.CrateVerdict, Mail.lua), shared by every bank button: bag crates first, then
+-- bank ones. Returns per stack ("bag:slot") the verdicts of the crates in it, and the bundle mats that
+-- crates you fill here still need from the bank. Verdicts: here (fill now), wait (you'll fill it
+-- yourself later: lives in the bank), alt / friend (mail), sell.
+local function CratePlan(hold, inBags)
+	local crateWhy, crateMats = {}, {}
+	if not ns.CrateVerdicts then return crateWhy, crateMats end
+	hold = hold or ns.db.settings.hold or {}
+	if not inBags then
+		inBags = {}
+		for _, st in ipairs(Stacks(ns.BagList())) do inBags[st.id] = (inBags[st.id] or 0) + st.count end
+	end
+	local cs = {}
+	for _, st in ipairs(Stacks(ns.BagList())) do if ns.CRATES[st.id] and not hold[st.id] then table.insert(cs, st) end end
+	if ns.IsBankOpen and ns.IsBankOpen() then
+		for _, st in ipairs(Stacks(ns.BankList())) do if ns.CRATES[st.id] and not hold[st.id] then table.insert(cs, st) end end
+	end
+	for _, v in ipairs(ns.CrateVerdicts(cs)) do
+		local st = v.st
+		if v.verdict == "here" and v.opt then crateMats[v.opt[1]] = (crateMats[v.opt[1]] or 0) + v.opt[2] end
+		local short = v.to and v.to:match("^[^%-]+") or nil
+		local why = ({ here = "fill here", alt = "mail to " .. tostring(short), friend = "mail to " .. tostring(short), sell = "to sell", wait = "fill it later" })[v.verdict]
+		local k = st.bag .. ":" .. st.slot
+		crateWhy[k] = crateWhy[k] or {}
+		table.insert(crateWhy[k], { verdict = v.verdict, why = why })
+	end
+	for id, n in pairs(crateMats) do crateMats[id] = n - (inBags[id] or 0) end
+	return crateWhy, crateMats
+end
+-- a stack of crates that all wait for you to fill them later
+local function CratesWait(crateWhy, st)
+	local list = crateWhy[st.bag .. ":" .. st.slot]
+	if not list then return false end
+	for _, v in ipairs(list) do if v.verdict ~= "wait" then return false end end
+	return true
+end
+
 -- Deposit keeps what the professions you're leveling need (all of them when none are marked)
 function ns.PlanDeposit()
 	local focus = Focus()
@@ -255,12 +292,14 @@ function ns.PlanDeposit()
 	for id, n in pairs(SkillNeed(focus)) do need[id] = (need[id] or 0) + n end
 	for id, n in pairs(GoldNeed(a, focus)) do need[id] = math.max(need[id] or 0, n) end
 	local kept, moves = {}, {}
+	local crateWhy = CratePlan()
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
-		if ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later")
+		if CratesWait(crateWhy, st)
+			or ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later")
 			or (ns.LockboxVerdict and not ns.MageScroll(id) and ns.LockboxVerdict(id, st.bag, st.slot) == "later") then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
-		elseif not TOOLS[id] and not ns.KeepDrink(id) and not spare[id] and ns.IsMaterialItem(id) and a.relevant(id) then
+		elseif not TOOLS[id] and not ns.KeepDrink(id) and not spare[id] and not ns.CRATES[id] and ns.IsMaterialItem(id) and a.relevant(id) then
 			local want = need[id] or 0
 			if (kept[id] or 0) < want then
 				kept[id] = (kept[id] or 0) + st.count
@@ -276,10 +315,11 @@ end
 -- leveling or would sell (for when you're not doing professions right now). Tools and your drinks stay.
 function ns.PlanDepositAll()
 	local moves = {}
+	local crateWhy = CratePlan()
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
-		if (ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later") or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
+		if (CratesWait(crateWhy, st) or ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later") or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not ns.CRATES[id] and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
 		end
 	end
@@ -408,10 +448,27 @@ function ns.PlanWithdraw(prof)
 	local inBags = {}
 	for _, st in ipairs(Stacks(ns.BagList())) do inBags[st.id] = (inBags[st.id] or 0) + st.count end
 	local got, moves = {}, {}
+	local crateWhy, crateMats = CratePlan(nil, inBags)
 	for _, st in ipairs(Stacks(ns.BankList())) do
 		local id = st.id
 		-- recipes this character will learn and can use before its next even level come out with their
 		-- profession's button (or All); ones for later wait in the bank
+		-- Waylaid Crates you can fill now come out with All, and so does their bundle
+		if (not only or only == "all") and not got[id] then
+			local list = crateWhy[st.bag .. ":" .. st.slot]
+			local here = false
+			for _, v in ipairs(list or {}) do if v.verdict == "here" then here = true end end
+			if here then
+				table.insert(moves, { from = st, id = id, count = st.count, why = "crate", whyText = "fill here" })
+				got[id] = st.count
+				st.taken = true
+			elseif (crateMats[id] or 0) > 0 then
+				crateMats[id] = crateMats[id] - st.count
+				table.insert(moves, { from = st, id = id, count = st.count, why = "crate", whyText = "for a crate" })
+				got[id] = (got[id] or 0) + st.count
+				st.taken = true
+			end
+		end
 		-- mage scrolls this mage can use now come out with All
 		if not only or only == "all" then
 			local v = ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot)
@@ -431,7 +488,9 @@ function ns.PlanWithdraw(prof)
 			end
 		end
 		local missing = (need[id] or 0) + (craft[id] or 0) - (inBags[id] or 0) - (got[id] or 0)
-		if missing > 0 then
+		if st.taken then
+			-- already coming out (crate / bundle)
+		elseif missing > 0 then
 			table.insert(moves, { from = st, id = id, count = st.count, why = (need[id] or 0) > (inBags[id] or 0) + (got[id] or 0) and "level" or "craft" })
 			got[id] = (got[id] or 0) + st.count
 		elseif spare[id] and not TOOLS[id] then
@@ -468,24 +527,7 @@ function ns.PlanClearOut()
 	local left = {}
 	for id, n in pairs(keep) do left[id] = n - (inBags[id] or 0) end
 	local moves = {}
-	-- Waylaid Crates (ns.CrateVerdict, Mail.lua): bag crates first (already out), then bank ones.
-	-- A crate you fill here pulls its bundle out of the bank with it; one you'll fill yourself later stays.
-	local crateWhy, crateMats = {}, {}
-	if ns.CrateVerdicts then
-		local cs = {}
-		for _, st in ipairs(Stacks(ns.BagList())) do if ns.CRATES[st.id] and not hold[st.id] then table.insert(cs, st) end end
-		for _, st in ipairs(Stacks(ns.BankList())) do if ns.CRATES[st.id] and not hold[st.id] then table.insert(cs, st) end end
-		for _, v in ipairs(ns.CrateVerdicts(cs)) do
-			local st = v.st
-			if v.verdict == "here" and v.opt then crateMats[v.opt[1]] = (crateMats[v.opt[1]] or 0) + v.opt[2] end
-			local short = v.to and v.to:match("^[^%-]+") or nil
-			local why = ({ here = "fill here", alt = "mail to " .. tostring(short), friend = "mail to " .. tostring(short), sell = "to sell" })[v.verdict]
-			local k = st.bag .. ":" .. st.slot
-			crateWhy[k] = crateWhy[k] or {}
-			table.insert(crateWhy[k], { verdict = v.verdict, why = why })
-		end
-		for id, n in pairs(crateMats) do crateMats[id] = n - (inBags[id] or 0) end
-	end
+	local crateWhy, crateMats = CratePlan(hold, inBags)
 	-- materials this character doesn't need come out only for a job another panel really does: "mail to
 	-- <name>" when Mail mats would send them (the same plan, with these stacks counted as in your bags),
 	-- "to sell" when Post my sell list or the vendor button would sell them. Anything else stays, and the

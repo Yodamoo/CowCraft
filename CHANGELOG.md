@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.51
+
+- Waylaid Crates you'll fill yourself later (you gather or make the bundle, but don't have it yet) now go to the bank with "Deposit spare mats" and "Deposit all mats", like mats. Withdraw All brings a crate out once you have its bundle, together with the bundle if that's in the bank.
+- Crates you can fill now, or that are going to an alt, a friend or the AH, stay in your bags when you deposit.
+- Cross-checked: all bank buttons, Clear out, Mail mats, Post my sell list and the vendor button use the same crate plan (one shared function). Crates that wait stay in the bank on Clear out, aren't mailed and aren't sold. Tests for crates, the cross-panel check and all earlier tests pass.
+
 ## 1.0.50
 
 - Fixed: Clear out pulled Earthroot, Empty Vials, Gray Dye, Naga Scales and similar "to sell", but neither Post my sell list nor the vendor button sold them. Clear out now asks Mail mats, Post my sell list and the vendor button directly (with those bank stacks counted as if in your bags): a mat only comes out as "mail to <name>", "to sell (AH)" or "to vendor" when that panel really takes it. Anything else stays in the bank, and the Clear out window lists what stays and why (your characters still need it for leveling, held for a recipe, worth more crafted, no price known).

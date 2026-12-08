@@ -566,6 +566,47 @@ end
 -- ---------------------------------------------------------------------------
 
 -- Build: need[id] = { total = n, uses = { {key, name, prof, skill, step, amount, now} } }
+-- Leveling stock (Bob 2026-12-08, rule 1): keep what the next stretch of leveling takes, not the
+-- whole route to 300. Leather, cloth and metal (ore, bars, stones) go by tier: the tier you're on now
+-- plus the next one. Everything else, and every mat of the "messy" professions (Alchemy, Enchanting,
+-- Cooking, First Aid, Fishing), goes by recipe: kept while a guide step starting within the next
+-- ns.KEEP_WINDOW skill points uses it. Settings().tierKeep = false keeps the whole route again.
+ns.KEEP_WINDOW = 75
+local TIERS = {
+	leather = { { 2934, 2318, 783, 4231 }, { 2319, 4232, 4233 }, { 4234, 4235, 4236 }, { 4304, 8169, 8172 }, { 8170, 8171, 15407 } },
+	cloth = { { 2589, 2996 }, { 2592, 2997 }, { 4306, 4305 }, { 4338, 4339 }, { 14047, 14048 } },
+	metal = { { 2770, 2840, 2835 }, { 2771, 3576, 2841, 2775, 2842, 2836 }, { 2772, 3575, 3859, 2776, 3577, 2838 },
+		{ 3858, 3860, 7911, 6037, 7912 }, { 10620, 12359, 12365 } },
+}
+ns.MAT_TIER = {}   -- id -> { family, tier }
+for fam, list in pairs(TIERS) do
+	for t, ids in ipairs(list) do for _, id in ipairs(ids) do ns.MAT_TIER[id] = { fam, t } end end
+end
+local WINDOW_PROFS = { Alchemy = true, Enchanting = true, Cooking = true, ["First Aid"] = true, Fishing = true }
+
+-- for one character's profession at `skill`: keep(step, id) says whether that step's mat counts
+function ns.KeepFilter(prof, steps, first, skill)
+	if ns.db and ns.db.settings and ns.db.settings.tierKeep == false then return function() return true end end
+	local cp = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
+	local byTier = not WINDOW_PROFS[cp]
+	-- the tier you're on per family: the highest one the current step uses. A family the current step
+	-- doesn't use (leather for a tailor at 120) goes by the skill window instead.
+	local cur = {}
+	if byTier then
+		for _, m in ipairs(steps[first].mats or {}) do
+			local t = ns.MAT_TIER[m[1]]
+			if t then cur[t[1]] = math.max(cur[t[1]] or 0, t[2]) end
+		end
+	end
+	local reach = skill + ns.KEEP_WINDOW
+	return function(step, id)
+		if step == steps[first] then return true end
+		local t = byTier and ns.MAT_TIER[id]
+		if t and cur[t[1]] then return t[2] <= cur[t[1]] + 1 end
+		return step.from < reach
+	end
+end
+
 local function BuildDemand()
 	local need = {}
 	for _, key in ipairs(ns.Chars()) do
@@ -575,10 +616,11 @@ local function BuildDemand()
 			if g and p.skill and p.skill < 300 then
 				local first = ns.StepIndex(g.steps, p.skill)
 				if first then
+					local keeps = ns.KeepFilter(prof, g.steps, first, p.skill)
 					for i = first, #g.steps do
 						local s = g.steps[i]
 						local left = ns.CraftsLeft(s, p.skill)
-						for _, m in ipairs(s.mats) do
+						for _, m in ipairs(s.mats) do if keeps(s, m[1]) then
 							local amt = math.ceil(m[2] * left)
 							local e = need[m[1]] or { total = 0, uses = {} }
 							e.total = e.total + amt
@@ -586,7 +628,7 @@ local function BuildDemand()
 							local capped = p.max and p.max < 300 and p.skill >= p.max
 							table.insert(e.uses, { key = key, name = c.name, prof = prof, skill = p.skill, step = s, amount = amt, now = (i == first) and not capped })
 							need[m[1]] = e
-						end
+						end end
 					end
 				end
 			end

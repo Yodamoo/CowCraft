@@ -132,8 +132,11 @@ function ns.CheapestRoutes(order)
 end
 
 -- what a buy covers, in words: true = the route, a number = that many steps, else the current step
+function ns.RouteText()
+	return (ns.db.settings.tierKeep == false) and "the route to 300" or "your leveling stock (this tier + next)"
+end
 function ns.StepsText(all)
-	if all == true then return "the route to 300" end
+	if all == true then return ns.RouteText() end
 	if type(all) == "number" and all > 1 then return "your next " .. all .. " steps" end
 	return "your current steps"
 end
@@ -577,8 +580,8 @@ local function Build(panel)
 	ui.less:SetPoint("RIGHT", ui.step, "LEFT", -1, 0)
 	ui.more = Arrow(1)
 	ui.more:SetPoint("LEFT", ui.step, "RIGHT", 1, 0)
-	ui.route = Btn(panel, "Route to 300", 137,
-		"Everything still missing from here to 300. You see the list and prices first.", function() ns.StartBuying(true) end)
+	ui.route = Btn(panel, "Next tiers", 137,
+		"Everything still missing for your leveling stock: this tier and the next (/cc tiers off = all the way to 300). You see the list and prices first.", function() ns.StartBuying(true) end)
 	ui.route:SetPoint("LEFT", ui.more, "RIGHT", 4, 0)
 	ui.route:SetWidth(127)
 	ui.go = Btn(panel, "Buy", 200, "", function()
@@ -624,8 +627,8 @@ Update = function()
 			ui.cap:SetText("|cffffd100" .. waiting .. " purchase" .. (waiting == 1 and " is" or "s are") .. " waiting in your mailbox: collect before shopping.|r")
 		end
 		local which = ns.StepsText(steps > 1 and steps or false):gsub("^your ", "")
-		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your " .. (ns.BuyFocus() and (ns.BuyProfLabel() .. " ") or "") .. which .. "|r" .. (ok2 and (", " .. #all .. " for the route to 300") or "") .. ".")
-			or (GOOD .. "You have the mats for your " .. which .. ".|r" .. ((ok2 and #all > 0) and (" " .. #all .. " missing for the route to 300.") or "")))
+		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your " .. (ns.BuyFocus() and (ns.BuyProfLabel() .. " ") or "") .. which .. "|r" .. (ok2 and (", " .. #all .. " for " .. ns.RouteText()) or "") .. ".")
+			or (GOOD .. "You have the mats for your " .. which .. ".|r" .. ((ok2 and #all > 0) and (" " .. #all .. " missing for " .. ns.RouteText() .. ".") or "")))
 		return
 	end
 	ui.step:Hide() ui.route:Hide() ui.less:Hide() ui.more:Hide()

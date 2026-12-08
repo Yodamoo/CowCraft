@@ -18,13 +18,16 @@ function ns.BuyList(key, prof, all)
 	-- all: true = the route to 300, a number = that many steps from the current one, else this step
 	local last = all == true and #g.steps or (type(all) == "number" and math.min(#g.steps, first + math.max(all, 1) - 1)) or first
 	local total, order = {}, {}
+	-- only what CowCraft keeps for leveling (current + next tier, ns.KeepFilter): buying further ahead
+	-- would just put it on the sell list
+	local keeps = ns.KeepFilter and ns.KeepFilter(prof, g.steps, first, pr.skill) or function() return true end
 	for i = first, last do
 		local s = g.steps[i]
 		local left = ns.CraftsLeft(s, pr.skill)
-		for _, m in ipairs(s.mats) do
+		for _, m in ipairs(s.mats) do if keeps(s, m[1]) then
 			if not total[m[1]] then table.insert(order, m[1]) end
 			total[m[1]] = (total[m[1]] or 0) + math.ceil(m[2] * left)
-		end
+		end end
 	end
 	local list, covered = {}, {}
 	for _, id in ipairs(order) do

@@ -606,7 +606,7 @@ local function ViewCraftGuide(key, c, prof, pr, g, todo)
 		end
 	end
 	local title = "Everything you need to reach 300  " .. DIM .. (miss > 0 and ("(missing " .. miss .. ", ~" .. ns.Money(cost) .. ")") or "(you have it all)") .. "|r"
-	if Section("shop", title, nil, true, "Made items like bars or bolts count too. 'Shop: route to 300' makes an Auctionator list of what's missing.") then
+	if Section("shop", title, nil, true, "Made items like bars or bolts count too. 'Shop: next tiers' makes an Auctionator list of what's missing.") then
 		for _, id in ipairs(list) do MatRow(id, total[id], 0) end
 		if unknown > 0 then L("    " .. DIM .. unknown .. " items have no price yet.|r") end
 	end
@@ -926,7 +926,7 @@ local function ViewHelp()
 		L("/cc mailto  who gets each profession's mats (/cc mailto leatherworking Bertha, or clear).  /cc mailconfirm  list before mailing on/off.  /cc mailfriends  friends included automatically on/off.  /cc needs  friends' needs (off|on to stop sharing yours).")
 		L("/cc find <items>  ask friends' CowCraft who has spare of them (only spare after their leveling).  /cc found  list answers.  /cc want <n> <item>  request it.")
 		L("/cc item <link>  how CowCraft sees one item (recipe level, who learns it, bank or bags).")
-		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).  /cc metalfirst engineering|blacksmithing  who gets bars first.")
+		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).  /cc metalfirst engineering|blacksmithing  who gets bars first.  /cc tiers on|off  keep only the current + next tier (on) or the whole route.")
 		L("/cc share  guildmates with CowCraft share their latest AH scans (on by default).  /cc share off  stop.  /cc share Name  send yours to a friend.")
 		L("/cc transmute  transmute cooldown alarm.  /cc scan  rescan.  /cc tooltip  item tooltip lines on/off.")
 	end
@@ -1025,7 +1025,7 @@ local function BuildToolbar()
 			b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 			return b
 		end
-		frame.buyAll = mk("Shop: route to 300", "Makes an Auctionator shopping list of everything still missing from here to 300, with a price cap per item. You see the list and total first.", true)
+		frame.buyAll = mk("Shop: next tiers", "Makes an Auctionator shopping list of everything still missing for your leveling stock (this tier + next; /cc tiers off = all the way to 300), with a price cap per item. You see the list and total first.", true)
 		frame.buyAll:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
 		frame.buyStep = mk("Shop: this step", "Makes an Auctionator shopping list of the mats still missing for the step you're on, with a price cap per item. You see the list and total first.", false)
 		frame.buyStep:SetPoint("RIGHT", frame.buyAll, "LEFT", -4, 0)
@@ -1544,6 +1544,12 @@ SlashCmdList.COWCRAFT = function(msg)
 		ns.Changed()
 	elseif cmd == "holds" then
 		ns.HoldReminder(true)
+	elseif cmd == "tiers" then
+		local a = (rest or ""):lower()
+		if a == "off" then ns.db.settings.tierKeep = false elseif a == "on" then ns.db.settings.tierKeep = nil end
+		ns.cache = nil ns.Changed()
+		print("|cff66ccffCowCraft:|r leveling stock: " .. (ns.db.settings.tierKeep == false and "whole route to 300 is kept"
+			or ("current + next tier of leather, cloth and metal; other mats while a step within " .. ns.KEEP_WINDOW .. " points uses them")) .. ".  /cc tiers on|off")
 	elseif cmd == "why" then
 		local name = rest and rest:match("^%s*(.-)%s*$") or ""
 		local id = tonumber(name) or tonumber(name:match("item:(%d+)") or "")

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.55
+
+Leveling stock by tier (Bob's rule 1):
+
+- CowCraft no longer keeps every mat for the whole route to 300. Leather, cloth and metal (ore, bars, stones) are kept for the tier you're on now plus the next one: a leatherworker on heavy leather keeps heavy and thick, and rugged becomes spare. Tiers: light / medium / heavy / thick / rugged leather (hides with their leather); linen / wool / silk / mageweave / runecloth (bolts with their cloth); copper / tin-bronze-silver / iron-steel-gold / mithril-truesilver / thorium (stones with their metal).
+- Everything else, and all mats of Alchemy, Enchanting, Cooking, First Aid and Fishing (their mats don't fall into clean tiers), is kept while a guide step starting within the next 75 skill points uses it. A family the current step doesn't use (leather for a tailor at 120) also goes by the 75 points.
+- `/cc tiers off` brings back the whole-route keeping; `/cc tiers on` restores tiers.
+- The AH "Route to 300" button is now "Next tiers" and buys only what CowCraft keeps, so nothing you buy lands on the sell list.
+
+Cross-checked: the change sits in the one shared leveling-demand calculation, so bank Deposit / Withdraw / Clear out, Mail mats (your alts' and friends' leveling needs), the needs shared with friends, AH post and buy lists, the vendor button and the Sell tab all follow it. Cross-panel test (t65) 0 mismatches; new test t70 checks the tiers per profession.
+
 ## 1.0.54
 
 Keeping things moving (Bob's rules 5 and 7 to 11):

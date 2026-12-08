@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.57
+
+- Fix: "Buy vendor reagents" offered 756 Simple Wood for the Basic Campfire Kit. Make gold recipes made only from vendor mats (nothing of your own goes in) are no longer counted, so the button, like the crafting panel's Make gold list, only buys vendor mats your own mats can use.
+
+Cross-checked: the same rule is shared by the bank's Withdraw (it no longer pulls stacks of vendor-only mats for such recipes) and the merchant "CowCraft: reagents" button. Cross-panel test (t65) 0 mismatches; t71 now reproduces the campfire case.
+
 ## 1.0.56
 
 - Fix: "Buy vendor reagents" (craft panel and merchant button) now also buys for the crafting panel's Skill up and Make gold recipes, not only the guide's current step. Before, a Skill up line like "Soothing Turtle Bisque (needs 22 Soothing Spices from a vendor)" got "nothing to buy here". It still never buys more than the other mats you own can use.

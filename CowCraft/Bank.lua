@@ -154,14 +154,19 @@ local function GoldNeed(a, only)
 	local used = {}
 	for _, g in ipairs(ns.GoldCrafts(ns.charKey)) do
 		local ok, crafts = Is(only, g.prof), g.cap or 20
+		-- only recipes with a mat you own (not vendor-only ones like a Basic Campfire Kit from Simple
+		-- Wood): the crafting panel's Make gold shows the same, and the vendor button never buys more
+		-- vendor mats than your own mats can use
+		local main = false
 		for _, m in ipairs(g.rec.mats) do
 			if held[m[1]] then ok = false end
 			if not ns.VENDOR_REAGENTS[m[1]] then
+				main = true
 				local have = (c.bags[m[1]] or 0) + (c.bank[m[1]] or 0) - (used[m[1]] or 0)
 				crafts = math.min(crafts, math.floor(math.max(have, 0) / m[2]))
 			end
 		end
-		if ok and crafts > 0 then
+		if ok and main and crafts > 0 then
 			for _, m in ipairs(g.rec.mats) do
 				need[m[1]] = (need[m[1]] or 0) + m[2] * crafts
 				used[m[1]] = (used[m[1]] or 0) + m[2] * crafts

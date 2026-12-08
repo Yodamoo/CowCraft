@@ -278,6 +278,7 @@ local function OnNeeds(text, channel, sender)
 	end
 	local kind, rest = text:match("^(%u):(.*)$")
 	if (kind == "R" or kind == "L") and ns._OnRequestMsg then return ns._OnRequestMsg(kind, rest, from) end
+	if (kind == "F" or kind == "G") and ns._OnFind then return ns._OnFind(kind, rest, sender, from) end
 	if kind == "H" then
 		-- a friend asks which of your characters still need a recipe
 		local id = tonumber(rest, 36)
@@ -1502,6 +1503,17 @@ ns._OnNeeds = OnNeeds
 function ns.MailCommand(cmd, rest)
 	if cmd == "request" or cmd == "requests" or cmd == "ask" then
 		ns.ShowRequests()
+	elseif cmd == "find" then
+		local items = ns.ParseItems(rest)
+		if #items == 0 then return Say("usage: /cc find <shift-click items, or names separated by commas>") end
+		ns.FindItems(items)
+	elseif cmd == "found" then
+		ns.ShowFound()
+	elseif cmd == "want" then
+		local n, what = (rest or ""):match("^%s*(%d+)%s+(.+)$")
+		local items = ns.ParseItems(what or rest)
+		if #items ~= 1 then return Say("usage: /cc want <amount> <one item link or name>") end
+		ns.WantItem(items[1], tonumber(n) or 1)
 	elseif cmd == "metalfirst" then
 		local v = (rest or ""):lower()
 		if v:find("^black") or v:find("^bs") then Settings().metalFirst = "Blacksmithing"
@@ -1697,7 +1709,7 @@ function ns.AddRequest(rec, qty)
 	local parts = {}
 	for id, q in pairs(miss) do table.insert(parts, q .. " " .. ns.ItemName(id)) end
 	table.sort(parts)
-	ns.say("asked friends for " .. table.concat(parts, ", ") .. " (for " .. rec.name .. " x" .. qty .. ").")
+	ns.say("asked friends for " .. table.concat(parts, ", ") .. (rec.prof == "Item" and "." or (" (for " .. rec.name .. " x" .. qty .. ").")))
 	ns.SendRequests()
 end
 
@@ -1737,6 +1749,7 @@ function ns.UpdateRequests()
 	end
 	qwin.none:SetShown(#mine == 0)
 	qwin.go:SetEnabled(qwin.sel ~= nil)
+	if qwin.find then qwin.find:SetEnabled(qwin.sel ~= nil) end
 	qwin.go:SetText(qwin.sel and ("Ask for " .. qwin.sel.name) or "Pick a recipe")
 end
 
@@ -1794,9 +1807,23 @@ function ns.ShowRequests()
 		qwin.qty:SetNumeric(true)
 		qwin.qty:SetText("1")
 		qwin.go = CreateFrame("Button", nil, qwin, "UIPanelButtonTemplate")
-		qwin.go:SetSize(220, 22)
+		qwin.go:SetSize(160, 22)
 		qwin.go:SetPoint("LEFT", qwin.qty, "RIGHT", 10, 0)
 		qwin.go:SetScript("OnClick", function() if qwin.sel then ns.AddRequest(qwin.sel, qwin.qty:GetText()) ns.UpdateRequests() end end)
+		-- just look: which friends have the missing mats spare (nothing is requested)
+		qwin.find = CreateFrame("Button", nil, qwin, "UIPanelButtonTemplate")
+		qwin.find:SetSize(96, 22)
+		qwin.find:SetPoint("LEFT", qwin.go, "RIGHT", 4, 0)
+		qwin.find:SetText("Who has it?")
+		qwin.find:SetScript("OnClick", function()
+			if not qwin.sel then return end
+			local q = tonumber(qwin.qty:GetText()) or 1
+			local miss = ns.RequestMissing({ mats = qwin.sel.mats, qty = q })
+			local items = {}
+			for id, n in pairs(miss) do table.insert(items, { id, n }) end
+			if #items == 0 then return Say("you already have everything for " .. qwin.sel.name .. " x" .. q .. ".") end
+			ns.FindItems(items)
+		end)
 		local yl = qwin:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		yl:SetPoint("TOPLEFT", 12, -268)
 		yl:SetText("Your open requests")
@@ -1822,4 +1849,156 @@ function ns.ShowRequests()
 	end
 	qwin:Show()
 	ns.UpdateRequests()
+end
+
+-- ---------------------------------------------------------------------------
+-- Find: ask friends' CowCraft whether they have spare of specific items. Nothing about their bags or
+-- bank is shared: each answers privately, only for the items asked, and only what's spare after all
+-- of their own characters' leveling needs (and anything they hold). Vendor mats are never asked for.
+--   "F:<ask>:id,q;id,q;..."          the ask (guild / group), q = how many you're after
+--   "G:<ask>:<holder>:id,n;..."      a whispered answer: n spare, mostly on <holder>
+-- /cc find <items>, /cc found, /cc want <n> <item> (turns it into a normal request)
+-- ---------------------------------------------------------------------------
+local function Found()
+	ns.db.found = ns.db.found or {}
+	return ns.db.found
+end
+local findAsked = {}   -- ask ids we've answered (once each)
+local myAsk         -- { id = ask id, items = {[id] = q}, t }
+
+-- what your account can spare of an item for a friend: owned minus every own character's leveling
+-- need, minus held amounts; vendor mats and tools never count
+function ns.SpareForFriends(id)
+	if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] then return 0 end
+	if ns.ToolKeep and ns.ToolKeep(id) then return 0 end
+	local hold = (Settings().hold or {})[id]
+	if hold == 0 then return 0 end
+	local total, where = ns.Owned(id)
+	local need = ns.BuildDemand()[id]
+	local spare = total - (need and need.total or 0) - (hold or 0)
+	local holder, most = nil, 0
+	for _, w in ipairs(where or {}) do
+		if w.key and w.bags + w.bank > most then holder, most = w.key, w.bags + w.bank end
+	end
+	return math.max(0, math.floor(spare)), holder
+end
+
+function ns.ParseItems(text)
+	local list = {}
+	for id in (text or ""):gmatch("item:(%d+)") do table.insert(list, tonumber(id)) end
+	if #list == 0 then
+		for part in (text or ""):gmatch("[^,]+") do
+			local name = part:match("^%s*(.-)%s*$")
+			local id = tonumber(name)
+			if not id and name ~= "" then
+				local _, l = ns.GetItemInfo(name)
+				id = l and tonumber(l:match("item:(%d+)"))
+			end
+			if id then table.insert(list, id) end
+		end
+	end
+	return list
+end
+
+function ns.FindItems(items)
+	if not SyncOn() then return Say("sharing with friends is off.") end
+	local Qt, B = ns._Queue, ns._B36
+	local asks, names = {}, {}
+	for _, x in ipairs(items) do
+		local id, q = type(x) == "table" and x[1] or x, type(x) == "table" and x[2] or 0
+		if not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not asks[id] and #names < 20 then
+			asks[id] = q
+			table.insert(names, ns.ItemName(id))
+		end
+	end
+	if #names == 0 then return Say("nothing to ask for (vendor mats aren't asked: everyone buys their own).") end
+	local channels = {}
+	if IsInGuild and IsInGuild() then table.insert(channels, "GUILD") end
+	local g = (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
+	if g then table.insert(channels, g) end
+	if #channels == 0 then return Say("you're not in a guild or group, so no friend's CowCraft can hear you.") end
+	local ask = B(time() % 1679616) .. B(math.random(0, 35))
+	myAsk = { id = ask, items = asks, t = time(), answers = 0 }
+	local head, buf, chunks = "F:" .. ask .. ":", "", {}
+	for id, q in pairs(asks) do
+		local e = B(id) .. "," .. B(math.min(q, 99999)) .. ";"
+		if #head + #buf + #e > 250 then table.insert(chunks, buf) buf = "" end
+		buf = buf .. e
+	end
+	if buf ~= "" then table.insert(chunks, buf) end
+	for _, ch in ipairs(channels) do for _, part in ipairs(chunks) do Qt(head .. part, ch) end end
+	Say("asked friends who has spare " .. table.concat(names, ", ") .. ". Answers show up here in a few seconds (/cc found lists them again).")
+	C_Timer.After(15, function()
+		if myAsk and myAsk.id == ask and myAsk.answers == 0 then Say("no friend has any of that spare right now (or nobody with CowCraft is online).") end
+	end)
+end
+
+function ns._OnFind(kind, rest, sender, from)
+	if kind == "F" then
+		if Settings().mailFriends == false then return end
+		local ask, data = rest:match("^(%w+):(.*)$")
+		if not ask or findAsked[from .. ask] then return end
+		findAsked[from .. ask] = true
+		local parts, holderCount = {}, {}
+		for a in data:gmatch("(%w+),%w+;") do
+			local id = tonumber(a, 36)
+			local n, holder = 0
+			if id then n, holder = ns.SpareForFriends(id) end
+			if n > 0 then
+				table.insert(parts, ns._B36(id) .. "," .. ns._B36(math.min(n, 99999)) .. ";")
+				if holder then holderCount[holder] = (holderCount[holder] or 0) + 1 end
+			end
+		end
+		if #parts == 0 then return end
+		local holder, best = nil, 0
+		for k, n in pairs(holderCount) do if n > best then holder, best = k, n end end
+		local head = "G:" .. ask .. ":" .. (holder and ns.CharMailName(holder) or UnitName("player")) .. ":"
+		local buf = ""
+		for _, e in ipairs(parts) do
+			if #head + #buf + #e > 250 then ns._Queue(head .. buf, "WHISPER", sender) buf = "" end
+			buf = buf .. e
+		end
+		if buf ~= "" then ns._Queue(head .. buf, "WHISPER", sender) end
+	elseif kind == "G" then
+		local ask, holder, data = rest:match("^(%w+):([^:]+):(.*)$")
+		if not ask or not myAsk or myAsk.id ~= ask then return end   -- only answers to our own ask
+		local got = {}
+		for a, b in data:gmatch("(%w+),(%w+);") do
+			local id, n = tonumber(a, 36), tonumber(b, 36)
+			if id and n and n > 0 and n < 100000 and myAsk.items[id] then
+				Found()[id] = Found()[id] or {}
+				Found()[id][from] = { n = n, holder = holder, t = time() }
+				table.insert(got, n .. " " .. ns.ItemLink(id))
+			end
+		end
+		if #got > 0 then
+			myAsk.answers = myAsk.answers + 1
+			Say(from .. " has spare " .. table.concat(got, ", ") .. (holder ~= from and (" (mostly on " .. holder .. ")") or "") .. ". /cc want <amount> <item> asks for it.")
+		end
+	end
+end
+
+function ns.ShowFound()
+	local now, lines = time(), {}
+	for id, by in pairs(Found()) do
+		for who, e in pairs(by) do
+			if now - e.t < 3 * 86400 then
+				table.insert(lines, ns.ItemName(id) .. ": " .. who .. " has " .. e.n .. " spare (" .. ns.AgeText(now - e.t) .. ")")
+			else by[who] = nil end
+		end
+		if not next(by) then Found()[id] = nil end
+	end
+	table.sort(lines)
+	if #lines == 0 then return Say("no answers yet. /cc find <items> asks friends who has spare.") end
+	Say("friends with spare (last 3 days):")
+	for _, l in ipairs(lines) do Say("  " .. l) end
+end
+
+-- a request for one item, not tied to a recipe: friends fill it like a recipe request
+function ns.WantItem(id, qty)
+	qty = math.max(1, math.floor(tonumber(qty) or 1))
+	local name = ns.ItemName(id)
+	local rid = 900000000 + id   -- item requests live above any spell id
+	local have = ns.Owned(id) or 0
+	ns.AddRequest({ rid = rid, prof = "Item", name = name, out = id, mats = { { id, qty + have } } }, 1)
 end

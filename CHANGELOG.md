@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.46
+
+- New: ask friends who has spare of specific items, without sharing anyone's bags or bank.
+  - `/cc find <items>` (shift-click one or more items, or type names separated by commas) asks guild and group CowCraft users.
+  - Each friend's CowCraft answers privately, only for those items, and only with what's spare after all of their own characters' leveling needs (held items and tools never count, vendor mats are never asked for).
+  - Answers show in chat ("Sneaky Pete has spare 14 Silk Cloth"), and `/cc found` lists the last 3 days of answers.
+  - `/cc want <amount> <item>` turns it into a normal request: friends' Mail mats sends it from their spare, and it goes away by itself once you have it.
+  - "Who has it?" button in the Ask friends window looks up the missing mats for the picked recipe.
+  - Friends who turned off "Friends too" don't answer.
+
 ## 1.0.45
 
 - Waylaid Crates follow one order everywhere (bank Clear out, Mail mats, AH posting, vendor):

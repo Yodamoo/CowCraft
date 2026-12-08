@@ -1534,12 +1534,16 @@ SlashCmdList.COWCRAFT = function(msg)
 		ns.db.settings.hold = ns.db.settings.hold or {}
 		if cmd == "hold" then
 			ns.db.settings.hold[id] = amount or 0
+			ns.db.settings.holdAt = ns.db.settings.holdAt or {}
+			ns.db.settings.holdAt[id] = time()   -- reminder again in 30 days
 			ns.say(ns.ItemLink(id) .. (amount and (": keeping " .. amount) or ": keeping all of it") .. ", it won't show up as something to sell.")
 		else
 			ns.db.settings.hold[id] = nil
 			ns.say(ns.ItemLink(id) .. " is no longer on hold.")
 		end
 		ns.Changed()
+	elseif cmd == "holds" then
+		ns.HoldReminder(true)
 	elseif cmd == "why" then
 		local name = rest and rest:match("^%s*(.-)%s*$") or ""
 		local id = tonumber(name) or tonumber(name:match("item:(%d+)") or "")

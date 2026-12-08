@@ -621,6 +621,13 @@ function ns.ScanBank()
 	-- a bank that reads as zero slots isn't really readable (closing): keep the last good scan
 	local t, slots = CountBags(BankList())
 	if slots == 0 then return end
+	-- when each item's bank count last changed (stale-stock check, Clear out)
+	me.bankTouched = me.bankTouched or {}
+	local now = time()
+	for id, n in pairs(t) do
+		if not me.bankTouched[id] or (me.bank and me.bank[id] ~= n) then me.bankTouched[id] = now end
+	end
+	for id in pairs(me.bankTouched) do if not t[id] then me.bankTouched[id] = nil end end
 	me.bank = t
 	me.bankSeen = time()
 	local acct = AccountBankList()

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.54
+
+Keeping things moving (Bob's rules 5 and 7 to 11):
+
+- Friends first on spare mats: whatever a friend's CowCraft says they still need for leveling (their cheapest guide route) is mailed to them before anything is posted or vendored, even pricey mats. Post and the vendor button leave that amount alone.
+- Cheap stuff goes to the vendor: if the AH pays less than about 5 silver per stack more than a vendor, the item is vendored instead of posted.
+- Two strikes: an item whose auctions expired twice since it last sold stops being posted. Friends who need it still get it; otherwise it's vendored.
+- Gear that didn't sell (green to epic weapons/armor, expired twice) goes to your enchanter by Mail mats (or "disenchant it here" if you are the enchanter); with no enchanter it's vendored.
+- Stale bank stock: anything untouched in the bank for 30 days that none of your characters needs comes out with Clear out ("stale: sell or give"), then Post / vendor / Mail handle it. Held items, tools, drinks and vendor mats your alts use are never stale. The 30 days start counting from this version.
+- Hold reminder: a few seconds after login, CowCraft lists items on hold for over 30 days. `/cc holds` shows it any time.
+
+Cross-checked: bank Deposit / Deposit all / Withdraw / Clear out, Mail mats (friends' needs, enchanter gear), AH post list, vendor button, Sell tab and bag reasons all use the same SellWhere / FriendNeed / strike decisions. Cross-panel test (t65) 0 mismatches; new test t69 covers each rule.
+
 ## 1.0.53
 
 - Lockboxes are never mailed to a rogue who can't open them yet, and never sold. Order now: open it here if you can; else a rogue who can open it now and still gets skill from it; else any rogue who can open it now (yours first at each step). If nobody you know can open it, it's kept: "Deposit spare mats" and "Deposit all mats" put it in the bank, and Clear out sends it on as soon as a rogue (yours or a friend's) can open it. It shows "waiting for a rogue who can open it" in the mail panel and `/cc item`.

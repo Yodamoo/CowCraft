@@ -398,18 +398,32 @@ end
 -- vendor pays nothing), else the vendor
 function ns.SellWhere(id)
 	local v = ns.VendorPrice(id) or 0
-	local p = ns.Price(id)
-	local net = p and ns.NetSale(id, p)
 	if v <= 0 then return "ah" end
-	if net and net > v then return "ah" end
-	return "vendor"
+	-- rule 8: two expired auctions since it last sold: the vendor takes it
+	if ns.Strikes and ns.Strikes(id) >= (ns.STRIKES or 2) then return "vendor" end
+	local p = ns.Price(id)
+	if not p then return (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and "vendor" or "ah" end
+	local net = ns.NetSale(id, p) or 0
+	-- rule 7: when the AH pays less than ~5 silver per stack more than the vendor, it's not worth the
+	-- deposit and the wait
+	local stack = select(8, ns.GetItemInfo(id))
+	stack = (type(stack) == "number" and stack > 0) and stack or 1
+	if (net - v) * stack < ns.CHEAP_PER_STACK then return "vendor" end
+	return "ah"
 end
+ns.CHEAP_PER_STACK = 500   -- copper
 
 -- spare mats in bags that are worth more at a vendor than on the AH: whole stacks only
 function ns.VendorSellList(extra)
 	local a = ns.Analyze()
 	local spare = {}
-	for _, s in ipairs(a.surplus) do if s.kind == "vendor" and a.relevant(s.id) then spare[s.id] = s.count end end
+	for _, s in ipairs(a.surplus) do
+		if a.relevant(s.id) and (s.kind == "vendor" or ((s.kind == "ah" or s.kind == "vendor_or_ah" or s.kind == "noprice") and ns.SellWhere(s.id) == "vendor")) then
+			-- rule 5: what friends need for leveling is mailed, not vendored
+			local n = s.count - (ns.FriendNeed and ns.FriendNeed(s.id) or 0)
+			if n > 0 then spare[s.id] = n end
+		end
+	end
 	local hold = ns.db.settings.hold or {}
 	-- anything the plan says to sell (mats nobody gets, lockboxes / recipes / crates / scrolls nobody
 	-- can use) that a vendor pays more for than the AH
@@ -417,6 +431,22 @@ function ns.VendorSellList(extra)
 		for id, e in pairs(ns.SellPlan(extra)) do
 			if ns.SellWhere(id) == "vendor" then spare[id] = math.max(spare[id] or 0, e.n) end
 		end
+	end
+	-- rule 8 / 11: your crafted goods that expired twice: gear goes to your enchanter (Mail mats), the
+	-- rest to the vendor
+	local function struck(id)
+		if id and not hold[id] and ns.Strikes and ns.Strikes(id) >= (ns.STRIKES or 2) and (ns.VendorPrice(id) or 0) > 0
+			and not (ns.DisenchantGear(id) and ns.OwnEnchanter()) and not (a.need and a.need[id]) then
+			spare[id] = math.huge
+		end
+	end
+	local mine = ns.db.chars[ns.charKey]
+	for _, r in pairs(mine and mine.recipes or {}) do
+		for _, rec in pairs(r.list or {}) do struck(rec.out) end
+	end
+	-- and any other gear you posted that expired twice (drops, bought items): Mail says "vendor it"
+	for id in pairs(ns.SalesStore and ns.SalesStore() or {}) do
+		if type(id) == "number" and ns.DisenchantGear(id) then struck(id) end
 	end
 	local list, used = {}, {}
 	local all = Stacks(ns.BagList())
@@ -550,7 +580,7 @@ function ns.PlanClearOut()
 			end
 		end
 	end
-	local mailTo, sellIds, sellQty, vendorKeys = {}, {}, {}, {}
+	local mailTo, sellIds, sellQty, vendorKeys, staleOut = {}, {}, {}, {}, {}
 	ns.clearStays = {}
 	if #cands > 0 then
 		if ns.PlanMail then
@@ -575,7 +605,14 @@ function ns.PlanClearOut()
 		local kinds = {}
 		for _, sp in ipairs(a.surplus or {}) do kinds[sp.id] = sp end
 		for _, c in ipairs(cands) do
-			if not mailTo[c.id] and not sellIds[c.id] then
+			-- rule 9: stale stock (untouched 30+ days, nobody of yours needs it) comes out to sell or give
+			if not mailTo[c.id] and not sellIds[c.id] and ns.IsStale and ns.IsStale(c.id) then
+				ns.StaleSell()[c.id] = true
+				staleOut[c.id] = true
+			end
+		end
+		for _, c in ipairs(cands) do
+			if not mailTo[c.id] and not sellIds[c.id] and not staleOut[c.id] then
 				local n = a.need and a.need[c.id]
 				local sp = kinds[c.id]
 				local why
@@ -625,6 +662,8 @@ function ns.PlanClearOut()
 		elseif candKey[st.bag .. ":" .. st.slot] then
 			if mailTo[id] then
 				table.insert(moves, { from = st, id = id, count = st.count, why = "mail", whyText = "mail to " .. mailTo[id] })
+			elseif staleOut[id] then
+				table.insert(moves, { from = st, id = id, count = st.count, why = "sell", whyText = "stale: sell or give" })
 			elseif vendorKeys[st.bag .. ":" .. st.slot] then
 				table.insert(moves, { from = st, id = id, count = st.count, why = "sell", whyText = "to vendor" })
 			elseif (sellQty[id] or 0) > 0 then

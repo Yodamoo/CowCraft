@@ -744,6 +744,9 @@ end
 function ns.SellPlan(extra)
 	local out = {}
 	local hold = Settings().hold or {}
+	if ns.StaleSell then
+		for id in pairs(ns.StaleSell()) do if (ns.Owned(id) or 0) == 0 or hold[id] then ns.StaleSell()[id] = nil end end
+	end
 	local saved = { ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept }
 	local ok, mails = pcall(ns.PlanMail, extra)
 	local kept = ok and ns.mailKept or {}
@@ -759,7 +762,9 @@ function ns.SellPlan(extra)
 		local info = st.bag and C_Container.GetContainerItemInfo(st.bag, st.slot)
 		if not hold[id] and not (info and info.isBound) and not out[id] then
 			local v, why
-			if ns.CRATES[id] then table.insert(crates, st)
+			if ns.StaleSell and ns.StaleSell()[id] and ns.IsMaterialItem(id) and not (an.need and an.need[id]) and not (sent[id] and sent[id] > 0) then
+				v, why = "sell", "stale: sat in the bank " .. (ns.STALE_DAYS or 30) .. "+ days and none of your characters needs it"
+			elseif ns.CRATES[id] then table.insert(crates, st)
 			elseif ns.MageScroll(id, st.bag, st.slot) then v, _, _, why = ns.ScrollVerdict(id, st.bag, st.slot)
 			elseif ns.LockboxSkill(id, st.bag, st.slot) then v, _, _, why = ns.LockboxVerdict(id, st.bag, st.slot)
 			elseif ns.RecipeInfo(id) then v, _, _, why = ns.RecipeVerdict(id, st.bag, st.slot)
@@ -918,7 +923,7 @@ function ns.PlanMail(extra)
 	ns.ScanBags()
 	local stacks = ns.Stacks(ns.BagList())
 	for _, st in ipairs(extra or {}) do table.insert(stacks, st) end
-	local vendorMats = {}
+	local vendorMats, gear = {}, {}
 	local hold = Settings().hold or {}
 	-- what's in your bags that may go (materials only; never tools, your drinks, held or bound items)
 	local avail, slots, special = {}, {}, {}
@@ -928,6 +933,10 @@ function ns.PlanMail(extra)
 		-- vendor-bought mats (thread, vials, flux, ...) are never mailed: everyone buys their own
 		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.MageScroll(id, st.bag, st.slot) or ns.LockboxSkill(id, st.bag, st.slot) or ns.RecipeInfo(id))
 		if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and not hold[id] then vendorMats[id] = (vendorMats[id] or 0) + st.count end
+		if not box and not hold[id] and not (info and info.isBound) and ns.DisenchantGear(id) then
+			gear[id] = true
+			box = true   -- handled like the special items below
+		end
 		if not box and ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
 			avail[id] = (avail[id] or 0) + st.count
 			slots[id] = slots[id] or {}
@@ -1147,6 +1156,15 @@ function ns.PlanMail(extra)
 		end
 	end
 	friendKey = nil
+	-- rule 11: your crafted gear that expired twice on the AH goes to your enchanter to disenchant
+	local ench = next(gear) and ns.OwnEnchanter()
+	for id in pairs(gear) do
+		if (avail[id] or 0) > 0 then
+			if ench == me then ns.mailKept[id] = { n = avail[id], why = "didn't sell twice: disenchant it here" }
+			elseif ench then give(ns.CharMailName(ench), ench, id, avail[id], "didn't sell twice: disenchant it")
+			else ns.mailKept[id] = { n = avail[id], why = "didn't sell twice: vendor it" } end
+		end
+	end
 	-- say why everything else stays: nothing leaves your bags without a reason in the panel
 	local an = ns.Analyze and ns.Analyze()
 	for id, n in pairs(avail) do
@@ -2292,3 +2310,93 @@ function ns.WantItem(id, qty)
 	local have = ns.Owned(id) or 0
 	ns.AddRequest({ rid = rid, prof = "Item", name = name, out = id, mats = { { id, qty + have } } }, 1)
 end
+
+-- ---------------------------------------------------------------------------
+-- Keeping things moving (Bob 2026-12-08, rules 5 and 7 to 11)
+-- ---------------------------------------------------------------------------
+
+-- Rule 5: what friends still need of an item for leveling (their CowCraft's guide route, so the
+-- cheapest way to their next points, minus what you've mailed since). Post and the vendor leave that
+-- much alone; Mail mats sends it.
+function ns.FriendNeed(id)
+	if Settings().mailFriends == false or not SyncOn() then return 0 end
+	if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] then return 0 end
+	local now, total = time(), 0
+	for name, f in pairs(Friends()) do
+		local seen = math.max(f.seen or 0, f.t or 0)
+		if now - seen < FRIEND_MAX_AGE and not ns.OwnCharByName(name) then
+			for prof in pairs(f.want or {}) do total = total + FriendWant(f, prof, id) end
+		end
+	end
+	return total
+end
+
+-- Rule 8: auctions of this item that expired since it last sold
+function ns.Strikes(id)
+	local e = ns.SalesStore and ns.SalesStore()[id]
+	if not e or not e.ev then return 0 end
+	local n = 0
+	for i = #e.ev, 1, -1 do
+		local k = e.ev[i][2]
+		if k == "sold" then break end
+		if k == "expired" then n = n + 1 end
+	end
+	return n
+end
+ns.STRIKES = 2
+
+-- Rule 11: gear (weapon / armor, green or better) that didn't sell: your enchanter disenchants it
+function ns.DisenchantGear(id)
+	if ns.Strikes(id) < ns.STRIKES then return false end
+	local _, _, quality, _, _, _, _, _, _, _, _, classID = ns.GetItemInfo(id)
+	return (classID == 2 or classID == 4) and (quality or 0) >= 2 and (quality or 0) <= 4
+end
+function ns.OwnEnchanter()
+	local best, bestSk
+	for _, k in ipairs(ns.Chars()) do
+		for p, pr in pairs(ns.db.chars[k].profs or {}) do
+			if (ns.CanonicalProf and ns.CanonicalProf(p) or p) == "Enchanting" and (not bestSk or (pr.skill or 0) > bestSk) then best, bestSk = k, pr.skill or 0 end
+		end
+	end
+	return best
+end
+
+-- Rule 9: bank stock untouched for 30 days that none of your characters needs for leveling
+ns.STALE_DAYS = 30
+function ns.IsStale(id)
+	local c = ns.db.chars[ns.charKey]
+	local t = c and c.bankTouched and c.bankTouched[id]
+	if not t or time() - t < ns.STALE_DAYS * 86400 then return false end
+	local hold = Settings().hold or {}
+	if hold[id] or ns.ToolKeep(id) or ns.KeepDrink(id) then return false end
+	if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and ns.AccountUser(id) then return false end
+	local an = ns.Analyze()
+	if an.need and an.need[id] then return false end
+	return true
+end
+-- stale stock Clear out took out: sold (or given) from your bags until it's gone
+local function StaleSell()
+	ns.db.staleSell = ns.db.staleSell or {}
+	ns.db.staleSell[ns.charKey] = ns.db.staleSell[ns.charKey] or {}
+	return ns.db.staleSell[ns.charKey]
+end
+ns.StaleSell = StaleSell
+
+-- Rule 10: a reminder for items on hold longer than 30 days
+function ns.HoldReminder(force)
+	local hold = Settings().hold or {}
+	Settings().holdAt = Settings().holdAt or {}
+	local at, now, old = Settings().holdAt, time(), {}
+	for id in pairs(at) do if not hold[id] then at[id] = nil end end
+	for id in pairs(hold) do
+		at[id] = at[id] or now
+		if now - at[id] > 30 * 86400 then table.insert(old, ns.ItemLink(id) .. " (" .. math.floor((now - at[id]) / 86400) .. " days)") end
+	end
+	if #old > 0 or force then
+		Say(#old > 0 and ("on hold for over 30 days: " .. table.concat(old, ", ") .. ". Still want them? /cc hold <item> keeps it 30 more days, /cc unhold <item> lets CowCraft sell or give it.")
+			or "nothing on hold for over 30 days.")
+	end
+end
+local rem = CreateFrame("Frame")
+rem:RegisterEvent("PLAYER_LOGIN")
+rem:SetScript("OnEvent", function() C_Timer.After(25, function() if ns.db then ns.HoldReminder() end end) end)

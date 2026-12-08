@@ -99,7 +99,11 @@ function ns.PostList(extra)
 		end
 	end
 	for _, s in ipairs(a.surplus) do
-		if SELL[s.kind] and a.relevant(s.id) then add(s.id, s.count, "spare") end
+		if SELL[s.kind] and a.relevant(s.id) and ns.SellWhere(s.id) == "ah" then
+			-- rule 5: friends get first dibs on what they need for leveling (Mail mats sends it)
+			local n = s.count - (ns.FriendNeed and ns.FriendNeed(s.id) or 0)
+			if n > 0 then add(s.id, n, "spare") end
+		end
 	end
 	-- the sell plan (Mail.lua ns.SellPlan): mats nobody of yours or your friends gets, and lockboxes,
 	-- recipes, Waylaid Crates and mage scrolls nobody you know can use; the AH when it pays more
@@ -116,7 +120,8 @@ function ns.PostList(extra)
 	for _, r in pairs(me and me.recipes or {}) do
 		for _, rec in pairs(r.list or {}) do
 			local id = rec.out
-			if id and bags[id] and not a.need[id] and not need[id] and not skill[id] and not craft[id] and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) then
+			if id and bags[id] and not a.need[id] and not need[id] and not skill[id] and not craft[id] and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id])
+				and not (ns.Strikes and ns.Strikes(id) >= (ns.STRIKES or 2)) then   -- expired twice: enchanter or vendor
 				add(id, bags[id].n, "made")
 			end
 		end

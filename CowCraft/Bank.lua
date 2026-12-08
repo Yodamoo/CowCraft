@@ -475,6 +475,25 @@ function ns.PlanClearOut()
 		end
 		for id, n in pairs(crateMats) do crateMats[id] = n - (inBags[id] or 0) end
 	end
+	-- materials this character doesn't use: only "to mail" when Mail mats would really send them
+	-- (same plan, with these bank stacks counted as if in your bags); otherwise "to sell"
+	local mailTo = {}
+	if ns.PlanMail then
+		local extra = {}
+		for _, st in ipairs(Stacks(ns.BankList())) do
+			if ns.IsMaterialItem(st.id) and not hold[st.id] and not held[st.id] and not a.relevant(st.id) then
+				table.insert(extra, { id = st.id, count = st.count, bag = st.bag, slot = st.slot })
+			end
+		end
+		if #extra > 0 then
+			local saved = { ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept }
+			local ok, mails = pcall(ns.PlanMail, extra)
+			ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = saved[1], saved[2], saved[3]
+			for _, m in ipairs(ok and mails or {}) do
+				for _, it in ipairs(m.items) do mailTo[it.id] = mailTo[it.id] or (m.to and m.to:match("^[^%-]+")) end
+			end
+		end
+	end
 	for _, st in ipairs(Stacks(ns.BankList())) do
 		local id = st.id
 		local lock = not hold[id] and ns.LockboxSkill and ns.LockboxSkill(id, st.bag, st.slot)
@@ -516,7 +535,11 @@ function ns.PlanClearOut()
 			if (left[id] or 0) > 0 then
 				left[id] = left[id] - st.count   -- this stack is what you need: it stays
 			else
-				table.insert(moves, { from = st, id = id, count = st.count, why = a.relevant(id) and "sell" or "mail" })
+				if a.relevant(id) or not mailTo[id] then
+					table.insert(moves, { from = st, id = id, count = st.count, why = "sell" })
+				else
+					table.insert(moves, { from = st, id = id, count = st.count, why = "mail", whyText = "mail to " .. mailTo[id] })
+				end
 			end
 		end
 	end

@@ -695,13 +695,17 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 	end
 end
 
-function ns.PlanMail()
+-- extra: more stacks to plan as if they were in your bags (bank Clear out asks "would Mail mats
+-- send this?" with the bank stacks it's about to withdraw)
+function ns.PlanMail(extra)
 	ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = {}, {}, {}
 	local me = ns.charKey
 	local c = ns.db.chars[me]
 	if not c then return {} end
 	ns.ScanBags()
 	local stacks = ns.Stacks(ns.BagList())
+	for _, st in ipairs(extra or {}) do table.insert(stacks, st) end
+	local vendorMats = {}
 	local hold = Settings().hold or {}
 	-- what's in your bags that may go (materials only; never tools, your drinks, held or bound items)
 	local avail, slots, special = {}, {}, {}
@@ -710,6 +714,7 @@ function ns.PlanMail()
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
 		-- vendor-bought mats (thread, vials, flux, ...) are never mailed: everyone buys their own
 		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.MageScroll(id, st.bag, st.slot) or ns.LockboxSkill(id, st.bag, st.slot) or ns.RecipeInfo(id))
+		if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and not hold[id] then vendorMats[id] = (vendorMats[id] or 0) + st.count end
 		if not box and ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
 			avail[id] = (avail[id] or 0) + st.count
 			slots[id] = slots[id] or {}
@@ -929,6 +934,19 @@ function ns.PlanMail()
 		end
 	end
 	friendKey = nil
+	-- say why everything else stays: nothing leaves your bags without a reason in the panel
+	local an = ns.Analyze and ns.Analyze()
+	for id, n in pairs(avail) do
+		if n > 0 and not special[id] and not ns.mailKept[id] then
+			local mine = an and an.relevant and an.relevant(id)
+			ns.mailKept[id] = { n = n, why = mine and "spare for your own professions (craft or sell it)" or "none of your characters or friends needs it: sell it" }
+		end
+	end
+	for id, n in pairs(vendorMats) do
+		if not ns.mailKept[id] and not (an and an.relevant and an.relevant(id)) then
+			ns.mailKept[id] = { n = n, why = "vendor mat: never mailed, everyone buys their own (sell it to a vendor)" }
+		end
+	end
 	-- whole stacks where they fit, split stacks for the rest
 	local mails = {}
 	local per = {}   -- to -> list of { id, count, from, split, why }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.48
+
+- Fixed: bank Clear out said "to mail away" for mats that Mail mats then never sent (vendor mats like Coarse Thread and Gray Dye, and mats none of your characters or friends need). Clear out now asks the same mail plan the mailbox uses: a mat only says "mail to <name>" when Mail mats would really send it there; everything else says "to sell".
+- The mail panel's "Staying with you" line now gives a reason for every material it doesn't send: kept for your own leveling, spare for your own professions, nobody needs it (sell it), or vendor mat (never mailed).
+
 ## 1.0.47
 
 - Mage scrolls (Forever's mage-only Comprehension skill) are routed like recipes, in mailing, the bank, the AH and the vendor button:

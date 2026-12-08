@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.59
+
+- Fix: on the Leveling guide tab the new "Route" button sat on top of your fourth character's tab (the stray "M" was Mr Smythe's tab peeking out), and the Shop buttons were squeezed next to it. The tab bar now lays itself out: character tabs, then profession tabs, wrapping to a new row if a row is full, and the Route/Shop buttons go at the right end of the first row that has room for them, otherwise on a row of their own. Buttons are sized to their text. Resizing the window re-flows it.
+- Fix: on a narrow window the "Send sell list to TSM" button (Sell / AH tab) could slide over the "Sell / AH" tab; it now sits right after the tabs.
+
+Cross-checked: layout only, no change to bank, mail, AH, vendor, shopping or advice logic. New test t73 checks the Guide tab bar for overlapping or clipped buttons at window widths 740 to 1100 with four characters; t72 tests still pass.
+
 ## 1.0.58
 
 Pick your leveling route per character (Bob's choice):

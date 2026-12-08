@@ -957,9 +957,10 @@ local function BuildToolbar()
 	for _, b in ipairs(toolbarButtons) do b:Hide() end
 	if not frame.tsmButton then
 		local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-		b:SetSize(170, 24)
+		b:SetSize(160, 24)
 		b:SetText("Send sell list to TSM")
-		b:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -34, -42)
+		-- right after the last tab, so it can't slide over "Sell / AH" on a narrow window
+		b:SetPoint("LEFT", frame.tabs[#frame.tabs], "RIGHT", 8, 0)
 		b:SetScript("OnClick", function() ns.ShowTSMExport() end)
 		b:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -979,37 +980,10 @@ local function BuildToolbar()
 		return
 	end
 	bar:Show()
-	scroll:SetPoint("TOPLEFT", 14, -126)
 	if not state.char or not ns.db.chars[state.char] then state.char = ns.charKey end
-	local n, x = 0, 0
-	for _, key in ipairs(ns.Chars()) do
-		local c = ns.db.chars[key]
-		n = n + 1
-		local b = ToolbarButton(n)
-		b:SetText(key == state.char and ClassName(c) or ("|cff909090" .. c.name .. "|r"))
-		b:SetWidth(math.max(80, b:GetFontString():GetStringWidth() + 24))
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, 0)
-		x = x + b:GetWidth() + 4
-		if key == state.char then b:LockHighlight() else b:UnlockHighlight() end
-		b:SetScript("OnClick", function() state.char = key state.prof = nil ns.Refresh() end)
-	end
 	local c = ns.db.chars[state.char]
 	local profs = ProfList(c)
 	if not state.prof or not c.profs[state.prof] then state.prof = profs[1] end
-	x = 0
-	for _, p in ipairs(profs) do
-		n = n + 1
-		local b = ToolbarButton(n)
-		local pr = c.profs[p]
-		b:SetText(PIcon(p) .. " " .. (p == state.prof and ("|cffffffff" .. p .. "|r") or ("|cff909090" .. p .. "|r")) .. " " .. pr.skill)
-		b:SetWidth(b:GetFontString():GetStringWidth() + 24)
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, -26)
-		x = x + b:GetWidth() + 4
-		if p == state.prof then b:LockHighlight() else b:UnlockHighlight() end
-		b:SetScript("OnClick", function() state.prof = p ns.Refresh() end)
-	end
 	-- shopping buttons (crafting professions only)
 	if not frame.buyStep then
 		local function mk(text, tip, all)
@@ -1027,18 +1001,12 @@ local function BuildToolbar()
 			return b
 		end
 		frame.buyAll = mk("Shop: next tiers", "Makes an Auctionator shopping list of everything still missing for your leveling stock (this tier + next; /cc tiers off = all the way to 300), with a price cap per item. You see the list and total first.", true)
-		frame.buyAll:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
 		frame.buyStep = mk("Shop: this step", "Makes an Auctionator shopping list of the mats still missing for the step you're on, with a price cap per item. You see the list and total first.", false)
-		frame.buyStep:SetPoint("RIGHT", frame.buyAll, "LEFT", -4, 0)
 	end
-	local canShop = state.prof and ns.CRAFT_GUIDES[state.prof] and true or false
-	frame.buyStep:SetShown(canShop)
-	frame.buyAll:SetShown(canShop)
 	-- which Wowhead route this character follows (all its professions)
 	if not frame.routeButton then
 		local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
 		b:SetSize(150, 22)
-		b:SetPoint("RIGHT", frame.buyStep, "LEFT", -4, 0)
 		b:SetScript("OnClick", function()
 			ns.SetRoute(state.char, ns.RouteOf(state.char) == "easiest" and "tested" or "easiest")
 		end)
@@ -1054,7 +1022,79 @@ local function BuildToolbar()
 		frame.routeButton = b
 	end
 	frame.routeButton:SetText(ns.RouteOf(state.char) == "easiest" and "Route: Easiest" or "Route: Tried & Tested")
-	frame.routeButton:SetShown(state.prof and ns.EASIEST_GUIDES and ns.EASIEST_GUIDES[state.prof] and true or false)
+	local canShop = state.prof and ns.CRAFT_GUIDES[state.prof] and true or false
+	local canRoute = state.prof and ns.EASIEST_GUIDES and ns.EASIEST_GUIDES[state.prof] and true or false
+	frame.buyStep:SetShown(canShop)
+	frame.buyAll:SetShown(canShop)
+	frame.routeButton:SetShown(canRoute)
+
+	-- flow layout: character tabs, then profession tabs, wrapping to a new row when a row is full;
+	-- the Route/Shop buttons go at the right end of the first row with room for them, else on a row of their own
+	local W = bar:GetWidth()
+	if not W or W < 100 then W = frame:GetWidth() - 28 end
+	local ROW, GAP = 26, 4
+	local rows = {} -- used width per row
+	local row = 0
+	local function place(b, newRow)
+		local w = b:GetWidth()
+		if newRow or (rows[row] or 0) > 0 and rows[row] + GAP + w > W then row = row + 1 end
+		rows[row] = rows[row] or 0
+		local x = rows[row] > 0 and rows[row] + GAP or 0
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, -(row - 1) * ROW)
+		rows[row] = x + w
+	end
+	local n = 0
+	local first = true
+	for _, key in ipairs(ns.Chars()) do
+		local ch = ns.db.chars[key]
+		n = n + 1
+		local b = ToolbarButton(n)
+		b:SetText(key == state.char and ClassName(ch) or ("|cff909090" .. ch.name .. "|r"))
+		b:SetWidth(math.max(80, b:GetFontString():GetStringWidth() + 24))
+		place(b, first)
+		first = false
+		if key == state.char then b:LockHighlight() else b:UnlockHighlight() end
+		b:SetScript("OnClick", function() state.char = key state.prof = nil ns.Refresh() end)
+	end
+	first = true
+	for _, p in ipairs(profs) do
+		n = n + 1
+		local b = ToolbarButton(n)
+		local pr = c.profs[p]
+		b:SetText(PIcon(p) .. " " .. (p == state.prof and ("|cffffffff" .. p .. "|r") or ("|cff909090" .. p .. "|r")) .. " " .. pr.skill)
+		b:SetWidth(b:GetFontString():GetStringWidth() + 24)
+		place(b, first)
+		first = false
+		if p == state.prof then b:LockHighlight() else b:UnlockHighlight() end
+		b:SetScript("OnClick", function() state.prof = p ns.Refresh() end)
+	end
+	if row == 0 then row = 1 rows[1] = 0 end
+	-- right-hand cluster, laid out right to left
+	local cluster = {}
+	for _, b in ipairs({ frame.buyAll, frame.buyStep, frame.routeButton }) do
+		if b:IsShown() then
+			b:SetWidth(math.max(100, b:GetFontString():GetStringWidth() + 24))
+			table.insert(cluster, b)
+		end
+	end
+	if #cluster > 0 then
+		local cw = -GAP
+		for _, b in ipairs(cluster) do cw = cw + b:GetWidth() + GAP end
+		local target
+		for r = 1, row do
+			if rows[r] + 12 + cw <= W then target = r break end
+		end
+		if not target then row = row + 1 target = row end
+		local x = 0
+		for _, b in ipairs(cluster) do
+			b:ClearAllPoints()
+			b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -x, -(target - 1) * ROW)
+			x = x + b:GetWidth() + GAP
+		end
+	end
+	bar:SetHeight(row * ROW)
+	scroll:SetPoint("TOPLEFT", 14, -(72 + row * ROW + 2))
 end
 
 local function ShowRowTip(r)

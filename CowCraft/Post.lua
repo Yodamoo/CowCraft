@@ -95,19 +95,11 @@ function ns.PostList()
 	for _, s in ipairs(a.surplus) do
 		if SELL[s.kind] and a.relevant(s.id) then add(s.id, s.count, "spare") end
 	end
-	-- Waylaid Crates nobody you know can fill (ns.CrateVerdict): sell them, here when they have an AH price
-	if ns.CrateVerdicts then
-		local cs, sell = {}, {}
-		for id, b in pairs(bags) do if ns.CRATES[id] then table.insert(cs, { id = id, count = b.n }) end end
-		table.sort(cs, function(x, y) return x.id < y.id end)
-		for _, v in ipairs(ns.CrateVerdicts(cs)) do if v.verdict == "sell" then sell[v.st.id] = (sell[v.st.id] or 0) + 1 end end
-		for id, n in pairs(sell) do
-			if ns.Price(id) or not ((ns.VendorPrice(id) or 0) > 0) then add(id, n, "crate nobody can fill") end
-		end
-		-- mage scrolls no mage you know can use
-		for id, b in pairs(bags) do
-			local sl = b.slots[1]
-			if ns.ScrollVerdict and ns.ScrollVerdict(id, sl[1], sl[2]) == "sell" and (ns.Price(id) or not ((ns.VendorPrice(id) or 0) > 0)) then add(id, b.n, "no mage for this scroll") end
+	-- the sell plan (Mail.lua ns.SellPlan): mats nobody of yours or your friends gets, and lockboxes,
+	-- recipes, Waylaid Crates and mage scrolls nobody you know can use; the AH when it pays more
+	if ns.SellPlan then
+		for id, e in pairs(ns.SellPlan()) do
+			if ns.SellWhere(id) == "ah" then add(id, e.n, e.why or "nobody needs it") end
 		end
 	end
 	-- products of this character's recipes sitting in its bags that nothing needs

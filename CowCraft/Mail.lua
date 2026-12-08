@@ -250,19 +250,25 @@ end
 
 -- ask friends' CowCraft who needs the recipes in your bags that none of your characters needs
 local asked = {}
-function ns.AskRecipes()
+function ns.AskRecipeIds(ids)
 	if not SyncOn() or Settings().mailFriends == false then return end
-	local ok = pcall(ns.PlanMail)
-	if not ok then return end
-	for id in pairs(ns.mailRecipesAsk or {}) do
+	for id in pairs(ids or {}) do
 		if not asked[id] or GetTime() - asked[id] > 600 then
 			asked[id] = GetTime()
+			ns.db.recipeAsked = ns.db.recipeAsked or {}
+			ns.db.recipeAsked[id] = time()
 			local msg = "H:" .. B36(id)
 			if IsInGuild and IsInGuild() then Queue(msg, "GUILD") end
 			local g = (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
 			if g then Queue(msg, g) end
 		end
 	end
+end
+function ns.AskRecipes()
+	if not SyncOn() or Settings().mailFriends == false then return end
+	local ok = pcall(ns.PlanMail)
+	if not ok then return end
+	ns.AskRecipeIds(ns.mailRecipesAsk)
 end
 
 local function Friends()
@@ -541,6 +547,131 @@ function ns.ScrollVerdict(id, bag, slot, now)
 	return "sell", nil, nil, "no mage you know: sell it"
 end
 
+-- What happens with a lockbox: "here" (this character opens it), "later" (this character is a rogue
+-- who can't yet: bank), "alt"/"friend" (a rogue who can, else one of your rogues who will, else a
+-- friend's rogue who will), "sell" (no rogue you know). A typed "Lockboxes" recipient wins.
+function ns.LockboxVerdict(id, bag, slot, now)
+	local need = ns.LockboxSkill(id, bag, slot)
+	if not need then return nil end
+	local me = ns.charKey
+	local what = "Lockpicking " .. need
+	local t = MailTo()[LOCKBOX_KEY]
+	if t and t ~= "" then
+		local own = ns.OwnCharByName(t)
+		if own == me then return "here", nil, me, "you typed this character for lockboxes" end
+		return own and "alt" or "friend", own and ns.CharMailName(own) or FullName(t), own, "lockbox (" .. what .. "), typed recipient"
+	end
+	local mine = ns.CharLockpick(me)
+	if mine and mine >= need then return "here", nil, me, "open it here (" .. what .. ")" end
+	local function rogue(k) local c = ns.db.chars[k] return c and c.class == "ROGUE" end
+	if rogue(me) then return "later", nil, me, "for this rogue later (" .. what .. ")" end
+	local best, bKey, later, lKey
+	for _, k in ipairs(ns.Chars()) do
+		if k ~= me and rogue(k) then
+			local lp = ns.CharLockpick(k) or 0
+			if lp >= need and (not best or lp > best) then best, bKey = lp, k end
+			if not later or lp > later then later, lKey = lp, k end
+		end
+	end
+	if bKey then return "alt", ns.CharMailName(bKey), bKey, "lockbox (" .. what .. ")" end
+	local fNow, fNowTo, fAny, fAnyTo
+	if Settings().mailFriends ~= false then
+		for _, fr in ipairs(FriendTargets(now or time())) do
+			local lp = tonumber(fr.profs.Lockpicking)
+			if lp then
+				if lp >= need and (not fNow or lp > fNow) then fNow, fNowTo = lp, fr.full end
+				if not fAny or lp > fAny then fAny, fAnyTo = lp, fr.full end
+			end
+		end
+	end
+	-- your own rogue who'll get there beats a friend's (own first, Bob)
+	if lKey then return "alt", ns.CharMailName(lKey), lKey, "lockbox for later (" .. what .. ")" end
+	if fNowTo then return "friend", fNowTo, nil, "lockbox (" .. what .. ")" end
+	if fAnyTo then return "friend", fAnyTo, nil, "lockbox for later (" .. what .. ")" end
+	return "sell", nil, nil, "no rogue you know: sell it"
+end
+
+-- What happens with a recipe: "here" (learn it now), "later" (this character, but not before its
+-- next training level: bank), "alt" (another of your characters still has to learn it), "friend"
+-- (a friend's CowCraft asked for it), "ask" (friends haven't been asked yet: keep it a little),
+-- "sell" (nobody you know needs it). Recipes ignore typed names.
+function ns.RecipeVerdict(id, bag, slot)
+	local prof, craft = ns.RecipeInfo(id)
+	if not prof then return nil end
+	if prof == "?" then return "keep", nil, nil, "can't tell which profession it's for" end
+	local me = ns.charKey
+	for _, n in ipairs(ns.RecipeOwnNeeders(prof, craft, id, bag, slot)) do
+		if n.key == me then
+			if ns.RecipeForLater and ns.RecipeForLater(id, bag, slot) then return "later", nil, me, "learn it here later (" .. prof .. ")" end
+			return "here", nil, me, "learn it here (" .. prof .. " " .. n.skill .. ")"
+		end
+		return "alt", ns.CharMailName(n.key), n.key, "recipe to learn (" .. prof .. " " .. n.skill .. ")"
+	end
+	if Settings().mailFriends == false or not SyncOn() then return "sell", nil, nil, "your characters know it (Friends too is off): sell it" end
+	local wanted = ns.db.recipeWanted and ns.db.recipeWanted[id]
+	if wanted then
+		for name, t in pairs(wanted) do
+			if time() - t < 3 * 86400 and not ns.OwnCharByName(name) then return "friend", FullName(name) or name, nil, "a friend hasn't learned it (" .. prof .. ")" end
+		end
+	end
+	-- friends get asked (at the mailbox, bank or AH); sell only once nobody answered for a minute
+	local at = ns.db.recipeAsked and ns.db.recipeAsked[id]
+	if not at or time() - at > 3 * 86400 then
+		ns.AskRecipeIds({ [id] = true })
+		return "ask", nil, nil, "asking friends' CowCraft first"
+	end
+	if time() - at < 60 then return "ask", nil, nil, "waiting for friends' CowCraft to answer" end
+	return "sell", nil, nil, "nobody you know needs it: sell it"
+end
+
+-- every bag item the plan says to sell, with why: { [id] = { n, why } }. Bank Clear out, AH posting
+-- and the vendor button all read this, so nothing is withdrawn "to sell" that then can't be sold.
+-- Covers mats no one of yours (or a friend) gets via Mail mats, and lockboxes, recipes, crates and
+-- mage scrolls nobody you know can use.
+function ns.SellPlan()
+	local out = {}
+	local hold = Settings().hold or {}
+	local saved = { ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept }
+	local ok, mails = pcall(ns.PlanMail)
+	local kept = ok and ns.mailKept or {}
+	ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = saved[1], saved[2], saved[3]
+	local sent = {}
+	for _, m in ipairs(ok and mails or {}) do for _, it in ipairs(m.items) do sent[it.id] = (sent[it.id] or 0) + it.count end end
+	local an = ns.Analyze()
+	local stacks = ns.Stacks(ns.BagList())
+	local crates = {}
+	for _i, st in ipairs(stacks) do
+		local id = st.id
+		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
+		if not hold[id] and not (info and info.isBound) and not out[id] then
+			local v, why
+			if ns.CRATES[id] then table.insert(crates, st)
+			elseif ns.MageScroll(id, st.bag, st.slot) then v, _, _, why = ns.ScrollVerdict(id, st.bag, st.slot)
+			elseif ns.LockboxSkill(id, st.bag, st.slot) then v, _, _, why = ns.LockboxVerdict(id, st.bag, st.slot)
+			elseif ns.RecipeInfo(id) then v, _, _, why = ns.RecipeVerdict(id, st.bag, st.slot)
+			elseif ns.IsMaterialItem(id) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not an.relevant(id) then
+				-- a mat none of this character's professions use, that Mail mats isn't sending anywhere
+				local k = kept[id]
+				if not (k and k.why and k.why:find("^none of your")) and not (k and k.why and k.why:find("^vendor mat")) then v = nil
+				else v, why = "sell", k.why end
+			end
+			if v == "sell" then
+				local n = 0
+				for _, s2 in ipairs(stacks) do if s2.id == id then n = n + s2.count end end
+				out[id] = { n = n - (sent[id] or 0), why = why }
+				if out[id].n <= 0 then out[id] = nil end
+			end
+		end
+	end
+	for _, v in ipairs(ns.CrateVerdicts(crates)) do
+		if v.verdict == "sell" then
+			out[v.st.id] = out[v.st.id] or { n = 0, why = "Waylaid Crate nobody you know can fill" }
+			out[v.st.id].n = out[v.st.id].n + 1
+		end
+	end
+	return out
+end
+
 -- the same verdicts for a list of crate stacks, in order, sharing bundle reservations
 function ns.CrateVerdicts(stacks)
 	local reserved, out = {}, {}
@@ -623,28 +754,13 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 			end
 		end
 	end
-	-- lockboxes
+	-- lockboxes (ns.LockboxVerdict)
 	for _, id in ipairs(ids) do
-		local need = ns.LockboxSkill(id)
-		local mine = ns.CharLockpick(me)
-		local to, key = typed(LOCKBOX_KEY)
-		if key == me then to = nil end
-		if need and (avail[id] or 0) > 0 and (to or not (mine and mine >= need)) then
-			local why = "lockbox (Lockpicking " .. need .. ")"
-			if not to then
-				local best
-				for _, k in ipairs(ns.Chars()) do
-					local lp = k ~= me and ns.CharLockpick(k)
-					if lp and lp >= need and (not best or lp > best) then best, to, key = lp, ns.CharMailName(k), k end
-				end
-				if not to then
-					for _, fr in ipairs(friends) do
-						local lp = tonumber(fr.profs.Lockpicking)
-						if lp and lp >= need and (not best or lp > best) then best, to, key = lp, fr.full, nil end
-					end
-				end
-			end
-			if to then give(to, key, id, avail[id], why) else ns.mailBoxesStuck[id] = "no rogue with Lockpicking " .. need end
+		local st = slots and slots[id] and slots[id][1]
+		if (avail[id] or 0) > 0 and not ns.MageScroll(id) and ns.LockboxSkill(id, st and st.bag, st and st.slot) then
+			local v, to, key, why = ns.LockboxVerdict(id, st and st.bag, st and st.slot, now)
+			if v == "alt" or v == "friend" then give(to, key, id, avail[id], why)
+			elseif ns.mailKept then ns.mailKept[id] = { n = avail[id], why = why } end
 		end
 	end
 	-- Waylaid Crates, one at a time (each takes one bundle): ns.CrateVerdict decides

@@ -257,7 +257,8 @@ function ns.PlanDeposit()
 	local kept, moves = {}, {}
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
-		if ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later") then
+		if ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later")
+			or (ns.LockboxVerdict and not ns.MageScroll(id) and ns.LockboxVerdict(id, st.bag, st.slot) == "later") then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
 		elseif not TOOLS[id] and not ns.KeepDrink(id) and not spare[id] and ns.IsMaterialItem(id) and a.relevant(id) then
 			local want = need[id] or 0
@@ -349,23 +350,28 @@ function ns.BagReasons()
 	return out
 end
 
+-- AH or vendor for something you're selling: the AH when it nets more than the vendor pays (or the
+-- vendor pays nothing), else the vendor
+function ns.SellWhere(id)
+	local v = ns.VendorPrice(id) or 0
+	local p = ns.Price(id)
+	local net = p and ns.NetSale(id, p)
+	if v <= 0 then return "ah" end
+	if net and net > v then return "ah" end
+	return "vendor"
+end
+
 -- spare mats in bags that are worth more at a vendor than on the AH: whole stacks only
 function ns.VendorSellList()
 	local a = ns.Analyze()
 	local spare = {}
 	for _, s in ipairs(a.surplus) do if s.kind == "vendor" and a.relevant(s.id) then spare[s.id] = s.count end end
 	local hold = ns.db.settings.hold or {}
-	-- Waylaid Crates nobody you know can fill and the AH has no price for: a vendor takes them
-	if ns.CrateVerdicts then
-		local cs = {}
-		for _, st in ipairs(Stacks(ns.BagList())) do if ns.CRATES[st.id] and not hold[st.id] then table.insert(cs, st) end end
-		local sell = {}
-		for _, v in ipairs(ns.CrateVerdicts(cs)) do if v.verdict == "sell" then sell[v.st.id] = (sell[v.st.id] or 0) + 1 end end
-		for _, st in ipairs(Stacks(ns.BagList())) do
-			if not hold[st.id] and ns.ScrollVerdict and ns.ScrollVerdict(st.id, st.bag, st.slot) == "sell" then sell[st.id] = (sell[st.id] or 0) + st.count end
-		end
-		for id, n in pairs(sell) do
-			if not ns.Price(id) and (ns.VendorPrice(id) or 0) > 0 then spare[id] = (spare[id] or 0) + n end
+	-- anything the plan says to sell (mats nobody gets, lockboxes / recipes / crates / scrolls nobody
+	-- can use) that a vendor pays more for than the AH
+	if ns.SellPlan then
+		for id, e in pairs(ns.SellPlan()) do
+			if ns.SellWhere(id) == "vendor" then spare[id] = math.max(spare[id] or 0, e.n) end
 		end
 	end
 	local list, used = {}, {}
@@ -499,18 +505,18 @@ function ns.PlanClearOut()
 		local lock = not hold[id] and ns.LockboxSkill and ns.LockboxSkill(id, st.bag, st.slot)
 		local rprof, rcraft
 		if not hold[id] and ns.RecipeInfo then rprof, rcraft = ns.RecipeInfo(id) end
-		if rprof and rprof ~= "?" then
-			-- recipes come out when one of your characters still has to learn it, or a friend asked for it
-			local needers = ns.RecipeOwnNeeders(rprof, rcraft, id)
-			local why
-			-- a recipe for this character stays in the bank until it's within 2 levels of using it
-			for _, n in ipairs(needers) do if n.key == me and not ns.RecipeForLater(id, st.bag, st.slot) then why = "learn" end end
-			local others = false
-			for _, n in ipairs(needers) do if n.key ~= me then others = true end end
-			if not why and ns.RecipeForLater(id, st.bag, st.slot) and not others then needers = {} end
-			if not why and #needers > 0 then why = "mail" end
-			if not why and ns.db.recipeWanted and ns.db.recipeWanted[id] and next(ns.db.recipeWanted[id]) and ns.db.settings.mailFriends ~= false then why = "mail" end
-			if why then table.insert(moves, { from = st, id = id, count = st.count, why = why }) end
+		if rprof and ns.RecipeVerdict then
+			-- recipes (ns.RecipeVerdict): learn here now, mail to the character / friend who needs it, or
+			-- sell once friends were asked; ones for later and ones still being asked about stay
+			local v, to = ns.RecipeVerdict(id, st.bag, st.slot)
+			if v == "here" then table.insert(moves, { from = st, id = id, count = st.count, why = "learn" })
+			elseif v == "alt" or v == "friend" then table.insert(moves, { from = st, id = id, count = st.count, why = "mail", whyText = "mail to " .. tostring(to and to:match("^[^%-]+")) })
+			elseif v == "sell" then table.insert(moves, { from = st, id = id, count = st.count, why = "sell" }) end
+		elseif lock and not (ns.MageScroll and ns.MageScroll(id)) and ns.LockboxVerdict then
+			local v, to = ns.LockboxVerdict(id, st.bag, st.slot)
+			if v == "here" then table.insert(moves, { from = st, id = id, count = st.count, why = "open" })
+			elseif v == "alt" or v == "friend" then table.insert(moves, { from = st, id = id, count = st.count, why = "rogue" })
+			elseif v == "sell" then table.insert(moves, { from = st, id = id, count = st.count, why = "sell" }) end
 		elseif not hold[id] and ns.MageScroll and ns.MageScroll(id, st.bag, st.slot) then
 			-- mage scrolls: out for another mage or to sell; this mage's stay (All withdraws usable ones)
 			local v, to = ns.ScrollVerdict(id, st.bag, st.slot)
@@ -527,10 +533,6 @@ function ns.PlanClearOut()
 		elseif (crateMats[id] or 0) > 0 and not hold[id] then
 			crateMats[id] = crateMats[id] - st.count
 			table.insert(moves, { from = st, id = id, count = st.count, why = "crate", whyText = "for a crate" })
-		elseif lock then
-			-- lockboxes always come out: to open here, or to mail on to a rogue
-			local mine = ns.CharLockpick and ns.CharLockpick(me)
-			table.insert(moves, { from = st, id = id, count = st.count, why = mine and mine >= lock and "open" or "rogue" })
 		elseif ns.IsMaterialItem(id) and not TOOLS[id] and not ns.KeepDrink(id) and not hold[id] and not held[id] then
 			if (left[id] or 0) > 0 then
 				left[id] = left[id] - st.count   -- this stack is what you need: it stays

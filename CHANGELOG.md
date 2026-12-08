@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.49
+
+Bank, mailbox and AH now share one plan per item, so nothing gets withdrawn for a job no other panel does.
+
+- New shared sell plan: everything the plan says to sell is what Post my sell list and the vendor's "sell spare" button sell (the AH when it nets more than the vendor, else the vendor). Before, mats none of this character's professions use (Naga Scales, seeds, other characters' vendor mats) came out of the bank "to sell" but no button would ever sell them.
+- Lockboxes follow one order everywhere: open here, else your rogue who can open it, else your rogue who will later, else a friend's rogue (can now, then later), else sell. A rogue too low for a box keeps it in the bank (Deposit spare mats). Before, Clear out pulled every lockbox even when no rogue existed and Mail left it stuck.
+- Recipes follow one order everywhere: learn here, bank for later, your character who still has to learn it, a friend whose CowCraft asked for it, else sell. Friends' CowCraft is asked first (now also from the bank and the AH, not only the mailbox); a recipe nobody claims within a minute is sold. Before, a recipe nobody needed stayed in the bank forever.
+- The mail panel says why each lockbox, recipe, scroll or crate stays.
+
 ## 1.0.48
 
 - Fixed: bank Clear out said "to mail away" for mats that Mail mats then never sent (vendor mats like Coarse Thread and Gray Dye, and mats none of your characters or friends need). Clear out now asks the same mail plan the mailbox uses: a mat only says "mail to <name>" when Mail mats would really send it there; everything else says "to sell".

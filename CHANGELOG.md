@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.60
+
+Ask friends requests now go out again, not just once (Bob's ask):
+
+- Open requests are re-sent to the guild/group every 15 minutes while any are open, so friends whose game was loading or who missed them still get them.
+- When a friend logs in, their CowCraft says hello; yours now whispers your open requests straight to them (at most once every 5 minutes per friend). That works even if the friend is on an older CowCraft (1.0.37 or newer), because only the sender's side changed for this part.
+- Same fix for shared leveling needs: if your add-on already sent them to the guild in the last 10 minutes, a friend who just logged in now gets them whispered instead of waiting.
+- No double mailing: a re-sent request still asks for the full amount until the friend actually takes the mats out of their mailbox, so the giver's CowCraft now remembers what it already mailed that hasn't been picked up yet and only offers the rest. Giver needs 1.0.60 for this part.
+
+Cross-checked: only the friend-messaging part of Mail changed. Mail's "friends' requests" step uses the remembered amount; bank, AH posting/buying, vendor button, advice and the Ask friends window are unaffected (requests never fed them). Message volume stays inside the 1 message/second queue: a re-send is one message per request part plus one per character. New test t74 (re-send, whisper reply, 5-minute limit, mail-in-transit carry-over); t72/t73 still pass.
+
 ## 1.0.59
 
 - Fix: on the Leveling guide tab the new "Route" button sat on top of your fourth character's tab (the stray "M" was Mr Smythe's tab peeking out), and the Shop buttons were squeezed next to it. The tab bar now lays itself out: character tabs, then profession tabs, wrapping to a new row if a row is full, and the Route/Shop buttons go at the right end of the first row that has room for them, otherwise on a row of their own. Buttons are sized to their text. Resizing the window re-flows it.

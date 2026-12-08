@@ -233,7 +233,7 @@ end
 local function SendNeeds(channel, target)
 	if not SyncOn() then return end
 	local key = channel .. (target or "")
-	if lastSent[key] and GetTime() - lastSent[key] < 600 then return end
+	if lastSent[key] and GetTime() - lastSent[key] < 600 then return false end
 	lastSent[key] = GetTime()
 	for _, k in ipairs(ns.Chars()) do
 		local c = ns.db.chars[k]
@@ -290,6 +290,7 @@ local function SendNeeds(channel, target)
 			for i, ch in ipairs(chunks) do Queue(head .. i .. "/" .. #chunks .. ":" .. ch, channel, target) end
 		end
 	end
+	return true
 end
 ns.SendNeeds = SendNeeds
 ns._Queue, ns._B36, ns._SyncOn = Queue, B36, SyncOn
@@ -334,7 +335,9 @@ local function OnNeeds(text, channel, sender)
 	Learn(sender)   -- a Forever sender is "First Surname" (maybe with a realm tag)
 	if text == "Q" then
 		local key = channel == "WHISPER" and "WHISPER" .. sender or channel
-		if channel == "WHISPER" then SendNeeds("WHISPER", sender) else SendNeeds(channel) end
+		if channel == "WHISPER" then SendNeeds("WHISPER", sender)
+		elseif not SendNeeds(channel) then SendNeeds("WHISPER", sender) end   -- channel sent < 10 min ago: tell just them
+		if ns.ReplyRequests then ns.ReplyRequests(sender) end
 		return
 	end
 	local kind, rest = text:match("^(%u):(.*)$")
@@ -1773,6 +1776,7 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 						if r then
 							r.sent = r.sent or {}
 							r.sent[it.id] = (r.sent[it.id] or 0) + it.count
+							r.sentAt = time()
 						else
 							local e = f.mailed[it.id] or { n = 0 }
 							e.n, e.t = e.n + it.count, time()
@@ -1892,13 +1896,20 @@ function ns.RequestMissing(r)
 end
 
 local lastSig = {}
-function ns.SendRequests(force)
+-- force = send even if unchanged; toChannel/toTarget = send only there (a reply to one friend), and
+-- leave lastSig alone so the next guild/group broadcast still goes out when something changed
+function ns.SendRequests(force, toChannel, toTarget)
 	if not ns._SyncOn() then return end
 	local Q, B = ns._Queue, ns._B36
 	local channels = {}
-	if IsInGuild and IsInGuild() then table.insert(channels, "GUILD") end
-	local g = (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
-	if g then table.insert(channels, g) end
+	if toChannel then
+		table.insert(channels, toChannel)
+		force = true
+	else
+		if IsInGuild and IsInGuild() then table.insert(channels, "GUILD") end
+		local g = (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
+		if g then table.insert(channels, g) end
+	end
 	if #channels == 0 then return end
 	local open = {}   -- char name -> list of recipe ids
 	for k, r in pairs(Requests()) do
@@ -1923,9 +1934,9 @@ function ns.SendRequests(force)
 			if buf ~= "" then table.insert(chunks, buf) end
 			local sig = table.concat(chunks, "|")
 			if force or lastSig[k] ~= sig then
-				lastSig[k] = sig
+				if not toChannel then lastSig[k] = sig end
 				for _, ch in ipairs(channels) do
-					for i, part in ipairs(chunks) do Q(head .. i .. "/" .. #chunks .. ":" .. part, ch) end
+					for i, part in ipairs(chunks) do Q(head .. i .. "/" .. #chunks .. ":" .. part, ch, toTarget) end
 				end
 			end
 		end
@@ -1936,13 +1947,32 @@ function ns.SendRequests(force)
 		if name then
 			local list = table.concat(open[name] or {}, ",")
 			if force or lastSig["L" .. name] ~= list then
-				lastSig["L" .. name] = list
-				for _, ch in ipairs(channels) do Q("L:" .. name .. ":" .. list, ch) end
+				if not toChannel then lastSig["L" .. name] = list end
+				for _, ch in ipairs(channels) do Q("L:" .. name .. ":" .. list, ch, toTarget) end
 			end
 		end
 	end
 	if ns.UpdateRequests then ns.UpdateRequests() end
 end
+
+-- open requests go out again now and then, so friends who were offline or zoning still get them:
+-- every 15 minutes while any are open (guild/group), and to each friend whose CowCraft says hello
+-- (their login "Q"), whispered to them only, at most once per 5 minutes per friend
+ns.REQUEST_RESEND = 900
+local replied = {}
+function ns.ReplyRequests(sender)
+	if not sender or not next(Requests()) then return end
+	if replied[sender] and GetTime() - replied[sender] < 300 then return end
+	replied[sender] = GetTime()
+	ns.SendRequests(true, "WHISPER", sender)
+end
+local function Resend()
+	if ns.db and next(Requests()) then ns.SendRequests(true) end
+	C_Timer.After(ns.REQUEST_RESEND, Resend)
+end
+local rs = CreateFrame("Frame")
+rs:RegisterEvent("PLAYER_LOGIN")
+rs:SetScript("OnEvent", function() C_Timer.After(ns.REQUEST_RESEND, Resend) end)
 
 local pendingCheck
 function ns.RequestsChanged()
@@ -1972,8 +2002,20 @@ function ns._OnRequestMsg(kind, rest, from)
 			local f = F[name] or { profs = {}, from = from }
 			f.requests = f.requests or {}
 			local key = tonumber(rid, 36)
-			-- a fresh list already counts what you mailed before it
-			f.requests[key] = { mats = t, qty = tonumber(qty), out = tonumber(out, 36), t = time() }
+			-- a fresh list counts what the friend has picked up. Mail still on its way (or unopened in
+			-- their mailbox) isn't counted yet, so keep that part of what you sent: requests are re-sent
+			-- every 15 minutes now and would otherwise ask you for the same mats twice
+			local old = f.requests[key]
+			local nr = { mats = t, qty = tonumber(qty), out = tonumber(out, 36), t = time() }
+			if old and old.sent and (old.sentAt or 0) > time() - 7 * 86400 then
+				for id, s in pairs(old.sent) do
+					local oldq = old.mats and old.mats[id] or 0
+					local keep = math.min(s, math.max(0, (t[id] or 0) - (oldq - s)))
+					if keep > 0 then nr.sent = nr.sent or {} nr.sent[id] = keep end
+				end
+				if nr.sent then nr.sentAt = old.sentAt end
+			end
+			f.requests[key] = nr
 			f.from = from
 			F[name] = f
 		end

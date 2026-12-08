@@ -6,7 +6,7 @@
 -- No popups. Turn it off with /cc versioncheck.
 local ADDON, ns = ...
 
-ns.VERSION = "1.0.59"   -- tools/release.sh keeps this in step with CowCraft.toc
+ns.VERSION = "1.0.60"   -- tools/release.sh keeps this in step with CowCraft.toc
 
 -- every file in CowCraft.toc and something it defines: a missing one wasn't loaded
 -- (add new files here; Version.lua itself is loaded last)

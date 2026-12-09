@@ -25,7 +25,7 @@ The runner discovers `t[0-9]*.py`, runs each in an isolated process, and exits n
 
 ## Release gating
 
-`tests.yml` runs on PRs and pushes to main and is reusable. `release.yml` calls that same workflow with `needs: tests` on its release job. This covers manual releases too. GitHub branch protection is a separate repository setting and has not been changed. These workflows have been reviewed locally; GitHub-hosted execution awaits a push/PR. No release has been published by this work.
+`tests.yml` runs on PRs and pushes to main and is reusable. `release.yml` calls that same workflow with `needs: tests` on its release job. This covers manual releases too. GitHub branch protection is a separate repository setting and has not been changed. These workflows have been reviewed locally; GitHub-hosted execution awaits a push/PR. Publication must be verified from the release workflow result.
 
 ## Account-bank capability and remaining live checks
 
@@ -33,7 +33,7 @@ The original `next(t)` guard reproducibly retains old counts after a synthetic s
 
 API presence is not proof that Forever enables the feature. [The API reference](https://warcraft.wiki.gg/wiki/API:C_Bank.CanUseBank) documents the access predicate; [current reporting](https://www.pcgamer.com/games/world-of-warcraft/why-alts-are-part-of-world-of-warcraft-forevers-core-progression-plans/) describes account-wide banks as a possible future Forever feature. This is a defensive fix for supported clients, not a claim of an in-game Forever reproduction. No live API query was run on the installed client.
 
-Before release, check on the actual client:
+Recommended checks on the actual client after installing:
 
 1. Bank Deposit, Deposit all, Withdraw and Clear out previews match Mail mats, AH Post and vendor choices, including the reported Silk Cloth setup; bank idle refresh remains smooth.
 2. Typed names and own-character priorities, unknown/insufficient typed lockbox skill, recipes, mage scrolls, crate bundles, held items, friends and vendor reagents behave as expected.
@@ -41,7 +41,7 @@ Before release, check on the actual client:
 4. Confirm whether the client actually supports an account bank. If enabled, remove its final stack and verify ownership drops; close/switch the bank and verify good counts are retained. If unavailable, record that rather than describing a live reproduction.
 5. Verify optional TSM/Auctionator prices, buy rechecks and profession advice on real data.
 
-Release preparation remains separate: review the local branch, arrange a PR/push through an authenticated helper, choose the next version and update TOC/Version.lua/changelog together. Installing either new module requires a full game restart. The local version is deliberately still 1.0.65.
+The user authorizes pushing and releasing CowCraft updates after the relevant automatic checks pass. Keep TOC/Version.lua/changelog versions consistent and report any remaining live checks clearly. Installing either new module in 1.0.66 requires a full game restart.
 
 ## Module boundary
 

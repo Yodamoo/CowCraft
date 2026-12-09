@@ -1,0 +1,48 @@
+# CowCraft regression checks
+
+From the repository root, using Python 3.12:
+
+```sh
+python -m pip install -r tools/test/requirements.txt
+python tools/test/run.py
+python tools/test/check_mutations.py
+```
+
+The runner discovers `t[0-9]*.py`, runs each in an isolated process, and exits nonzero on any failure. Each process has a 60-second timeout. The harness loads the real TOC in order under Lupa's Lua 5.1 runtime. It supplies fake WoW APIs and synthetic character data; these are not in-game tests. The mutation check is optional and works only in temporary copies: it verifies nonzero runner exits for an empty-bank regression, swallowed mail failure, and a held item wrongly withdrawn for sale.
+
+## Coverage
+
+- t72/b: route selection and material demand; t72c: guide/UI smoke; t72d: guide data invariants; t72e: command/planner smoke that propagates errors.
+- t73: visible toolbar buttons stay within bounds and do not overlap.
+- t74: friend-request resend, whisper throttling, and in-transit quantities.
+- t75: mailbox purchases reduce missing quantities by item ID, preserve other items, support removal, and reconcile complete/truncated/fresh inbox states. No row-order snapshots.
+- t76: profession step settings, limits, legacy settings and bank/AH display agreement.
+- t77: every tested withdrawal marked for sale has an AH or vendor destination; at least one sale withdrawal must be exercised.
+- t78: safety planner failure blocks post/vendor/mail/bank/buy previews; SellPlan restores temporary mail state and propagates failure; empty success, diagnostics privacy, warning deduplication and recovery.
+- t79: account bank capability/access matrix and ownership after clearing readable empty storage.
+- t80: recipe/scroll/lockbox/crate priorities, typed recipients, vendor reagent exclusion, crate bundle reservations and stable-inventory refresh behavior.
+- t81: actual Post/Mail panels disable actions on error and recover to ordinary empty messages; buy-panel failures do not show false success or repeatedly warn when the full-route calculation succeeds.
+
+## Release gating
+
+`tests.yml` runs on PRs and pushes to main and is reusable. `release.yml` calls that same workflow with `needs: tests` on its release job. This covers manual releases too. GitHub branch protection is a separate repository setting and has not been changed. These workflows have been reviewed locally; GitHub-hosted execution awaits a push/PR. No release has been published by this work.
+
+## Account-bank capability and remaining live checks
+
+The original `next(t)` guard reproducibly retains old counts after a synthetic supported bank is emptied. Empty counts are now accepted only with positive readable slot counts and `C_Bank.CanUseBank(Enum.BankType.Account) == true`. Explicit denial, an API error, zero slots, or a closed bank preserves the last good snapshot. Clients without that predicate retain legacy positive-content scans, but ambiguous empty scans cannot erase saved ownership.
+
+API presence is not proof that Forever enables the feature. [The API reference](https://warcraft.wiki.gg/wiki/API:C_Bank.CanUseBank) documents the access predicate; [current reporting](https://www.pcgamer.com/games/world-of-warcraft/why-alts-are-part-of-world-of-warcraft-forevers-core-progression-plans/) describes account-wide banks as a possible future Forever feature. This is a defensive fix for supported clients, not a claim of an in-game Forever reproduction. No live API query was run on the installed client.
+
+Before release, check on the actual client:
+
+1. Bank Deposit, Deposit all, Withdraw and Clear out previews match Mail mats, AH Post and vendor choices, including the reported Silk Cloth setup; bank idle refresh remains smooth.
+2. Typed names and own-character priorities, unknown/insufficient typed lockbox skill, recipes, mage scrolls, crate bundles, held items, friends and vendor reagents behave as expected.
+3. Post/Mail/vendor failure messages, disabled buttons, `/cc diagnostics` selection/copy and recovery display correctly with real frames (fault injection only in a private development environment).
+4. Confirm whether the client actually supports an account bank. If enabled, remove its final stack and verify ownership drops; close/switch the bank and verify good counts are retained. If unavailable, record that rather than describing a live reproduction.
+5. Verify optional TSM/Auctionator prices, buy rechecks and profession advice on real data.
+
+Release preparation remains separate: review the local branch, arrange a PR/push through an authenticated helper, choose the next version and update TOC/Version.lua/changelog together. Installing either new module requires a full game restart. The local version is deliberately still 1.0.65.
+
+## Module boundary
+
+`Planner.lua` loads after Core and provides safe planner boundaries and session-only diagnostics. `Disposition.lua` loads immediately before Mail and installs the existing `ns.*Verdict`, `ns.CrateVerdicts` and `ns.SellPlan` interfaces through `InitDisposition`. Mail supplies its existing naming/settings/friend adapters once during loading. Mail still owns recipients, communication, attachment preparation and sending; Bank/Post/vendor still call the same public decision functions. This bounded extraction retains the SellPlan-to-PlanMail dependency instead of rewriting the material-priority algorithm. Both new files are tracked by Version.lua.

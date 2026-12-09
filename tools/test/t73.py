@@ -62,6 +62,8 @@ end
 out[#out+1] = "rows=" .. (bar and bar._h/26 or "?") .. " buttons=" .. #boxes
 return table.concat(out, "\n")
 ''')
+    assert "OVERLAP:" not in bad and "OUT OF BAR:" not in bad, (label, bad)
+    assert "buttons=11" in bad, (label, bad)
     print(label, bad)
 for w in (740, 760, 900, 1100):
     lua.execute('CowCraftFrame._w=%d NS.Refresh()' % w)

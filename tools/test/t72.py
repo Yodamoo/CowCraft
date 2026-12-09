@@ -24,3 +24,12 @@ print(lua.execute('''local ns=NS ns.cache=nil local a=ns.Analyze(); local n=a.ne
 show('route')
 show('route tested Mr Smythe')
 print(lua.execute('''local ns=NS ns.cache=nil local a=ns.Analyze(); local n=a.need[4234]; local s={} for _,u in ipairs(n and n.uses or {}) do s[#s+1]=u.step.name.." "..u.amount end return table.concat(s,"; ")'''))
+
+lua.execute('''
+local ns = NS
+local key = "Mr Smythe-Forever"
+assert(ns.GuideFor("Leatherworking", key).source:find("Tried & Tested", 1, true))
+ns.SetRoute(key, "easiest")
+assert(ns.GuideFor("Leatherworking", key).source:find("Easiest", 1, true))
+assert(ns.GuideFor("Alchemy").source:find("Tried & Tested", 1, true))
+''')

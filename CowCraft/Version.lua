@@ -14,7 +14,7 @@ local FILES = {
 	GuideData = "CRAFT_GUIDES", GatherData = "GATHER_GUIDES", SourceData = "VENDORS", TrainerData = "TRAINERS",
 	RecipeSources = "RSRC", MatSources = "MATSRC", Core = "CC", Advice = "PriceSourceName", Dialog = "Dialog",
 	UI = "TAGS", Bank = "BankFocus", Shop = "BuyList", Craft = "CanMakeSchematic", Cooldowns = "ScanCooldowns",
-	Scan = "AHStore", Buy = "AHBuyList", Post = "SalesStore", Mail = "PlanMail",
+	Scan = "AHStore", Buy = "AHBuyList", Post = "SalesStore", Mail = "PlanMail", Planner = "TryPlan", Disposition = "InitDisposition",
 }
 local PREFIX = "CowCraft"
 

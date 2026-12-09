@@ -15,6 +15,7 @@ TrainerData.lua
 RecipeSources.lua
 MatSources.lua
 Core.lua
+Planner.lua
 Advice.lua
 Dialog.lua
 UI.lua
@@ -25,5 +26,6 @@ Cooldowns.lua
 Scan.lua
 Buy.lua
 Post.lua
+Disposition.lua
 Mail.lua
 Version.lua

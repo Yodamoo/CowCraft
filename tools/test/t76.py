@@ -51,6 +51,13 @@ c.stepsAhead = nil ns.cache = nil
 return table.concat(res, "\n")
 ''')
 print(r)
+assert "ERR " not in r and "ok=false" not in r
+
+assert "Cooking still 1, Smythe LW 1" in r
+assert "clamp hi 10" in r and "clamp lo 1" in r
+assert "legacy buySteps 4 -> Alchemy 4" in r
+assert "capped, level 5: soon uses=0" in r
+assert "capped, level 40 (can train): soon uses=12" in r
 # the panels: bank steppers and AH arrows stay in sync
 r = lua.execute(r'''
 local ns = NS
@@ -88,3 +95,8 @@ res[#res+1] = "AH StepsText (For: all): " .. ns.StepsText(false)
 return table.concat(res, "\n")
 ''')
 print(r)
+assert "ERR " not in r and "ok=false" not in r
+
+
+assert "after AH-style change to 6: next 6 steps" in r
+assert "AH StepsText (For: Alchemy): your next 6 steps" in r

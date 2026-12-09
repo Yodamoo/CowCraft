@@ -335,7 +335,8 @@ end
 
 function ns.StartPosting()
 	if ns.ScanRunning and ns.ScanRunning() then return ns.say("wait for the price scan to finish (or cancel it) first.") end
-	local list = ns.PostList()
+	local ok, list = ns.TryPlan("Post list", ns.PostList)
+	if not ok then return end
 	if #list == 0 then
 		return ns.say("nothing to post from your bags. Spare mats in the bank? Use Withdraw at the bank first.")
 	end
@@ -499,9 +500,13 @@ Update = function()
 		for _ in pairs(S().hold or {}) do nv = nv + 1 end
 		ui.vetoed:SetText("Removed (" .. nv .. ")")
 		ui.vetoed:SetShown(nv > 0)
-		local ok, list = pcall(ns.PostList)
+		local ok, list = ns.TryPlan("Post list", ns.PostList)
+		ui.start:SetEnabled(ok)
+		if not ok then ui.info:SetText(ns.PlannerErrorText("Post list")) return end
+		local vok, vendor = ns.TryPlan("Vendor list", ns.VendorSellList)
+		if not vok then ui.start:Disable() ui.info:SetText(ns.PlannerErrorText("Vendor list")) return end
 		ui.info:SetText((ok and #list > 0) and (#list .. " thing" .. (#list == 1 and "" or "s") .. " in your bags to sell. " .. DIM .. "Floor: " .. (S().floorPct or 70) .. "% of the usual price (/cc floor).|r")
-			or (DIM .. "Nothing to post from your bags." .. (ns.VendorSellList and #ns.VendorSellList() > 0 and " Some spare mats pay more at a vendor: use 'CowCraft: sell spare' there." or " Spare mats in the bank? Withdraw them first.") .. "|r"))
+			or (DIM .. "Nothing to post from your bags." .. (#vendor > 0 and " Some spare mats pay more at a vendor: use 'CowCraft: sell spare' there." or " Spare mats in the bank? Withdraw them first.") .. "|r"))
 		return
 	end
 	ui.start:Hide()

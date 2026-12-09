@@ -563,7 +563,8 @@ end
 function ns.StartBuying(all)
 	if ns.ScanRunning and ns.ScanRunning() then return ns.say("wait for the price scan to finish (or cancel it) first.") end
 	Prune()
-	local list, covered = ns.AHBuyList(all)
+	local ok, list, covered = ns.TryPlan("Buy list", ns.AHBuyList, all)
+	if not ok then return end
 	-- purchases still in the mailbox that this shopping trip counts as yours (x = they're not there)
 	local mailRows, mailSeen = {}, {}
 	local function MailRow(id, mail)
@@ -789,8 +790,9 @@ Update = function()
 		local steps, mixed = BuySteps()
 		ui.step:SetText(mixed and "Picked steps" or (steps == 1 and "Current step" or ("Next " .. steps .. " steps")))
 		ui.less:SetEnabled(steps > 1) ui.more:SetEnabled(steps < MAX_STEPS)
-		local ok, now = pcall(ns.AHBuyList, false)
-		local ok2, all = pcall(ns.AHBuyList, true)
+		local ok, now = ns.TryPlan("Buy list", ns.AHBuyList, false)
+		local ok2, all = ns.TryPlan("Full route buy list", ns.AHBuyList, true)
+		if not ok or not ok2 then ui.info:SetText(ns.PlannerErrorText(not ok and "Buy list" or "Full route buy list")) return end
 		Prune()
 		local waiting = #Pending()
 		if waiting > 0 then

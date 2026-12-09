@@ -13,4 +13,5 @@ for prof,e in pairs(ns.EASIEST_GUIDES) do for _,fac in ipairs({"Alliance","Horde
   if prev~=300 then bad[#bad+1]=prof..fac.." ends "..prev end
   if g.skillLine~=ns.CRAFT_GUIDES[prof].skillLine then bad[#bad+1]=prof.." skillLine" end
 end end
+assert(n > 0 and #bad == 0, table.concat(bad, " | "))
 return n.." steps; problems: "..table.concat(bad," | ")'''))

@@ -854,12 +854,15 @@ function ns.VendorSellButton()
 		end)
 		sbtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	end
-	sbtn:SetShown(#ns.VendorSellList() > 0)
+	local ok, list = ns.TryPlan("Vendor list", ns.VendorSellList)
+	sbtn:SetShown(not ok or #list > 0)
+	sbtn:SetEnabled(ok)
 end
 
 function ns.SellSpareToVendor()
 	if selling then return end
-	local list = ns.VendorSellList()
+	local ok, list = ns.TryPlan("Vendor list", ns.VendorSellList)
+	if not ok then return end
 	if #list == 0 then ns.say("nothing spare to sell to a vendor.") return end
 	local per, order, total = {}, {}, 0
 	for _, st in ipairs(list) do

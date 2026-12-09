@@ -55,6 +55,12 @@ Log in each character once, open their bank once, and open each profession windo
 `/cc` opens the window. `/cc help`, `/cc guide`, `/cc mats`, `/cc sell` open a tab.
 `/cc filter on|off`, `/cc hold [item] 40`, `/cc unhold [item]`, `/cc cap 150`, `/cc floor 70`, `/cc duration 24`, `/cc scanage 60`, `/cc transmute`, `/cc tooltip`.
 
+`/cc diagnostics` opens a selectable, copyable report for current planning failures. Try `/reload` and repeat the action first. Reports contain addon version and source locations; raw error text, inventories and character names are excluded.
+
+## Development checks
+
+Run `python -m pip install -r tools/test/requirements.txt`, then `python tools/test/run.py` from the repository root. See [test coverage and live checks](tools/test/README.md). Pull requests run this suite, and the release workflow requires it to pass before building or publishing.
+
 ## Credits and data
 
 - Leveling routes: [Wowhead](https://www.wowhead.com/forever) WoW: Forever "Tried & Tested" profession leveling guides and profession overviews.

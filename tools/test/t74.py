@@ -62,3 +62,12 @@ res[#res+1] = "hello on guild: needs whispered=" .. wn .. " requests whispered="
 return table.concat(res, "\n")
 ''')
 print(r)
+
+assert "first send R msgs=1" in r
+assert "unchanged resend msgs=0" in r
+assert "second reply within 5 min msgs=0" in r
+assert "after reply, unchanged guild msgs=0" in r
+assert "in transit, resend keeps sent=10" in r
+assert "picked up, sent=nil" in r
+assert "partly picked up, sent=6" in r
+assert "requests whispered=3 guild=0" in r

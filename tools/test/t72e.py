@@ -7,7 +7,7 @@ show('route easiest'); show('route easiest Mr Smythe')
 for c in ['', 'guide', 'mats', 'sell', 'bank', 'needs', 'why', 'tiers']:
     try:
         lua.execute('OUT={}'); show(c); print('OK', c)
-    except Exception as e: print('ERR', c, e)
-print(lua.execute('local ns=NS ns.cache=nil local ok,e=pcall(function() return #ns.AHBuyList(true,false) end) return tostring(ok).." "..tostring(e)'))
-print(lua.execute('local ns=NS local ok,e=pcall(function() local m=ns.BuyList("Mr Smythe-Forever","Leatherworking",true) local s={} for _,x in ipairs(m) do s[#s+1]=x.id..":"..x.qty end return table.concat(s,",") end) return tostring(ok).." "..tostring(e)'))
-print(lua.execute('local ns=NS local ok,e=pcall(function() return ns.PlanMail and #ns.PlanMail() end) return tostring(ok).." "..tostring(e)'))
+    except Exception as e: raise AssertionError((c, e))
+print(lua.execute('local ns=NS ns.cache=nil local ok,e=pcall(function() return #ns.AHBuyList(true,false) end) assert(ok, e) return tostring(ok).." "..tostring(e)'))
+print(lua.execute('local ns=NS local ok,e=pcall(function() local m=ns.BuyList("Mr Smythe-Forever","Leatherworking",true) local s={} for _,x in ipairs(m) do s[#s+1]=x.id..":"..x.qty end return table.concat(s,",") end) assert(ok, e) return tostring(ok).." "..tostring(e)'))
+print(lua.execute('local ns=NS local ok,e=pcall(function() return ns.PlanMail and #ns.PlanMail() end) assert(ok, e) return tostring(ok).." "..tostring(e)'))

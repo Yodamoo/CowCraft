@@ -1,11 +1,16 @@
 import lupa, re, sys
-from lupa import LuaRuntime
+from lupa.lua51 import LuaRuntime
 lua = LuaRuntime(unpack_returned_tuples=True)
 stub = r'''
+table.unpack = unpack
+load = loadstring
 local function obj()
   local o = {}
   return setmetatable(o, {__index=function(t,k)
     if k:sub(1,1):match("%l") then return nil end
+    if k=="SetEnabled" then return function(self,v) self._enabled=v end end
+    if k=="Enable" then return function(self) self._enabled=true end end
+    if k=="Disable" then return function(self) self._enabled=false end end
     if k=="GetWidth" then return function() return 610 end end
     if k=="GetStringHeight" then return function() return 12 end end
     if k=="GetStringWidth" then return function() return 50 end end
@@ -20,7 +25,7 @@ local function obj()
 end
 OUT = {}
 FRAMES = {}
-function CreateFrame() local o = obj(); FRAMES[#FRAMES+1] = o; return o end
+function CreateFrame(_, name) local o = obj(); FRAMES[#FRAMES+1] = o; if name then _G[name]=o end; return o end
 UIParent = obj(); GameTooltip = obj(); ItemRefTooltip=obj()
 UISpecialFrames = {}; tinsert = table.insert; wipe = function(t) for k in pairs(t) do t[k]=nil end return t end
 C_Timer = { After=function(s,f) PENDING[#PENDING+1]=f end, NewTimer=function(s,f) PENDING[#PENDING+1]=f; return {Cancel=function() end} end }
@@ -77,8 +82,8 @@ function GetCoinTextureString(c) return c.."c" end
 lua.execute(stub)
 import os
 d=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','CowCraft')+'/'
-for f in [l.strip() for l in open(d+'CowCraft.toc') if l.strip().endswith('.lua')]:
-    src=open(d+f).read()
+for f in [l.strip() for l in open(d+'CowCraft.toc', encoding='utf-8') if l.strip().endswith('.lua')]:
+    src=open(d+f, encoding="utf-8").read()
     fn=lua.execute('return function(src, name) local f, e = load(src, name); if not f then error(e) end; return f end')(src, f)
     lua.eval('function(f, ns) f("CowCraft", ns) end')(fn, lua.eval('NS or (function() NS={} return NS end)()'))
 lua.execute('''

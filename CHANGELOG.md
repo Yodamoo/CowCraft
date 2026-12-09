@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Releases now wait for the automatic Lua regression suite. Pull requests run the same checks. The tests now fail on mail-count, guide-layout and bank/sell disagreements instead of only printing them.
+- Failed safety calculations stop the affected post, mail, vendor or bank action. A failed plan no longer looks like an empty list. Retry after `/reload`; `/cc diagnostics` opens a copyable report containing addon source locations, without raw errors or character data. Buy-list failures also show an error instead of saying all materials are owned.
+- A readable, accessible account bank can clear its old counts when emptied. Unsupported, inaccessible, closing or failed reads preserve the last good snapshot. This was reproduced with fake APIs, not in game; Forever account-bank availability is not confirmed on the installed client.
+- Shared recipe, scroll, crate and lockbox decisions and the sell plan now live in `Disposition.lua`, with existing panel interfaces preserved. Typed lockbox recipients must have a known, sufficient opener skill; otherwise the box waits instead of being mailed to someone unable to open it.
+
+Cross-checked: 14 regression scripts under Lua 5.1, including bank/mail/post/vendor agreement, typed recipients, own-character priority, vendor reagents, crate reservations, planner failures and unchanged-bag refresh behavior. Three isolated injected regressions were rejected by the test runner. No in-game testing or release publication. New Lua files require a full WoW restart when this update is eventually installed. Version remains 1.0.65 pending release preparation.
+
 ## 1.0.65
 
 From Ruga:

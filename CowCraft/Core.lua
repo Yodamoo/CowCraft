@@ -560,8 +560,9 @@ ns.NumSlots, ns.SlotItem = NumSlots, SlotItem
 local function CountBags(bags)
 	local t, slots = {}, 0
 	for _, bag in ipairs(bags) do
-		slots = slots + NumSlots(bag)
-		for slot = 1, NumSlots(bag) do
+		local numSlots = NumSlots(bag)
+		slots = slots + numSlots
+		for slot = 1, numSlots do
 			local id, count = SlotItem(bag, slot)
 			if id then t[id] = (t[id] or 0) + (count or 1) end
 		end
@@ -645,9 +646,22 @@ function ns.ScanBank()
 	me.bankSeen = time()
 	local acct = AccountBankList()
 	if #acct > 0 then
-		local t = CountBags(acct)
-		if next(t) then
-			db.account.bank = t
+		-- API presence alone doesn't prove this client has an accessible account bank.
+		-- Preserve the last good snapshot on access denial, API errors or zero slots.
+		local ok, counts, slots = pcall(function()
+			local access
+			if C_Bank and C_Bank.CanUseBank and Enum and Enum.BankType and Enum.BankType.Account then
+				access = C_Bank.CanUseBank(Enum.BankType.Account)
+				if access ~= true then return nil end
+			end
+			local counts, slots = CountBags(acct)
+			-- Without the access predicate, positive contents are legacy evidence;
+			-- an empty result is ambiguous and must not erase saved ownership.
+			if access ~= true and not next(counts) then return nil end
+			return counts, slots
+		end)
+		if ok and counts and slots > 0 and bankOpen then
+			db.account.bank = counts
 			db.account.seen = time()
 		end
 	end

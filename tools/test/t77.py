@@ -32,6 +32,7 @@ local n = 0 while #PENDING > 0 and n < 50 do local f = table.remove(PENDING, 1) 
 ns.ScanBags() pcall(ns.ScanBank)
 ns.cache = nil
 local function sum(list, f) local t = {} for _, x in ipairs(list) do if x.id == 4306 then t[#t+1] = f(x) end end return table.concat(t, ",") end
+local checked = 0
 local function check(label)
   ns.cache = nil
   if ns.ClearPrices then ns.ClearPrices() end
@@ -54,7 +55,7 @@ local function check(label)
     local took = {}
     for _, x in ipairs(ns.PostList(cands)) do took[x.id] = true end
     for _, x in ipairs(ns.VendorSellList(cands)) do took[x.id] = true end
-    for _, x in ipairs(cands) do if not took[x.id] then res[#res+1] = "  MISMATCH " .. p .. ": " .. ns.ItemName(x.id) end end
+    for _, x in ipairs(cands) do checked = checked + 1 if not took[x.id] then error("MISMATCH " .. p .. ": " .. ns.ItemName(x.id)) end end
   end
 end
 check("First Aid typed to own alt (Bob's setup)")
@@ -64,6 +65,7 @@ ns.db.settings.mailTo = { ["First Aid"] = "Drezd Thrakka" }
 check("First Aid typed to the friend")
 ns.db.settings.mailTo = {} ns.db.settings.mailFriends = false
 check("friends off")
+assert(checked > 0, "sell agreement test must exercise at least one withdrawal")
 return table.concat(res, "\n")
 ''')
 print(r)

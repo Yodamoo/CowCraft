@@ -194,10 +194,12 @@ local function SpareLeaves(a)
 	-- one answer per Analyze() result (the bank panel asks several times per refresh)
 	if leavesFor == a then return leavesSold, leavesFriend end
 	local soldBy, friend = {}, {}
-	local ok1, plist = pcall(ns.PostList)
-	for _, p in ipairs(ok1 and plist or {}) do soldBy[p.id] = "ah" end
-	local ok2, vlist = pcall(ns.VendorSellList)
-	for _, st in ipairs(ok2 and vlist or {}) do soldBy[st.id] = soldBy[st.id] or "vendor" end
+	local ok1, plist = ns.TryPlan("Post list", ns.PostList)
+	if not ok1 then error(plist, 0) end
+	for _, p in ipairs(plist) do soldBy[p.id] = "ah" end
+	local ok2, vlist = ns.TryPlan("Vendor list", ns.VendorSellList)
+	if not ok2 then error(vlist, 0) end
+	for _, st in ipairs(vlist) do soldBy[st.id] = soldBy[st.id] or "vendor" end
 	for _, sp in ipairs(a.surplus) do
 		local f = SELL_KINDS[sp.kind] and ns.FriendNeed and ns.FriendNeed(sp.id) or 0
 		if f > 0 then friend[sp.id] = f end
@@ -518,13 +520,15 @@ local function SaleTakes(cands, inBags)
 	if #cands == 0 then return sellQty, vendorKeys, sellIds end
 	local candKey = {}
 	for _, c in ipairs(cands) do candKey[c.bag .. ":" .. c.slot] = true end
-	local ok1, plist = pcall(ns.PostList, cands)
-	for _, p in ipairs(ok1 and plist or {}) do
+	local ok1, plist = ns.TryPlan("Post list", ns.PostList, cands)
+	if not ok1 then error(plist, 0) end
+	for _, p in ipairs(plist) do
 		local q = p.qty - (inBags[p.id] or 0)
 		if q > 0 then sellIds[p.id] = "ah" sellQty[p.id] = q end
 	end
-	local ok2, vlist = pcall(ns.VendorSellList, cands)
-	for _, st in ipairs(ok2 and vlist or {}) do
+	local ok2, vlist = ns.TryPlan("Vendor list", ns.VendorSellList, cands)
+	if not ok2 then error(vlist, 0) end
+	for _, st in ipairs(vlist) do
 		if st.bag and candKey[st.bag .. ":" .. st.slot] then vendorKeys[st.bag .. ":" .. st.slot] = true sellIds[st.id] = sellIds[st.id] or "vendor" end
 	end
 	return sellQty, vendorKeys, sellIds
@@ -667,9 +671,10 @@ function ns.PlanClearOut()
 	if #cands > 0 then
 		if ns.PlanMail then
 			local saved = { ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept }
-			local ok, mails = pcall(ns.PlanMail, cands)
+			local ok, mails = ns.TryPlan("Mail plan", ns.PlanMail, cands)
 			ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = saved[1], saved[2], saved[3]
-			for _, m in ipairs(ok and mails or {}) do
+			if not ok then error(mails, 0) end
+			for _, m in ipairs(mails) do
 				for _, it in ipairs(m.items) do mailTo[it.id] = mailTo[it.id] or (m.to and m.to:match("^[^%-]+")) end
 			end
 		end
@@ -863,7 +868,8 @@ local function DepositRows(moves, again)
 end
 
 function ns.DoDeposit()
-	local moves = ns.PlanDeposit()
+	local ok, moves = ns.TryPlan("Deposit plan", ns.PlanDeposit)
+	if not ok then return end
 	if #moves == 0 and not next(NoDeposit()) then ns.say("nothing to deposit: your bags only hold what you need now (or things to sell).") return end
 	local focus = Focus()
 	local names = {}
@@ -883,7 +889,8 @@ function ns.DoDeposit()
 end
 
 function ns.DoWithdraw(prof)
-	local moves = ns.PlanWithdraw(prof)
+	local ok, moves = ns.TryPlan("Withdraw plan", ns.PlanWithdraw, prof)
+	if not ok then return end
 	if #moves == 0 then ns.say("nothing to withdraw: you already carry what you need, and nothing in the bank is marked to sell.") return end
 	ns.Dialog({
 		icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue",
@@ -905,7 +912,8 @@ local function StaysText()
 	return "\nStays in the bank: " .. table.concat(list, ", ") .. "."
 end
 function ns.DoClearOut()
-	local moves = ns.PlanClearOut()
+	local ok, moves = ns.TryPlan("Clear out plan", ns.PlanClearOut)
+	if not ok then return end
 	if #moves == 0 then ns.say("nothing to clear out: everything in your bank is needed by this character, held, or not a material." .. StaysText()) return end
 	ns.Dialog({
 		icon = "Interface\\Icons\\INV_Misc_Bag_08",
@@ -920,7 +928,8 @@ function ns.DoClearOut()
 end
 
 function ns.DoDepositAll()
-	local moves = ns.PlanDepositAll()
+	local ok, moves = ns.TryPlan("Deposit all plan", ns.PlanDepositAll)
+	if not ok then return end
 	if #moves == 0 and not next(NoDeposit()) then ns.say("nothing to deposit: no profession materials in your bags.") return end
 	ns.Dialog({
 		icon = "Interface\\Icons\\INV_Box_04",
@@ -1167,10 +1176,10 @@ end
 
 local function UpdateStatus()
 	if not panel or not panel:IsShown() then return end
-	local ok1, dep = pcall(ns.PlanDeposit)
+	local ok1, dep = ns.TryPlan("Deposit plan", ns.PlanDeposit)
 	panel.status:SetText(("|cffa0a0a0%s stacks to deposit|r"):format(ok1 and #dep or "?"))
-	local ok3, reasons = pcall(ns.BagReasons)
-	panel.info:SetText(ok3 and InfoText(reasons) or "|cffa0a0a0Couldn't read your bags.|r")
+	local ok3, reasons = ns.TryPlan("Bag reasons", ns.BagReasons)
+	panel.info:SetText(ok3 and InfoText(reasons) or ns.PlannerErrorText("Bag reasons"))
 	-- withdraw buttons
 	local profs = ns.MyCraftProfs()
 	local focus = Focus() or {}

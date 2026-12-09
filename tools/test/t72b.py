@@ -8,3 +8,14 @@ print('TESTED ', lua.execute(q))
 lua.execute('NS.SetRoute("Mr Smythe-Forever","easiest")')
 print('EASIEST', lua.execute(q))
 for c in ['', 'mats']: pass
+
+lua.execute('''
+local ns = NS
+ns.cache = nil
+local a = ns.Analyze()
+assert(a.need[4461] and a.need[7067], "easiest route requires raptor hide and elemental earth")
+ns.SetRoute("Mr Smythe-Forever", "tested")
+ns.cache = nil
+local b = ns.Analyze()
+assert(not b.need[4461] and not b.need[7067], "tested route must not inherit easiest mats")
+''')

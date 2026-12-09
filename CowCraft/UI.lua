@@ -683,11 +683,11 @@ end
 
 local function ViewMats()
 	local a = ns.Analyze()
-	-- missing for current steps
+	-- missing for the steps each character works on (current step, or more with the step arrows)
 	local missing, missCost = {}, 0
 	for id, n in pairs(a.need) do
 		local nowAmt = 0
-		for _, use in ipairs(n.uses) do if use.now and not use.via then nowAmt = nowAmt + use.amount end end -- raw mats behind a bar aren't "missing"
+		for _, use in ipairs(n.uses) do if use.soon and not use.via then nowAmt = nowAmt + use.amount end end -- raw mats behind a bar aren't "missing"
 		local have = ns.Owned(id)
 		if nowAmt > have then
 			table.insert(missing, { id = id, miss = nowAmt - have })
@@ -709,7 +709,7 @@ local function ViewMats()
 				groups[gk] = gr
 				table.insert(order, gk)
 			end
-			if use.now then gr.now = gr.now + use.amount else gr.later = gr.later + use.amount end
+			if use.soon then gr.now = gr.now + use.amount else gr.later = gr.later + use.amount end
 			if not gr.seen[use.step.name] then gr.seen[use.step.name] = true table.insert(gr.steps, use.step.name) end
 		end
 		local mailTo, anyNow = nil, false
@@ -740,16 +740,16 @@ local function ViewMats()
 		table.insert(todo, "Nothing counted yet. Log in your characters and open their banks so I can count.")
 	else
 		table.insert(todo, Plural(#a.useful, "material") .. " your characters still need for leveling: don't sell " .. (#a.useful == 1 and "it." or "them."))
-		if nowCount > 0 then table.insert(todo, GOOD .. Plural(nowCount, "item") .. " " .. Are(nowCount) .. " for the step you're on now.|r The Withdraw button at your bank pulls what you need.") end
+		if nowCount > 0 then table.insert(todo, GOOD .. Plural(nowCount, "item") .. " " .. Are(nowCount) .. " for the steps you're working on.|r The Withdraw button at your bank pulls what you need.") end
 		if mails > 0 then table.insert(todo, NOTE .. Plural(mails, "item") .. " " .. Are(mails) .. " needed on another character:|r mail " .. (mails == 1 and "it" or "them") .. " over.") end
 	end
 	if #missing > 0 then
-		table.insert(todo, BAD .. "Missing " .. Plural(#missing, "material") .. " for your current steps|r" .. (missCost > 0 and (" (~" .. ns.Money(missCost) .. " on the AH)") or "") .. ".")
+		table.insert(todo, BAD .. "Missing " .. Plural(#missing, "material") .. " for the steps you're working on|r" .. (missCost > 0 and (" (~" .. ns.Money(missCost) .. " on the AH)") or "") .. ".")
 	end
 	Box("What to do now", todo)
 	FilterLine()
 
-	if #missing > 0 and Section("missing", "Missing for the steps you're on now", #missing, false, "Buy or farm these to finish your current steps.") then
+	if #missing > 0 and Section("missing", "Missing for the steps you're working on", #missing, false, "Buy or farm these to finish the steps you picked (current step, or more with the arrows in the bank and AH panels).") then
 		for _, m in ipairs(missing) do
 			local p = ns.Price(m.id)
 			local from = ns.MatSourceText(m.id)
@@ -1003,7 +1003,7 @@ local function BuildToolbar()
 			return b
 		end
 		frame.buyAll = mk("Shop: next tiers", "Makes an Auctionator shopping list of everything still missing for your leveling stock (this tier + next; /cc tiers off = all the way to 300), with a price cap per item. You see the list and total first.", true)
-		frame.buyStep = mk("Shop: this step", "Makes an Auctionator shopping list of the mats still missing for the step you're on, with a price cap per item. You see the list and total first.", false)
+		frame.buyStep = mk("Shop: my steps", "Makes an Auctionator shopping list of the mats still missing for the steps you picked for this profession (the arrows in the AH and bank panels: current step up to the next 10), with a price cap per item. You see the list and total first.", false)
 	end
 	-- which Wowhead route this character follows (all its professions)
 	if not frame.routeButton then

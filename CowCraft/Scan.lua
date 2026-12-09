@@ -133,7 +133,7 @@ function ns.ScanList(scope)
 		for _, s in ipairs(a.surplus or {}) do if scope == "all" or a.relevant(s.id) then set[s.id] = true end end
 		for _, u in ipairs(a.useful or {}) do
 			local now = false
-			for _, use in ipairs(u.need and u.need.uses or {}) do if use.now then now = true end end
+			for _, use in ipairs(u.need and u.need.uses or {}) do if use.now or use.soon then now = true end end
 			if now and (scope == "all" or a.relevant(u.id)) then set[u.id] = true end
 		end
 	end

@@ -15,7 +15,9 @@ function ns.BuyList(key, prof, all)
 	if not g or not pr then return {} end
 	local first = ns.StepIndex(g.steps, pr.skill)
 	if not first then return {} end
-	-- all: true = the route to 300, a number = that many steps from the current one, else this step
+	-- all: true = the route to 300, a number = that many steps from the current one, else the steps
+	-- picked for this profession (the arrows at the AH and the bank)
+	if not all then all = ns.StepsAhead and ns.StepsAhead(key, prof) or 1 end
 	local last = all == true and #g.steps or (type(all) == "number" and math.min(#g.steps, first + math.max(all, 1) - 1)) or first
 	local total, order = {}, {}
 	-- only what CowCraft keeps for leveling (current + next tier, ns.KeepFilter): buying further ahead
@@ -75,7 +77,7 @@ function ns.SendToAuctionator(key, prof, all)
 	end
 	local list = ns.BuyList(key, prof, all)
 	if #list == 0 then
-		ns.say("nothing to buy: you already have the mats for " .. (all and "the rest of the route" or "this step") .. " (vendor items like vials and thread aren't included).")
+		ns.say("nothing to buy: you already have the mats for " .. (all == true and "your leveling stock" or ("your " .. ns.StepsLabel(ns.StepsAhead(key, prof)))) .. " (vendor items like vials and thread aren't included).")
 		return
 	end
 	local strings, rows, total, unknown, high = {}, {}, 0, 0, 0

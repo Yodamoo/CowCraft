@@ -79,8 +79,9 @@ local function NeedNow(only)
 	local need = {}
 	for id, n in pairs(a.need) do
 		for _, u in ipairs(n.uses) do
-			-- leave mats for recipes you haven't learned yet in the bank (false = known unlearned; nil = recipes not read yet)
-			if u.now and u.key == ns.charKey and Is(only, u.prof) and ns.KnowsRecipe(u.key, u.prof, u.step) ~= false then need[id] = (need[id] or 0) + u.amount end
+			-- the guide steps you picked for that profession (the step arrows), learned or not: picking
+			-- them means you're going to train them (Bob 2026-12-09)
+			if u.soon and u.key == ns.charKey and Is(only, u.prof) then need[id] = (need[id] or 0) + u.amount end
 		end
 	end
 	return need, a
@@ -381,8 +382,11 @@ function ns.BagReasons()
 			else why, tag = "not for this character's professions: Mail mats sends it to the character or friend who needs it", "mail" end
 		elseif now[id] then
 			local via
-			for _, u in ipairs(a.need[id] and a.need[id].uses or {}) do if u.now and u.via then via = u.via break end end
-			why = via and ("you make " .. ns.ItemName(via) .. " from it, for your current guide step") or "needed for your current guide step"
+			for _, u in ipairs(a.need[id] and a.need[id].uses or {}) do if u.soon and u.via then via = u.via break end end
+			local n = 1
+			for _, u in ipairs(a.need[id] and a.need[id].uses or {}) do if u.soon and u.key == ns.charKey then n = math.max(n, ns.StepsAhead(ns.charKey, u.prof)) end end
+			local steps = "your " .. ns.StepsLabel(n)
+			why = via and ("you make " .. ns.ItemName(via) .. " from it, for " .. steps) or ("needed for " .. steps)
 			tag = "now"
 		elseif skill[id] then why, tag = "for " .. (skillWhy[id] or "a skill-up recipe") .. ", a skill-up you can make now", "craft"
 		elseif craft[id] then why, tag = "craft it into something worth more (Sell tab tip)", "craft"
@@ -763,6 +767,14 @@ local function Rows(moves, withWhy)
 	return rows
 end
 
+-- "Alchemy: next 5 steps, Herbalism: current step" (one profession, or this character's crafting ones)
+local function StepsNote(prof)
+	local list = (prof and prof ~= "all") and { prof } or ns.MyCraftProfs()
+	local parts = {}
+	for _, p in ipairs(list) do table.insert(parts, p .. ": " .. ns.StepsLabel(ns.StepsAhead(ns.charKey, p))) end
+	return #parts > 0 and table.concat(parts, ", ") or "current step"
+end
+
 function ns.DoDeposit()
 	local moves = ns.PlanDeposit()
 	if #moves == 0 then ns.say("nothing to deposit: your bags only hold what you need now (or things to sell).") return end
@@ -776,7 +788,7 @@ function ns.DoDeposit()
 		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " go into your bank" .. (#names > 0 and (", keeping what " .. table.concat(names, " and ") .. " needs.") or "."),
 		cols = { { "Item", 260 }, { "Amount", 80, "RIGHT" } },
 		rows = Rows(moves),
-		note = "Mats for your current steps and things to sell stay in your bags. Whole stacks only; nothing is sold or deleted.",
+		note = "Mats for the steps you picked (" .. StepsNote() .. ") and things to sell stay in your bags. Whole stacks only; nothing is sold or deleted.",
 		accept = "Deposit",
 		onAccept = function() Run(moves, "Deposit") end,
 	})
@@ -787,11 +799,11 @@ function ns.DoWithdraw(prof)
 	if #moves == 0 then ns.say("nothing to withdraw: you already carry what you need, and nothing in the bank is marked to sell.") return end
 	ns.Dialog({
 		icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue",
-		title = "Withdraw for " .. ((not prof or prof == "all") and "all professions" or prof),
+		title = "Withdraw for " .. ((not prof or prof == "all") and "all professions" or (prof .. ", " .. ns.StepsLabel(ns.StepsAhead(ns.charKey, prof)))),
 		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " come out of your bank.",
 		cols = { { "Item", 220 }, { "Amount", 70, "RIGHT" }, { "Why", 100, "RIGHT" } },
 		rows = Rows(moves, true),
-		note = "For leveling: your current steps and skill-ups. To craft: crafts CowCraft suggests selling. To sell: spare mats marked for the AH.",
+		note = "For leveling: the steps you picked (" .. StepsNote(prof) .. "; the arrows under the Withdraw buttons and at the AH), learned or not yet, and skill-ups. To craft: crafts CowCraft suggests selling. To sell: spare mats marked for the AH.",
 		accept = "Withdraw",
 		onAccept = function() Run(moves, "Withdraw") end,
 	})
@@ -933,14 +945,49 @@ local function BuildPanel()
 end
 
 -- one Withdraw button per crafting profession, plus "All"; the ones you've used are what you're leveling
-local COLS, BW, BH = 3, 130, 22
+-- under each profession's button: [<] next 5 steps [>], the same number as the AH panel's arrows
+local COLS, BW, BH, SH = 3, 130, 22, 18
+local CELL = BH + SH + 6
+local function Stepper(b)
+	local st = CreateFrame("Frame", nil, panel)
+	st:SetSize(BW, SH)
+	st:SetPoint("TOP", b, "BOTTOM", 0, -1)
+	st.text = st:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	st.text:SetPoint("CENTER")
+	local function Arrow(dir)
+		local a = CreateFrame("Button", nil, st)
+		a:SetSize(SH, SH)
+		local tex = dir < 0 and "Interface\\Buttons\\UI-SpellbookIcon-PrevPage" or "Interface\\Buttons\\UI-SpellbookIcon-NextPage"
+		a:SetNormalTexture(tex .. "-Up") a:SetPushedTexture(tex .. "-Down") a:SetDisabledTexture(tex .. "-Disabled")
+		a:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+		a:SetPoint(dir < 0 and "LEFT" or "RIGHT", st, dir < 0 and "LEFT" or "RIGHT", 0, 0)
+		a:SetScript("OnClick", function()
+			local p = b.prof
+			if not p or p == "all" or p == "clear" then return end
+			ns.SetStepsAhead(ns.charKey, p, ns.StepsAhead(ns.charKey, p) + dir)
+			ns.UpdateBankPanel()
+		end)
+		a:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetText(dir < 0 and "Fewer steps" or "More steps")
+			GameTooltip:AddLine("How many guide steps of " .. (b.prof or "this profession") .. " this character works on, from the one it's on (1-" .. ns.MAX_STEPS .. "). Withdraw takes their mats out (learned or not yet), Deposit keeps them in your bags, and the vendor button buys their vials and thread. Same number as the arrows at the auction house.", 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		a:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		return a
+	end
+	st.less, st.more = Arrow(-1), Arrow(1)
+	b.stepper = st
+end
+
 local function WithdrawButton(i)
 	local b = panel.wbtns[i]
 	if b then return b end
 	b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 	b:SetSize(BW, BH)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	b:SetPoint("TOPLEFT", panel.wlabel, "BOTTOMLEFT", ((i - 1) % COLS) * (BW + 5), -4 - math.floor((i - 1) / COLS) * (BH + 4))
+	b:SetPoint("TOPLEFT", panel.wlabel, "BOTTOMLEFT", ((i - 1) % COLS) * (BW + 5), -4 - math.floor((i - 1) / COLS) * CELL)
+	Stepper(b)
 	b:SetScript("OnClick", function(self, button)
 		local p = self.prof
 		if p == "clear" then
@@ -977,7 +1024,7 @@ local function WithdrawButton(i)
 		else
 			local on = Focus() and Focus()[p]
 			GameTooltip:SetText("Withdraw for " .. p)
-			GameTooltip:AddLine("Takes out what " .. p .. " needs for its current steps and suggested crafts, plus spare mats marked to sell on the AH. You'll see the list first.", 1, 1, 1, true)
+			GameTooltip:AddLine("Takes out what " .. p .. " needs for its " .. ns.StepsLabel(ns.StepsAhead(ns.charKey, p)) .. " (the arrows below; same number as at the AH) and suggested crafts, plus spare mats marked to sell on the AH. Steps you haven't learned yet count too. You'll see the list first.", 1, 1, 1, true)
 			GameTooltip:AddLine(" ")
 			GameTooltip:AddLine(on and ("|cff40ff40You're leveling " .. p .. ".|r Deposit keeps its mats in your bags and banks mats only your other professions use. Right-click to unmark it, so Deposit banks its mats too.")
 				or ("Using it marks " .. p .. " as the profession you're leveling: Deposit then keeps its mats and banks the rest."), 1, 1, 1, true)
@@ -990,7 +1037,7 @@ local function WithdrawButton(i)
 end
 
 local GROUPS = {
-	{ "now", "For your current step" }, { "craft", "To craft" }, { "sell", "To post on the AH" },
+	{ "now", "For your leveling steps" }, { "craft", "To craft" }, { "sell", "To post on the AH" },
 	{ "vendor", "To sell to a vendor" }, { "hold", "On hold" }, { "mail", "For your other characters" },
 	{ "keep", "Kept" }, { "bank", "Deposit will bank" },
 }
@@ -1008,6 +1055,7 @@ local function InfoText(reasons)
 		local names = {}
 		for p in pairs(focus) do table.insert(names, p) end
 		table.sort(names)
+		for k, p in ipairs(names) do names[k] = p .. " (" .. ns.StepsLabel(ns.StepsAhead(ns.charKey, p)) .. ")" end
 		table.insert(lines, "|cff40ff40Leveling: " .. table.concat(names, ", ") .. "|r")
 	elseif focus then
 		table.insert(lines, "|cffa0a0a0Not leveling anything: Deposit banks your profession mats. Right-click All to keep them all again.|r")
@@ -1047,10 +1095,17 @@ local function UpdateStatus()
 		b:SetText(p == "all" and "All" or p == "clear" and "|cffffd100Clear out|r" or (focus[p] and ("|cff40ff40" .. p .. "|r") or p))
 		if focus[p] then b:LockHighlight() else b:UnlockHighlight() end
 		b:Show()
+		if p == "all" or p == "clear" then b.stepper:Hide()
+		else
+			local n = ns.StepsAhead(ns.charKey, p)
+			b.stepper.text:SetText((n > 1 and "|cffffd100" or "|cffa0a0a0") .. ns.StepsLabel(n) .. "|r")
+			b.stepper.less:SetEnabled(n > 1) b.stepper.more:SetEnabled(n < ns.MAX_STEPS)
+			b.stepper:Show()
+		end
 	end
-	for i = #list + 1, #panel.wbtns do panel.wbtns[i]:Hide() end
+	for i = #list + 1, #panel.wbtns do panel.wbtns[i]:Hide() panel.wbtns[i].stepper:Hide() end
 	local rows = math.ceil(#list / COLS)
-	local h = 26 + panel.info:GetStringHeight() + 8 + 24 + 8 + 12 + 4 + rows * (BH + 4) + 6
+	local h = 26 + panel.info:GetStringHeight() + 8 + 24 + 8 + 12 + 4 + rows * CELL + 6
 	panel:SetHeight(math.floor(h + 0.5))
 end
 ns.UpdateBankPanel = UpdateStatus

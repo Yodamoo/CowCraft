@@ -633,6 +633,34 @@ function ns.KeepFilter(prof, steps, first, skill)
 	end
 end
 
+-- How many guide steps ahead each character works on, per profession (Bob 2026-12-09): the arrows in
+-- the AH "Buy missing mats" panel and under each bank Withdraw button set the same number. Withdraw,
+-- Deposit, the vendor reagent button and Buy all cover that many steps, starting with the current one.
+-- Mats of guide steps inside that range come out even when the recipe isn't learned yet (you're
+-- planning to train it). Stored per character: c.stepsAhead[prof] = 1..ns.MAX_STEPS.
+ns.MAX_STEPS = 10
+function ns.StepsAhead(key, prof)
+	local c = ns.db and ns.db.chars and ns.db.chars[key or ns.charKey]
+	local cp = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
+	local n = c and c.stepsAhead and c.stepsAhead[cp]
+	-- before 1.0.62 one number for the whole account (AH arrows only): it's the starting point
+	if not n then n = ns.db and ns.db.settings and ns.db.settings.buySteps or 1 end
+	return math.max(1, math.min(ns.MAX_STEPS, math.floor(tonumber(n) or 1)))
+end
+function ns.SetStepsAhead(key, prof, n)
+	local c = ns.db.chars[key or ns.charKey]
+	if not c then return end
+	local cp = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
+	c.stepsAhead = c.stepsAhead or {}
+	c.stepsAhead[cp] = math.max(1, math.min(ns.MAX_STEPS, math.floor(n)))
+	ns.cache = nil
+	if ns.StepsChanged then ns.StepsChanged() end
+end
+-- "current step" / "next 5 steps"
+function ns.StepsLabel(n)
+	return (n or 1) <= 1 and "current step" or ("next " .. n .. " steps")
+end
+
 local function BuildDemand()
 	local need = {}
 	for _, key in ipairs(ns.Chars()) do
@@ -643,6 +671,15 @@ local function BuildDemand()
 				local first = ns.StepIndex(g.steps, p.skill)
 				if first then
 					local keeps = ns.KeepFilter(prof, g.steps, first, p.skill)
+					local ahead = ns.StepsAhead(key, prof)
+					-- capped at the rank limit: nothing is "for now" until the next rank is trained, and with
+					-- more steps picked only when the character is old enough to train it
+					local capped = p.max and p.max < 300 and p.skill >= p.max
+					local gated = false
+					if capped then
+						local lvl = ns.RankLevel and ns.RankLevel(ns.CanonicalProf and ns.CanonicalProf(prof) or prof, p.max)
+						gated = lvl and c.level and c.level < lvl or false
+					end
 					for i = first, #g.steps do
 						local s = g.steps[i]
 						local left = ns.CraftsLeft(s, p.skill)
@@ -650,9 +687,9 @@ local function BuildDemand()
 							local amt = math.ceil(m[2] * left)
 							local e = need[m[1]] or { total = 0, uses = {} }
 							e.total = e.total + amt
-							-- capped at the rank limit: nothing is "for now" until the next rank is trained
-							local capped = p.max and p.max < 300 and p.skill >= p.max
-							table.insert(e.uses, { key = key, name = c.name, prof = prof, skill = p.skill, step = s, amount = amt, now = (i == first) and not capped })
+							-- soon: inside the steps you picked (the arrows), what Withdraw / Deposit / vendor follow
+							local soon = (i - first < ahead) and (not capped or (ahead > 1 and not gated))
+							table.insert(e.uses, { key = key, name = c.name, prof = prof, skill = p.skill, step = s, amount = amt, now = (i == first) and not capped, soon = soon })
 							need[m[1]] = e
 						end end
 					end
@@ -768,18 +805,18 @@ function ns.ExpandChains(need)
 					if crafts > 0 then
 						-- the character who would make it: the one using it if they have the profession,
 						-- else (you or) an alt who does (it's not "for now" then)
-						local key, name, prof, now = u.key, u.name, u.prof, u.now
+						local key, name, prof, now, soon = u.key, u.name, u.prof, u.now, u.soon
 						if not has(u.key, pr.prof) then
 							key = profChars[pr.prof][1]
 							local c = ns.db.chars[key]
-							name, prof, now = c and c.name or key, pr.prof, false
+							name, prof, now, soon = c and c.name or key, pr.prof, false, false
 						end
 						for _, m in ipairs(pr.mats) do
 							if m[1] ~= q.id then
 								local amt = crafts * m[2]
 								local f = need[m[1]] or { total = 0, uses = {} }
 								f.total = f.total + amt
-								table.insert(f.uses, { key = key, name = name, prof = prof, skill = u.skill, step = u.step, amount = amt, now = now, via = q.id })
+								table.insert(f.uses, { key = key, name = name, prof = prof, skill = u.skill, step = u.step, amount = amt, now = now, soon = soon, via = q.id })
 								need[m[1]] = f
 								table.insert(queue, { id = m[1], depth = q.depth + 1 })
 							end

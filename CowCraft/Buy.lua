@@ -136,15 +136,34 @@ end
 function ns.RouteText()
 	return (ns.db.settings.tierKeep == false) and "the route to 300" or "your leveling stock (this tier + next)"
 end
-function ns.StepsText(all)
-	if all == true then return ns.RouteText() end
-	if type(all) == "number" and all > 1 then return "your next " .. all .. " steps" end
-	return "your current steps"
+-- the professions the AH arrows change: the "For:" pick, else all of this character's crafting ones
+local function StepProfs()
+	local f = ns.BuyFocus and ns.BuyFocus()
+	local list = {}
+	for _, p in ipairs(ns.MyCraftProfs()) do if not f or f[p] then table.insert(list, p) end end
+	return list
+end
+-- how many steps "Buy" covers for those professions (the arrows; the bank's arrows set the same
+-- per-profession numbers). mixed = they differ.
+local function BuySteps()
+	local hi, lo
+	for _, p in ipairs(StepProfs()) do
+		local n = ns.StepsAhead(ns.charKey, p)
+		hi, lo = math.max(hi or n, n), math.min(lo or n, n)
+	end
+	return hi or 1, (hi or 1) ~= (lo or 1)
 end
 
--- how many steps "Buy" covers (the arrows in the AH panel), 1-10
-local MAX_STEPS = 10
-local function BuySteps() return math.max(1, math.min(MAX_STEPS, ns.db.settings.buySteps or 1)) end
+function ns.StepsText(all)
+	if all == true then return ns.RouteText() end
+	if type(all) == "number" then return "your " .. ns.StepsLabel(all) end
+	local n, mixed = BuySteps()
+	if not mixed then return "your " .. ns.StepsLabel(n) end
+	local parts = {}
+	for _, p in ipairs(StepProfs()) do table.insert(parts, p .. " " .. ns.StepsAhead(ns.charKey, p)) end
+	return "your picked steps (" .. table.concat(parts, ", ") .. ")"
+end
+local MAX_STEPS = ns.MAX_STEPS or 10
 
 -- missing mats for every crafting profession of this character: this step, the next few, or the route to 300.
 -- The same item for two professions counts once, at the larger amount (never buys too much).
@@ -619,8 +638,8 @@ local function Build(panel)
 	ui.info:SetJustifyH("LEFT")
 	-- [<] Next 2 steps [>]: the arrows pick how many steps the button buys for
 	ui.step = Btn(panel, "Current steps", 101,
-		"The mats this character is missing for its next steps in each crafting profession (the arrows pick how many, starting with the one it's on). You see the list and prices first.",
-		function() local n = BuySteps() ns.StartBuying(n > 1 and n or false) end)
+		"The mats this character is missing for the guide steps you picked in each crafting profession (the arrows pick how many, starting with the one it's on; the bank panel's arrows set the same numbers, per profession). You see the list and prices first.",
+		function() ns.StartBuying(false) end)
 	ui.step:SetPoint("TOPLEFT", 28, top - 62)
 	local function Arrow(dir)
 		local a = CreateFrame("Button", nil, panel)
@@ -629,13 +648,16 @@ local function Build(panel)
 		a:SetNormalTexture(tex .. "-Up") a:SetPushedTexture(tex .. "-Down") a:SetDisabledTexture(tex .. "-Disabled")
 		a:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
 		a:SetScript("OnClick", function()
-			ns.db.settings.buySteps = math.max(1, math.min(MAX_STEPS, BuySteps() + dir))
+			-- every profession it covers goes to the same number (so "For: all" lines them up)
+			local n = math.max(1, math.min(MAX_STEPS, BuySteps() + dir))
+			for _, p in ipairs(StepProfs()) do ns.SetStepsAhead(ns.charKey, p, n) end
 			Update()
 		end)
 		a:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:SetText(dir < 0 and "Fewer steps" or "More steps")
-			GameTooltip:AddLine("How many guide steps to buy mats for, from the one you're on (1-" .. MAX_STEPS .. ").", 1, 1, 1, true)
+			local which = table.concat(StepProfs(), ", ")
+			GameTooltip:AddLine("How many guide steps of " .. (which ~= "" and which or "your professions") .. " to work on, from the one you're on (1-" .. MAX_STEPS .. "). The same number is used by the bank's Withdraw and Deposit and the vendor reagent button, and shows under the bank's Withdraw buttons.", 1, 1, 1, true)
 			GameTooltip:Show()
 		end)
 		a:SetScript("OnLeave", GameTooltip_Hide)
@@ -681,17 +703,17 @@ Update = function()
 	if not q then
 		ui.go:Hide() ui.skip:Hide() ui.stop:Hide()
 		ui.step:Show() ui.route:Show() ui.less:Show() ui.more:Show()
-		local steps = BuySteps()
-		ui.step:SetText(steps == 1 and "Current step" or ("Next " .. steps .. " steps"))
+		local steps, mixed = BuySteps()
+		ui.step:SetText(mixed and "Picked steps" or (steps == 1 and "Current step" or ("Next " .. steps .. " steps")))
 		ui.less:SetEnabled(steps > 1) ui.more:SetEnabled(steps < MAX_STEPS)
-		local ok, now = pcall(ns.AHBuyList, steps > 1 and steps or false)
+		local ok, now = pcall(ns.AHBuyList, false)
 		local ok2, all = pcall(ns.AHBuyList, true)
 		Prune()
 		local waiting = #Pending()
 		if waiting > 0 then
 			ui.cap:SetText("|cffffd100" .. waiting .. " purchase" .. (waiting == 1 and " is" or "s are") .. " still in your mailbox: counted as yours, never bought again.|r")
 		end
-		local which = ns.StepsText(steps > 1 and steps or false):gsub("^your ", "")
+		local which = ns.StepsText(false):gsub("^your ", "")
 		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your " .. (ns.BuyFocus() and (ns.BuyProfLabel() .. " ") or "") .. which .. "|r" .. (ok2 and (", " .. #all .. " for " .. ns.RouteText()) or "") .. ".")
 			or (GOOD .. "You have the mats for your " .. which .. ".|r" .. ((ok2 and #all > 0) and (" " .. #all .. " missing for " .. ns.RouteText() .. ".") or "")))
 		return
@@ -754,3 +776,9 @@ local function OnEvent(_, event, a1, a2)
 end
 ev:SetScript("OnEvent", OnEvent)
 ns._BuyEvent = function(event, a1, a2) OnEvent(ev, event, a1, a2) end
+
+-- the step count changed (AH or bank arrows): both panels show the new number
+ns.StepsChanged = function()
+	if Update then pcall(Update) end
+	if ns.UpdateBankPanel then pcall(ns.UpdateBankPanel) end
+end

@@ -9,6 +9,7 @@ local function obj()
     if k=="GetWidth" then return function() return 610 end end
     if k=="GetStringHeight" then return function() return 12 end end
     if k=="GetStringWidth" then return function() return 50 end end
+    if k=="GetFrameLevel" then return function() return 1 end end
     if k=="IsShown" then return function(self) return self._shown end end
     if k=="Show" then return function(self) self._shown=true; if self._onshow then self._onshow() end end end
     if k=="Hide" then return function(self) self._shown=false end end
@@ -18,7 +19,8 @@ local function obj()
     return function() return obj() end end})
 end
 OUT = {}
-function CreateFrame() return obj() end
+FRAMES = {}
+function CreateFrame() local o = obj(); FRAMES[#FRAMES+1] = o; return o end
 UIParent = obj(); GameTooltip = obj(); ItemRefTooltip=obj()
 UISpecialFrames = {}; tinsert = table.insert; wipe = function(t) for k in pairs(t) do t[k]=nil end return t end
 C_Timer = { After=function(s,f) PENDING[#PENDING+1]=f end, NewTimer=function(s,f) PENDING[#PENDING+1]=f; return {Cancel=function() end} end }

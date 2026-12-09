@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.62
+
+The step count now works everywhere, not just for AH buying (Bob's idea). Each character picks it **per profession**, from the current step up to the next 10.
+
+- **Bank:** every profession's Withdraw button has a little **[<] next 5 steps [>]** under it. It's the same number as the arrows in the AH "Buy missing mats" panel, so turning Alchemy up to 5 at the auction house shows 5 at the bank too, and the other way round.
+- **Withdraw** takes out the mats for all those steps, **including steps whose recipe you haven't learned yet**. Picking 5 steps means you're going to train them. Craft-to-sell tips still only use recipes you know. The Withdraw window title says how many steps it covers, like "Withdraw for Alchemy, next 5 steps".
+- **Deposit** keeps those same steps' mats in your bags, so it no longer banks the herbs you just bought or withdrew for steps 2 to 5.
+- **Vendor reagent button** buys vials and thread for those steps too, still only as many as the herbs and other mats you own can use.
+- **AH panel:** the arrows change the profession shown on the "For:" button. With "For: all", they set all of this character's crafting professions to the same number, and the button says "Picked steps" when they differ. Each character has its own numbers. Your old AH setting is where everyone starts.
+- **Overview and Guide:** "Missing for the steps you're working on" follows the count. The guide's Auctionator button is now "Shop: my steps". The AH price scan also covers the mats of those steps.
+- If a profession is at its rank cap and the character isn't high enough level to train the next rank yet, nothing beyond the cap comes out of the bank.
+- Leveling stock rules (this tier and the next, about 75 skill points) still decide what counts at all, so 10 steps never pulls mats that would end up on the sell list.
+
+Cross-checked: Mail mats is unchanged. It already protects your whole leveling stock, which is wider than 10 steps, so nothing you bought or withdrew ahead gets mailed away. Posting and the Sell tab never sell leveling stock. Friends' shared needs are unchanged. Clear out is unchanged (it keeps everything this character needs). New test t76 covers Withdraw/Deposit/AH buy at 1 and 3 steps, per-profession and per-character numbers, the 1 to 10 limit, the old setting as the start, the rank cap with low and high character level, and the bank panel and AH sync. t72 to t75 still pass.
+
 ## 1.0.61
 
 Fix: the AH "Buy missing mats" button no longer re-buys mats you already bought (Bob's Khadgar's Whisker / Goldthorn report), and it now says exactly what it will buy.

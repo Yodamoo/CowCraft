@@ -637,11 +637,12 @@ local function ReagentNeed(prof)
 			else used[m[1]] = (used[m[1]] or 0) + m[2] * crafts end
 		end
 	end
-	-- leveling: the current step's crafts left, capped by the main mats you have
+	-- leveling: the crafts left in the steps you picked (the step arrows; learned or not yet), capped by
+	-- the main mats you have
 	local steps = {}
 	for id, n in pairs(a.need) do
 		for _, u in ipairs(n.uses) do
-			if u.now and u.key == ns.charKey and (not prof or u.prof == prof) and ns.KnowsRecipe(u.key, u.prof, u.step) ~= false then
+			if u.soon and not u.via and u.key == ns.charKey and (not prof or u.prof == prof) then
 				for _, m in ipairs(u.step.mats or {}) do
 					if m[1] == id and m[2] > 0 then
 						local left = math.ceil(u.amount / m[2])
@@ -771,7 +772,7 @@ function ns.BuyReagents(prof)
 	ns.Dialog({
 		icon = "Interface\\Icons\\INV_Misc_Bag_09",
 		title = "Buy vendor reagents",
-		sub = "Just enough for your current steps and suggested crafts, minus what you already have.",
+		sub = "Just enough for your leveling steps (" .. ((prof and ns.StepsLabel(ns.StepsAhead(ns.charKey, prof))) or "the steps you picked") .. ") and suggested crafts, minus what you already have.",
 		cols = { { "Item", 240 }, { "Amount", 70, "RIGHT" }, { "Cost", 100, "RIGHT" } },
 		rows = rows,
 		foot = "Total: " .. ns.Money(total) .. "   |cffa0a0a0(you have " .. ns.Money(money) .. ")|r",

@@ -79,7 +79,9 @@ function ns.Dialog(t)
 	dlg.sub:SetText(t.sub or "")
 	local W = 0
 	for _, c in ipairs(t.cols) do W = W + c[2] end
-	local AW = t.rowAction and 26 or 0
+	local hasAct = t.rowAction
+	for _, r in ipairs(t.rows or {}) do if r.action then hasAct = true break end end
+	local AW = hasAct and 26 or 0
 	W = W + AW
 	local width = W + 60
 	dlg:SetWidth(width)
@@ -152,18 +154,19 @@ function ns.Dialog(t)
 			cx = cx + c[2]
 		end
 		for j = #t.cols + 1, #row.cells do row.cells[j]:Hide() end
-		if t.rowAction and not r.noAction then
+		local act = r.action or (not r.noAction and t.rowAction)
+		if act then
 			if not row.act then
 				row.act = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
 				row.act:SetSize(22, ROW_H - 2)
 				row.act:SetPoint("RIGHT", 0, 0)
 				row.act:SetScript("OnLeave", function() GameTooltip:Hide() end)
 			end
-			row.act:SetText(t.rowAction.text or "x")
-			row.act:SetScript("OnClick", function() t.rowAction.fn(r) end)
+			row.act:SetText(act.text or "x")
+			row.act:SetScript("OnClick", function() act.fn(r) end)
 			row.act:SetScript("OnEnter", function(self)
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:SetText(t.rowAction.tip or "", 1, 1, 1, 1, true)
+				GameTooltip:SetText(act.tip or "", 1, 1, 1, 1, true)
 				GameTooltip:Show()
 			end)
 			row.act:Show()

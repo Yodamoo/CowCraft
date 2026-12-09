@@ -36,23 +36,67 @@ function ns.OwnPrice(id)
 	return p.m, time() - (p.t or 0), p
 end
 
+-- ---------------------------------------------------------------------------
+-- Auctionator's scans. CowCraft listens to Auctionator's own full / incremental scans: it shows
+-- their progress, notes when one finishes, and then uses (and shares) those prices.
+-- ---------------------------------------------------------------------------
+
+local atr = { running = false, pct = 0 }
+local function AtrAPI()
+	local A = Auctionator and Auctionator.API and Auctionator.API.v1
+	if A and A.GetAuctionPriceByItemID then return A end
+end
+ns.AuctionatorAPI = AtrAPI
+local function AtrDay0() return (Auctionator and Auctionator.Constants and Auctionator.Constants.SCAN_DAY_0) or time({ year = 2020, month = 1, day = 1, hour = 0 }) end
+local function AtrDay(t) return math.floor((t - AtrDay0()) / 86400) end
+
+-- when Auctionator last scanned the whole auction house on this realm: when CowCraft saw a scan
+-- finish, or Auctionator's own start time of its last scan (when it finished while CowCraft wasn't
+-- listening). nil = never.
+local function AtrScanTime()
+	if not AtrAPI() then return nil end
+	local done = ns.db and ns.db.atrScan and ns.db.atrScan[RealmKey()]
+	local sv = (Auctionator and Auctionator.SavedState) or AUCTIONATOR_SAVEDVARS
+	local started = sv and math.max(sv.TimeOfLastBrowseScan or 0, sv.TimeOfLastReplicateScan or 0) or 0
+	-- a scan that's running now (or was stopped) only counts once it finishes
+	if atr.running or (done and done >= started - 60) then return done end
+	if started > 0 then return math.max(done or 0, started) end
+	return done
+end
+ns.AuctionatorScanTime = AtrScanTime
+function ns.AuctionatorScanning() return atr.running, atr.pct end
+
+-- Auctionator's price: copper and its age in seconds. Auctionator only keeps the day it last saw
+-- an item, so a price from today is as old as its last scan.
+function ns.AuctionatorPrice(id)
+	local A = AtrAPI()
+	if not A then return nil end
+	local ok, p = pcall(A.GetAuctionPriceByItemID, ADDON, id)
+	if not ok or type(p) ~= "number" or p <= 0 then return nil end
+	local okA, days = pcall(A.GetAuctionAgeByItemID or function() end, ADDON, id)
+	days = (okA and type(days) == "number" and days >= 0) and days or 30
+	local now = time()
+	local today = AtrDay(now)
+	local st = AtrScanTime()
+	if days == 0 and st and AtrDay(st) == today then return p, now - st end
+	-- otherwise: since the start of the day it was seen
+	return p, now - ((today - days) * 86400 + AtrDay0())
+end
+
 -- Auctionator's price age in days (0 = today), only when it is the price source in use (no TSM)
 local function AuctionatorAge(id)
 	if TSM_API and TSM_API.GetCustomPriceValue then return nil end
-	local api = Auctionator and Auctionator.API and Auctionator.API.v1
-	if not (api and api.GetAuctionAgeByItemID) then return nil end
-	local ok, days = pcall(api.GetAuctionAgeByItemID, ADDON, id)
+	local A = AtrAPI()
+	if not (A and A.GetAuctionAgeByItemID) then return nil end
+	local ok, days = pcall(A.GetAuctionAgeByItemID, ADDON, id)
 	if ok and type(days) == "number" then return days end
 end
 ns.AuctionatorAge = AuctionatorAge
 
--- true when our own scan priced this item in the last 2 days, or (without TSM) Auctionator did
+-- true when the price in use is under 2 days old (your scan, a guildmate's or Auctionator's)
 function ns.PriceFresh(id)
-	local _, age = ns.OwnPrice(id)
-	if age ~= nil and age < 48 * 3600 then return true end
-	if ns.SharedPrice and ns.SharedPrice(id) then return true end
-	local days = AuctionatorAge(id)
-	return days ~= nil and days <= 1
+	local from, age = ns.PriceFrom(id)
+	return (from == "own" or from == "shared" or from == "auctionator") and age ~= nil and age < 48 * 3600
 end
 
 -- ---------------------------------------------------------------------------
@@ -162,6 +206,7 @@ local scan          -- running scan: { list, i, scope, started, got, none, skipp
 local panel
 local ahOpen = false
 local UpdatePanel   -- forward
+local HookAuctionator   -- forward
 
 local function AH() return C_AuctionHouse end
 
@@ -221,6 +266,13 @@ local function Send()
 	if not scan then return end
 	local A = AH()
 	if not ahOpen or not A then return Finish("auction house closed:") end
+	-- Auctionator is scanning: wait for it (its searches and ours would get in each other's way)
+	if atr.running then
+		scan.paused = true
+		C_Timer.After(1, Send)
+		return
+	end
+	scan.paused = nil
 	if A.IsThrottledMessageSystemReady and not A.IsThrottledMessageSystemReady() then
 		C_Timer.After(0.25, Send)
 		return
@@ -292,35 +344,22 @@ end
 -- minutes after which a stored price is due for a rescan (/cc scanage)
 local function MaxAge() return (ns.db.settings.scanAge or 60) * 60 end
 
--- Where the price CowCraft uses for an item comes from (the same order as ns.Price): "own",
--- "shared", "tsm", "auctionator" or nil; its age in seconds (Auctionator only knows the day, so
--- whole days: 0 = today; TSM: nil) and who shared it.
-local function PriceFrom(id)
-	if ns.Price then ns.Price(id) end
-	local now = time()
-	local days = AuctionatorAge(id)
-	if ns.scanOverruled and ns.scanOverruled[id] and days then return "auctionator", days * 86400 end
-	if ns.SharedPrice then
-		local sp, from, sage = ns.SharedPrice(id)
-		if sp then return "shared", sage, from end
-	end
-	local p = Store()[id]
-	local own = p and p.m and p.t and now - p.t
-	if own and own < 48 * 3600 then return "own", own end
-	if TSM_API and TSM_API.GetCustomPriceValue then return own and "own" or nil, own end
-	if days then return "auctionator", days * 86400 end
-	if own then return "own", own end
-end
-ns.PriceFrom = PriceFrom
+local function PriceFrom(id) return ns.PriceFrom(id) end
 
--- Split a scan list into items due for a rescan and items with a fresh price: scanned (by you or a
--- guildmate) within the rescan age, or in Auctionator's scan today, so a full Auctionator scan
--- already counts and isn't repeated.
+-- Split a scan list into items due for a rescan and items with a fresh price: priced (by you, a
+-- guildmate or Auctionator) within the rescan age, or scanned by you with nothing listed. After
+-- Auctionator finished a scan of the whole AH within the rescan age, nothing is due: what it
+-- didn't see isn't listed.
 local function Due(list)
 	local due, fresh = {}, 0
+	local now, P, max = time(), Store(), MaxAge()
+	local done = ns.db.atrScan and ns.db.atrScan[RealmKey()]
+	local whole = AtrAPI() and not atr.running and done and now - done < max
 	for _, id in ipairs(list) do
 		local from, age = PriceFrom(id)
-		local ok = (from == "own" or from == "shared") and age < MaxAge() or (from == "auctionator" and age == 0)
+		local p = P[id]
+		local ok = whole or ((from == "own" or from == "shared" or from == "auctionator") and age and age < max)
+			or (p and p.t and now - p.t < max)
 		if ok then fresh = fresh + 1 else table.insert(due, id) end
 	end
 	return due, fresh
@@ -370,7 +409,7 @@ local function Freshness(list)
 			have = have + 1
 			local b = by[from] or { n = 0, oldest = 0, names = {} }
 			by[from] = b
-			b.n, b.oldest = b.n + 1, math.max(b.oldest, age)
+			b.n, b.oldest = b.n + 1, math.max(b.oldest, age or 0)
 			if who then b.names[who] = true end
 		end
 	end
@@ -404,7 +443,7 @@ end
 
 local function BuildPanel()
 	panel = CreateFrame("Frame", "CowCraftAHPanel", UIParent, "BackdropTemplate")
-	panel:SetSize(300, 146)
+	panel:SetSize(300, 158)
 	local pos = ns.db.settings.ahPanel
 	if pos then
 		panel:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
@@ -445,7 +484,7 @@ local function BuildPanel()
 	panel.mine = Button(panel, "Scan my professions", 280,
 		"Looks up the reagents and products of crafts this character can do now or within 50 skill points (known recipes, ones to learn soon, upcoming guide steps), plus its spare items on the Sell tab. Items scanned in the last hour are skipped (/cc scanage). Nothing else on the auction house.",
 		function() ns.StartScan("mine", IsShiftKeyDown and IsShiftKeyDown()) end)
-	panel.mine:SetPoint("TOPLEFT", 10, -62)
+	panel.mine:SetPoint("TOPLEFT", 10, -74)
 	panel.all = Button(panel, "Scan all my professions", 280,
 		"Same, for every profession on all your characters (each at its own skill level). Takes longer: good for when you go AFK. Keep the auction house open.",
 		function() ns.StartScan("all", IsShiftKeyDown and IsShiftKeyDown()) end)
@@ -453,7 +492,7 @@ local function BuildPanel()
 
 	local bar = CreateFrame("StatusBar", nil, panel)
 	bar:SetSize(200, 16)
-	bar:SetPoint("TOPLEFT", 10, -62)
+	bar:SetPoint("TOPLEFT", 10, -74)
 	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
 	bar:SetStatusBarColor(0.2, 0.7, 0.2)
 	bar:SetMinMaxValues(0, 1)
@@ -472,7 +511,7 @@ local function BuildPanel()
 
 	local auto = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
 	auto:SetSize(20, 20)
-	auto:SetPoint("TOPLEFT", 8, -118)
+	auto:SetPoint("TOPLEFT", 8, -130)
 	auto:SetChecked(ns.db.settings.autoScan and true or false)
 	auto:SetScript("OnClick", function(self) ns.db.settings.autoScan = self:GetChecked() and true or nil end)
 	local at = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -488,7 +527,7 @@ local function BuildPanel()
 	auto:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	local force = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
 	force:SetSize(20, 20)
-	force:SetPoint("TOPLEFT", 150, -118)
+	force:SetPoint("TOPLEFT", 150, -130)
 	force:SetChecked(ns.db.settings.scanForce and true or false)
 	force:SetScript("OnClick", function(self) ns.db.settings.scanForce = self:GetChecked() and true or nil UpdatePanel() end)
 	force:SetScript("OnEnter", function(self)
@@ -510,9 +549,22 @@ function ns.EnsureAHPanel() if not panel then BuildPanel() end return panel end
 
 UpdatePanel = function()
 	if not panel or not panel:IsShown() then return end
-	if scan then
+	if scan or atr.running then
 		panel.mine:Hide() panel.all:Hide()
-		panel.bar:Show() panel.cancel:Show() panel.now:Show()
+		panel.bar:Show() panel.now:Show()
+		if scan then panel.cancel:Show() else panel.cancel:Hide() end
+	end
+	if atr.running then
+		-- Auctionator's own scan: its progress; CowCraft's scan (if any) waits for it
+		local pct = math.min(math.max(atr.pct or 0, 0), 1)
+		panel.bar:SetStatusBarColor(0.25, 0.5, 0.9)
+		panel.bar:SetValue(pct)
+		panel.bar.text:SetText(("Auctionator %d%%"):format(math.floor(pct * 100)))
+		panel.now:SetText(scan and (DIM .. ("CowCraft's scan waits for it (%d / %d done).|r"):format(math.max(scan.i - 1, 0), #scan.list))
+			or (DIM .. "CowCraft uses its prices when it's done.|r"))
+		panel.info:SetText(GOOD .. "Auctionator is scanning the auction house.|r Keep it open.")
+	elseif scan then
+		panel.bar:SetStatusBarColor(0.2, 0.7, 0.2)
 		local n = #scan.list
 		panel.bar:SetValue(n > 0 and scan.i / n or 0)
 		panel.bar.text:SetText(("%d%%  (%d / %d)"):format(n > 0 and math.floor(scan.i / n * 100) or 0, scan.i, n))
@@ -537,31 +589,31 @@ UpdatePanel = function()
 		end
 		panel.mine:SetText(label("Scan mine", mine))
 		panel.all:SetText(label("Scan all", all))
+		local function Age(sec) return ((sec or 0) < 12 * 3600 and GOOD or BAD) .. AgoText(sec or 0) .. "|r" end
+		-- is Auctionator there, and when did it last scan the whole AH?
+		local st = AtrScanTime()
+		local atrTxt = not AtrAPI() and (BAD .. "Auctionator not loaded|r")
+			or st and ("Auctionator scan " .. Age(time() - st))
+			or (BAD .. "no Auctionator scan yet|r")
 		local have, by = Freshness(mine)
 		local txt
 		if #mine == 0 then
 			txt = DIM .. "Open your profession windows once so I know what to scan.|r"
 		elseif have == 0 then
-			txt = "No prices yet for " .. table.concat(profs, ", ") .. "."
+			txt = "No prices yet. " .. atrTxt .. "."
 		else
-			-- oldest price from each source, colored by freshness
-			local function Age(b, days)
-				if days then
-					local d = math.floor(b.oldest / 86400)
-					return (d == 0 and (GOOD .. "today") or d == 1 and "yesterday" or (BAD .. d .. "d")) .. "|r"
-				end
-				return (b.oldest < 12 * 3600 and GOOD or BAD) .. AgoText(b.oldest) .. "|r"
-			end
+			-- oldest price from each source, colored by freshness, and who shared them
 			local parts = {}
-			if by.own then table.insert(parts, by.own.n .. " yours " .. Age(by.own)) end
+			if by.auctionator then table.insert(parts, by.auctionator.n .. " Auctionator " .. Age(by.auctionator.oldest)) end
+			if by.own then table.insert(parts, by.own.n .. " your scan " .. Age(by.own.oldest)) end
 			if by.shared then
 				local names = {}
 				for k in pairs(by.shared.names) do table.insert(names, k) end
 				table.sort(names)
-				table.insert(parts, by.shared.n .. " " .. table.concat(names, "/") .. " " .. Age(by.shared))
+				table.insert(parts, by.shared.n .. " from " .. table.concat(names, "/") .. " " .. Age(by.shared.oldest))
 			end
-			if by.auctionator then table.insert(parts, by.auctionator.n .. " Auctionator " .. Age(by.auctionator, true)) end
-			txt = ("Prices for %d of %d items (%s).\n%s"):format(have, #mine, table.concat(profs, ", "), table.concat(parts, DIM .. " · |r"))
+			if by.tsm then table.insert(parts, by.tsm.n .. " TSM") end
+			txt = ("%d of %d priced · %s\n%s"):format(have, #mine, atrTxt, table.concat(parts, DIM .. " · |r"))
 		end
 		panel.info:SetText(txt)
 	end
@@ -582,6 +634,7 @@ end
 local function OnEvent(_, event, arg)
 	if event == "AUCTION_HOUSE_SHOW" then
 		ahOpen = true
+		HookAuctionator()
 		if not panel then BuildPanel() end
 		ns.AttachTo(panel, AuctionHouseFrame)
 		ns.DockPanel(panel, AuctionHouseFrame)
@@ -603,6 +656,53 @@ ev:SetScript("OnEvent", OnEvent)
 
 -- for the test harness
 ns._ScanEvent = function(event, arg) OnEvent(ev, event, arg) end
+
+-- Auctionator's scan events: progress for the panel; when one finishes, its prices are used
+-- (and shared) right away
+local atrListener = {}
+local atrEvents = {}
+function atrListener:ReceiveEvent(event, data)
+	local kind = atrEvents[event]
+	if kind == "start" then
+		atr.running, atr.pct = true, 0
+	elseif kind == "progress" then
+		atr.running, atr.pct = true, tonumber(data) or atr.pct
+	elseif kind == "done" then
+		local was = atr.running
+		atr.running, atr.pct = false, 1
+		ns.db.atrScan = ns.db.atrScan or {}
+		ns.db.atrScan[RealmKey()] = time()
+		ns.ClearPrices()
+		ns.cache = nil
+		if ns.Changed then ns.Changed() end
+		if was then ns.say("Auctionator's scan is done: CowCraft is using its prices.") end
+		if ns._OfferAll then ns._OfferAll() end
+	elseif kind == "failed" then
+		atr.running = false
+	end
+	if UpdatePanel then UpdatePanel() end
+end
+HookAuctionator = function()
+	if atrListener.hooked then return end
+	local bus = Auctionator and Auctionator.EventBus
+	if not (bus and bus.Register) then return end
+	for _, E in pairs({ Auctionator.IncrementalScan and Auctionator.IncrementalScan.Events or {}, Auctionator.FullScan and Auctionator.FullScan.Events or {} }) do
+		if E.ScanStart then atrEvents[E.ScanStart] = "start" end
+		if E.ScanProgress then atrEvents[E.ScanProgress] = "progress" end
+		if E.ScanFailed then atrEvents[E.ScanFailed] = "failed" end
+	end
+	-- incremental: prices are in once PricesProcessed fires; full scan: ScanComplete comes after
+	local inc, full = Auctionator.IncrementalScan and Auctionator.IncrementalScan.Events, Auctionator.FullScan and Auctionator.FullScan.Events
+	if inc then atrEvents[inc.PricesProcessed or inc.ScanComplete or ""] = "done" end
+	if full and full.ScanComplete then atrEvents[full.ScanComplete] = "done" end
+	atrEvents[""] = nil
+	local names = {}
+	for e in pairs(atrEvents) do table.insert(names, e) end
+	if #names == 0 then return end
+	if pcall(bus.Register, bus, atrListener, names) then atrListener.hooked = true end
+end
+ns._HookAuctionator = HookAuctionator
+ns._AtrEvent = function(event, data) atrListener:ReceiveEvent(event, data) end
 
 -- ---------------------------------------------------------------------------
 -- Shared prices: CowCraft users in your guild (and group, or a friend you name) share their latest
@@ -637,7 +737,19 @@ local function N36(s) return s and tonumber(s, 36) end
 local function NewestAge()
 	local newest
 	for _, p in pairs(Store()) do if p.t and (not newest or p.t > newest) then newest = p.t end end
+	local st = AtrScanTime()
+	if st and (not newest or st > newest) then newest = st end
 	return newest and math.floor((time() - newest) / 60)
+end
+
+-- your own newest price for an item: your scan or your Auctionator's, whichever is newer. Never a
+-- price someone shared with you (those aren't passed on). price, seconds ago, qty
+local function MinePrice(id)
+	local m, age, p = ns.OwnPrice(id)
+	if m and m <= 0 then m = nil end
+	local ap, aage = ns.AuctionatorPrice(id)
+	if ap and (not m or aage < age) then return ap, aage, 0 end
+	if m then return m, age, p and p.q or 0 end
 end
 
 -- one message a second (well under the addon-message limits)
@@ -679,11 +791,17 @@ end
 local function Serve(sender, sinceMin)
 	if sh.served[sender] and GetTime() - sh.served[sender] < 600 then return end
 	sh.served[sender] = GetTime()
-	local now, list = time(), {}
-	for id, p in pairs(Store()) do
-		local age = p.t and (now - p.t) or math.huge
-		if p.m and p.m > 0 and age < SHARE_FRESH and (not sinceMin or age < sinceMin * 60) then
-			table.insert(list, { id = id, m = p.m, q = p.q or 0, age = math.floor(age / 60) })
+	local list, ids = {}, {}
+	for id in pairs(Store()) do ids[id] = true end
+	-- Auctionator's prices for everything any of your characters' professions use
+	if AtrAPI() then
+		local ok, all = pcall(ns.ScanList, "all")
+		for _, id in ipairs(ok and all or {}) do ids[id] = true end
+	end
+	for id in pairs(ids) do
+		local m, age, q = MinePrice(id)
+		if m and age < SHARE_FRESH and (not sinceMin or age < sinceMin * 60) then
+			table.insert(list, { id = id, m = m, q = q or 0, age = math.floor(age / 60) })
 		end
 	end
 	table.sort(list, function(x, y) return x.age < y.age end)
@@ -844,6 +962,7 @@ sev:RegisterEvent("GROUP_JOINED")
 sev:RegisterEvent("CHAT_MSG_ADDON")
 local function OnShareEvent(_, event, a1, a2, a3, a4)
 	if event == "PLAYER_LOGIN" then
+		HookAuctionator()
 		if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(SPREFIX) end
 		C_Timer.After(20, OfferAll)
 	elseif event == "GROUP_JOINED" then

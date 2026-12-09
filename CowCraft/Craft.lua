@@ -306,13 +306,12 @@ local function AgeText(sec)
 end
 
 local function PriceLine(id)
-	local _, age
-	if ns.TrustedOwn then _, age = ns.TrustedOwn(id) end
-	if age and age < 48 * 3600 then return "scanned " .. AgeText(age) end
-	local days = ns.AuctionatorAge and ns.AuctionatorAge(id)
-	if days then return "from Auctionator, " .. (days == 0 and "today" or days == 1 and "yesterday" or (days .. " days ago")) end
-	if age then return "scanned " .. AgeText(age) end
-	return ns.PriceSourceName and ns.PriceSourceName() and ("from " .. ns.PriceSourceName()) or "no price yet"
+	local from, age, who = ns.PriceFrom(id)
+	if from == "own" then return "your scan, " .. AgeText(age) end
+	if from == "shared" then return "from " .. who .. "'s scan, " .. AgeText(age) end
+	if from == "auctionator" then return "from Auctionator, " .. AgeText(age) end
+	if from == "tsm" then return "from TSM" end
+	return "no price yet"
 end
 
 -- full details for a crafting-panel row (the row text can be cut short)

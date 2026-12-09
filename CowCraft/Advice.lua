@@ -7,7 +7,6 @@ local ADDON, ns = ...
 -- Prices: TSM first, then Auctionator. Copper values or nil.
 -- ---------------------------------------------------------------------------
 
--- Own scans (Scan.lua) newer than 2 days win; then TSM, then Auctionator, then older own scans.
 function ns.PriceSourceName()
 	if TSM_API and TSM_API.GetCustomPriceValue then return "TSM" end
 	if Auctionator and Auctionator.API and Auctionator.API.v1 then return "Auctionator" end
@@ -47,43 +46,56 @@ function ns.IsCommodity(id)
 	return not (classID == 2 or classID == 4)   -- weapons and armour are single items
 end
 function ns.AHSorts(id) return ns.IsCommodity(id) and COMMODITY_SORTS or ITEM_SORTS end
+-- The newest of: your own scan, a guildmate's shared scan, and Auctionator's scan (its own full or
+-- incremental scan, timed by ns.AuctionatorPrice), when under 2 days old. Then TSM, then any
+-- Auctionator price, then an older own scan. ns.PriceFrom(id) says which one was used.
+local priceSrc = {}
+local FRESH = 48 * 3600
 function ns.Price(id)
 	if not id then return nil end
 	local c = priceCache[id]
 	if c ~= nil then return c or nil end
-	local v
+	local v, from, t, who
+	local now = time()
 	local own, age = nil, nil
 	if ns.OwnPrice then own, age = ns.OwnPrice(id) end
-	if own and own > 0 and age < 48 * 3600 then v = own end
+	if own and own > 0 and age < FRESH then v, from, t = own, "own", now - age end
 	-- a guildmate's newer scan (Scan.lua: shared prices) beats your own older one
 	if ns.SharedPrice then
-		local sp = ns.SharedPrice(id)
-		if sp then v = sp end
+		local sp, sfrom, sage = ns.SharedPrice(id)
+		if sp and (not t or now - sage > t) then v, from, t, who = sp, "shared", now - sage, sfrom end
 	end
+	-- Auctionator's scan, when it's the newest
+	local ap, aage
+	if ns.AuctionatorPrice then ap, aage = ns.AuctionatorPrice(id) end
+	if ap and aage < FRESH and (not t or now - aage > t) then v, from, t, who = ap, "auctionator", now - aage, nil end
 	-- sanity check: a fresh Auctionator price far below our own scan means our scan misread the
 	-- listings (older versions sorted gear searches wrong); trust Auctionator then
-	if v and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
-		local ok, ap = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, id)
-		local okAge, days = pcall(Auctionator.API.v1.GetAuctionAgeByItemID or function() end, ADDON, id)
-		if ok and type(ap) == "number" and ap > 0 and okAge and type(days) == "number" and days <= 1 and v > ap * 2 then
-			v = ap
-			ns.scanOverruled[id] = true
-		end
+	if v and from ~= "auctionator" and ap and aage <= 86400 and v > ap * 2 then
+		v, from, t, who = ap, "auctionator", now - aage, nil
+		ns.scanOverruled[id] = true
 	end
 	if not v and TSM_API and TSM_API.GetCustomPriceValue then
 		local ok, val = pcall(TSM_API.GetCustomPriceValue, ns.db.settings.priceSource, "i:" .. id)
-		if ok and type(val) == "number" and val > 0 then v = val end
+		if ok and type(val) == "number" and val > 0 then v, from = val, "tsm" end
 	end
-	if not v and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
-		local ok, val = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, id)
-		if ok and type(val) == "number" and val > 0 then v = val end
-	end
-	if not v and own and own > 0 then v = own end
+	if not v and ap then v, from, t = ap, "auctionator", now - aage end
+	if not v and own and own > 0 then v, from, t = own, "own", now - age end
 	priceCache[id] = v or false
+	priceSrc[id] = v and { from, t and (now - t), who } or false
 	return v
 end
 
-function ns.ClearPrices() wipe(priceCache) wipe(demandCache) wipe(ns.scanOverruled) end
+-- where ns.Price got its price: "own", "shared", "auctionator", "tsm" or nil; age in seconds
+-- (nil for TSM); who shared it
+function ns.PriceFrom(id)
+	if priceSrc[id] == nil then ns.Price(id) end
+	local s = priceSrc[id]
+	if not s then return nil end
+	return s[1], s[2], s[3]
+end
+
+function ns.ClearPrices() wipe(priceCache) wipe(priceSrc) wipe(demandCache) wipe(ns.scanOverruled) end
 
 -- How well an item actually sells, from TSM (nil when TSM has nothing):
 --   rate    = region sale rate (share of auctions that sell, 0-1)
@@ -299,7 +311,22 @@ ns.DRINK_TIERS = {
 	{ 8766, 45 },  -- Morning Glory Dew
 }
 local NO_MANA = { WARRIOR = true, ROGUE = true }
+-- fishing lures and bait: a fisher keeps them in bags (never deposited, sold or mailed)
+ns.FISHING_LURES = {
+	[6529] = true, [6530] = true, [6532] = true, [6533] = true,   -- Shiny Bauble, Nightcrawlers, Bright Baubles, Aquadynamic Fish Attractor
+	[6811] = true, [7307] = true,                                 -- Aquadynamic Fish Lens, Flesh Eating Worm
+}
+function ns.KeepLure(id, key)
+	if not ns.FISHING_LURES[id] then return false end
+	local c = ns.db and ns.db.chars[key or ns.charKey]
+	for p in pairs(c and c.profs or {}) do
+		if (ns.CanonicalProf and ns.CanonicalProf(p) or p) == "Fishing" then return true end
+	end
+	return false
+end
+-- your drinks and, for a fisher, lures: they stay in your bags
 function ns.KeepDrink(id, key)
+	if ns.KeepLure(id, key) then return true end
 	local c = ns.db and ns.db.chars[key or ns.charKey]
 	if not c or NO_MANA[c.class or ""] then return false end
 	local lvl = c.level or 0
@@ -730,30 +757,31 @@ end
 
 -- Material chains: what a needed material is made from (ore -> bar -> bronze, cloth -> bolt,
 -- hide -> cured hide, light -> medium -> heavy leather). Used only when one of your characters
--- has the profession that makes it; recipes your characters have recorded are added too.
+-- has the profession that makes it; recipes your characters have recorded are added too. The last
+-- number is the skill it takes (shopping only offers what the character can make now).
 ns.CHAINS = {
-	[2840] = { "Mining", 1, { { 2770, 1 } } },             -- Copper Bar <- Copper Ore
-	[3576] = { "Mining", 1, { { 2771, 1 } } },             -- Tin Bar <- Tin Ore
-	[2841] = { "Mining", 2, { { 2840, 1 }, { 3576, 1 } } }, -- Bronze Bar (2) <- Copper Bar + Tin Bar
-	[2842] = { "Mining", 1, { { 2775, 1 } } },             -- Silver Bar
-	[3575] = { "Mining", 1, { { 2772, 1 } } },             -- Iron Bar
-	[3577] = { "Mining", 1, { { 2776, 1 } } },             -- Gold Bar
-	[3859] = { "Mining", 1, { { 3575, 1 }, { 3857, 1 } } }, -- Steel Bar <- Iron Bar + Coal
-	[3860] = { "Mining", 1, { { 3858, 1 } } },             -- Mithril Bar
-	[6037] = { "Mining", 1, { { 7911, 1 } } },             -- Truesilver Bar
-	[12359] = { "Mining", 1, { { 10620, 1 } } },           -- Thorium Bar
-	[2996] = { "Tailoring", 1, { { 2589, 2 } } },          -- Bolt of Linen Cloth
-	[2997] = { "Tailoring", 1, { { 2592, 3 } } },          -- Bolt of Woolen Cloth
-	[4305] = { "Tailoring", 1, { { 4306, 4 } } },          -- Bolt of Silk Cloth
-	[4339] = { "Tailoring", 1, { { 4338, 5 } } },          -- Bolt of Mageweave
-	[14048] = { "Tailoring", 1, { { 14047, 5 } } },        -- Bolt of Runecloth
-	[2318] = { "Leatherworking", 1, { { 2934, 3 } } },     -- Light Leather <- Ruined Leather Scraps
-	[2319] = { "Leatherworking", 1, { { 2318, 4 } } },     -- Medium Leather <- Light Leather
-	[4234] = { "Leatherworking", 1, { { 2319, 5 } } },     -- Heavy Leather <- Medium Leather
-	[4231] = { "Leatherworking", 1, { { 783, 1 }, { 4289, 1 } } },  -- Cured Light Hide
-	[4233] = { "Leatherworking", 1, { { 4232, 1 }, { 4289, 1 } } }, -- Cured Medium Hide
-	[4236] = { "Leatherworking", 1, { { 4235, 1 }, { 4289, 1 } } }, -- Cured Heavy Hide
-	[8172] = { "Leatherworking", 1, { { 8169, 1 }, { 8150, 1 } } }, -- Cured Thick Hide
+	[2840] = { "Mining", 1, { { 2770, 1 } }, 1 },             -- Copper Bar <- Copper Ore
+	[3576] = { "Mining", 1, { { 2771, 1 } }, 65 },             -- Tin Bar <- Tin Ore
+	[2841] = { "Mining", 2, { { 2840, 1 }, { 3576, 1 } }, 65 }, -- Bronze Bar (2) <- Copper Bar + Tin Bar
+	[2842] = { "Mining", 1, { { 2775, 1 } }, 75 },             -- Silver Bar
+	[3575] = { "Mining", 1, { { 2772, 1 } }, 125 },             -- Iron Bar
+	[3577] = { "Mining", 1, { { 2776, 1 } }, 155 },             -- Gold Bar
+	[3859] = { "Mining", 1, { { 3575, 1 }, { 3857, 1 } }, 165 }, -- Steel Bar <- Iron Bar + Coal
+	[3860] = { "Mining", 1, { { 3858, 1 } }, 175 },             -- Mithril Bar
+	[6037] = { "Mining", 1, { { 7911, 1 } }, 230 },             -- Truesilver Bar
+	[12359] = { "Mining", 1, { { 10620, 1 } }, 250 },           -- Thorium Bar
+	[2996] = { "Tailoring", 1, { { 2589, 2 } }, 1 },          -- Bolt of Linen Cloth
+	[2997] = { "Tailoring", 1, { { 2592, 3 } }, 75 },          -- Bolt of Woolen Cloth
+	[4305] = { "Tailoring", 1, { { 4306, 4 } }, 125 },          -- Bolt of Silk Cloth
+	[4339] = { "Tailoring", 1, { { 4338, 5 } }, 175 },          -- Bolt of Mageweave
+	[14048] = { "Tailoring", 1, { { 14047, 5 } }, 250 },        -- Bolt of Runecloth
+	[2318] = { "Leatherworking", 1, { { 2934, 3 } }, 1 },     -- Light Leather <- Ruined Leather Scraps
+	[2319] = { "Leatherworking", 1, { { 2318, 4 } }, 100 },     -- Medium Leather <- Light Leather
+	[4234] = { "Leatherworking", 1, { { 2319, 5 } }, 150 },     -- Heavy Leather <- Medium Leather
+	[4231] = { "Leatherworking", 1, { { 783, 1 }, { 4289, 1 } }, 35 },  -- Cured Light Hide
+	[4233] = { "Leatherworking", 1, { { 4232, 1 }, { 4289, 1 } }, 100 }, -- Cured Medium Hide
+	[4236] = { "Leatherworking", 1, { { 4235, 1 }, { 4289, 1 } }, 150 }, -- Cured Heavy Hide
+	[8172] = { "Leatherworking", 1, { { 8169, 1 }, { 8150, 1 } }, 200 }, -- Cured Thick Hide
 }
 
 -- need[id].uses gain the raw mats behind each needed material you don't have enough of, carrying the

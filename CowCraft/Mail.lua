@@ -643,8 +643,8 @@ function ns.PlanMail(extra)
 		-- vendor-bought mats (thread, vials, flux, ...) are never mailed: everyone buys their own
 		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.MageScroll(id, st.bag, st.slot) or ns.LockboxSkill(id, st.bag, st.slot) or ns.RecipeInfo(id))
 		if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and not hold[id] then vendorMats[id] = (vendorMats[id] or 0) + st.count end
-		if not box and not hold[id] and not (info and info.isBound) and ns.DisenchantGear(id) then
-			gear[id] = true
+		if not box and not hold[id] and not (info and info.isBound) and ns.DisenchantVerdict(id, st.bag, st.slot) then
+			gear[id] = ns.DisenchantVerdict(id, st.bag, st.slot)
 			box = true   -- handled like the special items below
 		end
 		if not box and ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
@@ -670,8 +670,10 @@ function ns.PlanMail(extra)
 		return t and ns.OwnCharByName(t) ~= me
 	end
 	local sends = {}   -- { to, key, id, count, why }
+	local gearPhase = false
 	local friendKey   -- the friend entry being served (its CowCraft name), for bookkeeping after sending
 	local function give(to, key, id, n, why, req)
+		if gear[id] and not gearPhase then return 0 end
 		if ns.MailSkipped(to) then return 0 end   -- unticked: the next one in line gets it
 		n = math.min(n, avail[id] or 0)
 		if n <= 0 then return 0 end
@@ -717,7 +719,7 @@ function ns.PlanMail(extra)
 	end
 	local claims = {}
 	for id, n in pairs(need) do
-		if avail[id] then
+		if avail[id] and not gear[id] then
 			local per = {}
 			for _, u in ipairs(n.uses) do
 				if u.key == me and not typedAway(Canon(u.prof)) then
@@ -747,7 +749,7 @@ function ns.PlanMail(extra)
 				if typedFor[prof] then name, nameKey = (toKey == key) and to or nil, toKey end
 				if name then
 					for id, q in pairs(items) do
-						if avail[id] then table.insert(claims, { id = id, prof = prof, rank = Rank(prof, id), to = name, key = nameKey, amount = q, skill = SkillOf(key, prof) }) end
+						if avail[id] and not gear[id] then table.insert(claims, { id = id, prof = prof, rank = Rank(prof, id), to = name, key = nameKey, amount = q, skill = SkillOf(key, prof) }) end
 					end
 				end
 			end
@@ -866,13 +868,12 @@ function ns.PlanMail(extra)
 		end
 	end
 	friendKey = nil
-	-- rule 11: your crafted gear that expired twice on the AH goes to your enchanter to disenchant
-	local ench = next(gear) and ns.OwnEnchanter()
-	for id in pairs(gear) do
+	-- Shared gear verdict: special items cannot be consumed by typed/friend material priorities.
+	gearPhase = true
+	for id, v in pairs(gear) do
 		if (avail[id] or 0) > 0 then
-			if ench == me then ns.mailKept[id] = { n = avail[id], why = "didn't sell twice: disenchant it here" }
-			elseif ench then give(ns.CharMailName(ench), ench, id, avail[id], "didn't sell twice: disenchant it")
-			else ns.mailKept[id] = { n = avail[id], why = "didn't sell twice: vendor it" } end
+			if v.action == "mail" then give(ns.CharMailName(v.key), v.key, id, avail[id], v.why)
+			else ns.mailKept[id] = { n = avail[id], why = v.why } end
 		end
 	end
 	-- say why everything else stays: nothing leaves your bags without a reason in the panel
@@ -2140,22 +2141,6 @@ function ns.Strikes(id)
 	return n
 end
 ns.STRIKES = 2
-
--- Rule 11: gear (weapon / armor, green or better) that didn't sell: your enchanter disenchants it
-function ns.DisenchantGear(id)
-	if ns.Strikes(id) < ns.STRIKES then return false end
-	local _, _, quality, _, _, _, _, _, _, _, _, classID = ns.GetItemInfo(id)
-	return (classID == 2 or classID == 4) and (quality or 0) >= 2 and (quality or 0) <= 4
-end
-function ns.OwnEnchanter()
-	local best, bestSk
-	for _, k in ipairs(ns.Chars()) do
-		for p, pr in pairs(ns.db.chars[k].profs or {}) do
-			if (ns.CanonicalProf and ns.CanonicalProf(p) or p) == "Enchanting" and (not bestSk or (pr.skill or 0) > bestSk) then best, bestSk = k, pr.skill or 0 end
-		end
-	end
-	return best
-end
 
 -- Rule 9: bank stock untouched for 30 days that none of your characters needs for leveling
 ns.STALE_DAYS = 30

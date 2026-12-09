@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Local draft only: shared disenchant gear routing, the 95% material-value comparison after postage, and continued intact selling at realistic net value of 3g or more despite repeated auction expirations.
+- Publication blocked on broad reliable Forever random-yield data. No approved yields ship in this draft; the core 95% automation is incomplete. Eligibility snapshot and two-expiration safety fallback are implemented for review.
+- Cross-checked: mail, SellPlan, AH, vendor, bank deposit/withdraw/clear-out, scan inputs and item explanations in mocked Lua regressions; no in-game testing.
+
+
 ## 1.0.67
 
 - Quest recipe sources now show named pickup/start locations with clickable coordinates where the Forever dataset supplies them. Detailed text distinguishes turn-in locations, lists prerequisites and requirements, selects faction-appropriate quests, and explicitly labels missing location data. This applies across professions and outside leveling guides through the shared source formatter.

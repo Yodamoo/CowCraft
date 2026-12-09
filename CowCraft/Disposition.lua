@@ -273,7 +273,9 @@ function ns.SellPlan(extra)
 		local info = st.bag and C_Container.GetContainerItemInfo(st.bag, st.slot)
 		if not hold[id] and not (info and info.isBound) and not out[id] then
 			local v, why
-			if ns.StaleSell and ns.StaleSell()[id] and ns.IsMaterialItem(id) and not (an.need and an.need[id]) and not (sent[id] and sent[id] > 0) then
+			local de = ns.DisenchantVerdict(id, st.bag, st.slot)
+			if de then v, why = de.action, de.why
+			elseif ns.StaleSell and ns.StaleSell()[id] and ns.IsMaterialItem(id) and not (an.need and an.need[id]) and not (sent[id] and sent[id] > 0) then
 				v, why = "sell", "stale: sat in the bank " .. (ns.STALE_DAYS or 30) .. "+ days and none of your characters needs it"
 			elseif ns.CRATES[id] then table.insert(crates, st)
 			elseif ns.MageScroll(id, st.bag, st.slot) then v, _, _, why = ns.ScrollVerdict(id, st.bag, st.slot)

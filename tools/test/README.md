@@ -47,3 +47,7 @@ The user authorizes pushing and releasing CowCraft updates after the relevant au
 ## Module boundary
 
 `Planner.lua` loads after Core and provides safe planner boundaries and session-only diagnostics. `Disposition.lua` loads immediately before Mail and installs the existing `ns.*Verdict`, `ns.CrateVerdicts` and `ns.SellPlan` interfaces through `InitDisposition`. Mail supplies its existing naming/settings/friend adapters once during loading. Mail still owns recipients, communication, attachment preparation and sending; Bank/Post/vendor still call the same public decision functions. This bounded extraction retains the SellPlan-to-PlanMail dependency instead of rewriting the material-priority algorithm. Both new files are tracked by Version.lua.
+
+## Disenchant draft (t83)
+
+`t83.py` verifies the shared routing engine with synthetic distributions, exact price/postage/expiration boundaries, protection checks and real cross-panel planners under mocked WoW APIs. It also checks generated eligibility data reproduction. No production yield records have been approved; publication is blocked on reliable global Forever distribution coverage. See `tools/gen/DISENCHANT-SOURCES.md`. These are not in-game tests.

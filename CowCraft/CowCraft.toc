@@ -28,6 +28,8 @@ Cooldowns.lua
 Scan.lua
 Buy.lua
 Post.lua
+DisenchantData.lua
+Disenchant.lua
 Disposition.lua
 Mail.lua
 Version.lua

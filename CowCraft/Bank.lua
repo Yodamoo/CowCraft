@@ -311,6 +311,13 @@ local function CratesWait(crateWhy, st)
 	return true
 end
 
+-- items you unticked in the Deposit list: they stay in your bags (both Deposit buttons)
+local function NoDeposit()
+	ns.db.settings.noDeposit = ns.db.settings.noDeposit or {}
+	return ns.db.settings.noDeposit
+end
+ns.NoDeposit = NoDeposit
+
 -- Deposit keeps what the professions you're leveling need (all of them when none are marked)
 function ns.PlanDeposit()
 	local focus = Focus()
@@ -323,9 +330,12 @@ function ns.PlanDeposit()
 	for id, n in pairs(GoldNeed(a, focus)) do need[id] = math.max(need[id] or 0, n) end
 	local kept, moves = {}, {}
 	local crateWhy = CratePlan()
+	local skip = NoDeposit()
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
-		if CratesWait(crateWhy, st)
+		if skip[id] then
+			-- you chose to keep it in your bags
+		elseif CratesWait(crateWhy, st)
 			or ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later")
 			or (ns.LockboxVerdict and not ns.MageScroll(id) and ns.LockboxVerdict(id, st.bag, st.slot) == "later") then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
@@ -349,7 +359,7 @@ function ns.PlanDepositAll()
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
-		if (CratesWait(crateWhy, st) or ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later")
+		if not NoDeposit()[id] and (CratesWait(crateWhy, st) or ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later")
 			or (ns.LockboxVerdict and not ns.MageScroll(id) and ns.LockboxVerdict(id, st.bag, st.slot) == "later") or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not ns.CRATES[id] and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
 		end
@@ -380,7 +390,9 @@ function ns.BagReasons()
 	for id, n in pairs(total) do
 		local why, tag
 		if ns.ToolKeep(id) then why, tag = "profession tool, always kept", "keep"
+		elseif ns.KeepLure(id) then why, tag = "fishing lure: kept for fishing", "keep"
 		elseif ns.KeepDrink(id) then why, tag = "your drink: kept until you can use the next one up", "keep"
+		elseif NoDeposit()[id] and ns.IsMaterialItem(id) then why, tag = "you unticked it in the Deposit list: stays in your bags", "keep"
 		elseif not ns.IsMaterialItem(id) then why = nil
 		elseif hold[id] then why, tag = "on your hold list (/cc unhold or right-click it on the Sell tab)", "hold"
 		elseif deposit[id] and deposit[id] >= n then
@@ -827,9 +839,32 @@ local function StepsNote(prof)
 	return #parts > 0 and table.concat(parts, ", ") or "current step"
 end
 
+-- Deposit list rows: x on each unticks it (stays in your bags from now on); unticked items in your
+-- bags are listed under it with + to deposit them again. again() shows the list once more.
+local function DepositRows(moves, again)
+	local rows = Rows(moves)
+	for _, r in ipairs(rows) do
+		r.action = { text = "x", tip = "Don't deposit " .. ns.ItemName(r.id) .. ": it stays in your bags (also next time) until you tick it back with +.",
+			fn = function() NoDeposit()[r.id] = true again() end }
+	end
+	local inBags = {}
+	for _, st in ipairs(Stacks(ns.BagList())) do inBags[st.id] = (inBags[st.id] or 0) + st.count end
+	local off = {}
+	for id in pairs(NoDeposit()) do if inBags[id] then table.insert(off, id) end end
+	table.sort(off, function(x, y) return ns.ItemName(x) < ns.ItemName(y) end)
+	if #off > 0 then
+		table.insert(rows, { noAction = true, cells = { "|cffa0a0a0Unticked, staying in your bags:|r", "" } })
+		for _, id in ipairs(off) do
+			table.insert(rows, { id = id, cells = { ns.ItemCell(id), "|cffa0a0a0x" .. inBags[id] .. "|r" },
+				action = { text = "+", tip = "Deposit " .. ns.ItemName(id) .. " again when it's not needed.", fn = function() NoDeposit()[id] = nil again() end } })
+		end
+	end
+	return rows
+end
+
 function ns.DoDeposit()
 	local moves = ns.PlanDeposit()
-	if #moves == 0 then ns.say("nothing to deposit: your bags only hold what you need now (or things to sell).") return end
+	if #moves == 0 and not next(NoDeposit()) then ns.say("nothing to deposit: your bags only hold what you need now (or things to sell).") return end
 	local focus = Focus()
 	local names = {}
 	for p in pairs(focus or {}) do table.insert(names, p) end
@@ -839,10 +874,11 @@ function ns.DoDeposit()
 		title = "Deposit spare mats",
 		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " go into your bank" .. (#names > 0 and (", keeping what " .. table.concat(names, " and ") .. " needs.") or "."),
 		cols = { { "Item", 260 }, { "Amount", 80, "RIGHT" } },
-		rows = Rows(moves),
-		note = "Mats for the steps you picked (" .. StepsNote() .. ") and things to sell stay in your bags. Whole stacks only; nothing is sold or deleted.",
-		accept = "Deposit",
-		onAccept = function() Run(moves, "Deposit") end,
+		rows = DepositRows(moves, ns.DoDeposit),
+		note = "Mats for the steps you picked (" .. StepsNote() .. "), things to sell, fishing lures and anything you untick (x) stay in your bags. Whole stacks only; nothing is sold or deleted.",
+		accept = #moves > 0 and "Deposit" or "OK",
+		info = #moves == 0 or nil,
+		onAccept = function() if #moves > 0 then Run(moves, "Deposit") end end,
 	})
 end
 
@@ -885,16 +921,17 @@ end
 
 function ns.DoDepositAll()
 	local moves = ns.PlanDepositAll()
-	if #moves == 0 then ns.say("nothing to deposit: no profession materials in your bags.") return end
+	if #moves == 0 and not next(NoDeposit()) then ns.say("nothing to deposit: no profession materials in your bags.") return end
 	ns.Dialog({
 		icon = "Interface\\Icons\\INV_Box_04",
 		title = "Deposit all mats",
 		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " of profession materials go into your bank, including what you need for leveling.",
 		cols = { { "Item", 260 }, { "Amount", 80, "RIGHT" } },
-		rows = Rows(moves),
-		note = "For when you're not crafting right now. Get them back later with the Withdraw buttons. Profession tools and your drinks stay in your bags.",
-		accept = "Deposit all",
-		onAccept = function() Run(moves, "Deposit all") end,
+		rows = DepositRows(moves, ns.DoDepositAll),
+		note = "For when you're not crafting right now. Get them back later with the Withdraw buttons. Profession tools, fishing lures, your drinks and anything you untick (x) stay in your bags.",
+		accept = #moves > 0 and "Deposit all" or "OK",
+		info = #moves == 0 or nil,
+		onAccept = function() if #moves > 0 then Run(moves, "Deposit all") end end,
 	})
 end
 

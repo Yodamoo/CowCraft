@@ -26,6 +26,12 @@ local function MailTo()
 	return Settings().mailTo
 end
 local function ConfirmOn() return Settings().mailConfirm ~= false end
+-- people you unticked in the Mail mats list: they get nothing until ticked again. name -> name
+local function Skipped()
+	Settings().mailSkip = Settings().mailSkip or {}
+	return Settings().mailSkip
+end
+function ns.MailSkipped(name) return name and Skipped()[(name:gsub("%-.*", "")):lower()] ~= nil end
 local function Short(name) return name and (Ambiguate and Ambiguate(name, "none") or name:gsub("%-.*", "")) end
 local function Lower(s) return s and s:lower() or "" end
 
@@ -965,6 +971,7 @@ function ns.PlanMail(extra)
 	local sends = {}   -- { to, key, id, count, why }
 	local friendKey   -- the friend entry being served (its CowCraft name), for bookkeeping after sending
 	local function give(to, key, id, n, why, req)
+		if ns.MailSkipped(to) then return 0 end   -- unticked: the next one in line gets it
 		n = math.min(n, avail[id] or 0)
 		if n <= 0 then return 0 end
 		avail[id] = avail[id] - n
@@ -1336,7 +1343,7 @@ local function Start(mails)
 	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
 end
 
-local function Rows(mails)
+local function Rows(mails, again)
 	local rows, per, order = {}, {}, {}
 	for _, m in ipairs(mails) do
 		for _, it in ipairs(m.items) do
@@ -1347,7 +1354,22 @@ local function Rows(mails)
 	end
 	for _, k in ipairs(order) do
 		local e = per[k]
-		table.insert(rows, { id = e.id, cells = { ns.ItemCell(e.id), "x" .. e.n, e.to, DIM .. (e.why or "") .. "|r" } })
+		table.insert(rows, { id = e.id, cells = { ns.ItemCell(e.id), "x" .. e.n, e.to, DIM .. (e.why or "") .. "|r" },
+			action = again and { text = "x", tip = "Don't mail " .. e.to .. " anything (also next time) until you tick them back with +. What they would get goes to the next one who needs it, or stays with you.",
+				fn = function() Skipped()[(e.to:gsub("%-.*", "")):lower()] = e.to again() end } or nil })
+	end
+	-- unticked people, with + to mail them again
+	if again then
+		local off = {}
+		for k, name in pairs(Skipped()) do table.insert(off, { k = k, name = name }) end
+		table.sort(off, function(x, y) return x.k < y.k end)
+		if #off > 0 then
+			table.insert(rows, { cells = { DIM .. "Unticked, not mailed:|r", "", "", "" } })
+			for _, o in ipairs(off) do
+				table.insert(rows, { cells = { "", "", DIM .. o.name .. "|r", DIM .. "gets nothing|r" },
+					action = { text = "+", tip = "Mail " .. o.name .. " again.", fn = function() Skipped()[o.k] = nil again() end } })
+			end
+		end
 	end
 	return rows
 end
@@ -1356,12 +1378,12 @@ function ns.DoMail()
 	if run then return end
 	if not MailOpen() then return Say("open a mailbox first.") end
 	local mails = ns.PlanMail()
-	if #mails == 0 then return Say("nothing to mail: nobody needs the mats in your bags for leveling (the rest stays with you to sell).") end
+	if #mails == 0 and not next(Skipped()) then return Say("nothing to mail: nobody needs the mats in your bags for leveling (the rest stays with you to sell).") end
 	local attach = 0
 	for _, m in ipairs(mails) do attach = attach + #m.items end
 	local postage = attach * 30
 	if GetMoney and GetMoney() < postage then return Say("not enough money for postage (" .. ns.Coins(postage) .. ").") end
-	if not ConfirmOn() then return Clicked(function() Start(mails) end) end
+	if not ConfirmOn() and #mails > 0 then return Clicked(function() Start(mails) end) end
 	local to = {}
 	for _, m in ipairs(mails) do to[m.to] = true end
 	local names = {}
@@ -1371,12 +1393,14 @@ function ns.DoMail()
 	ns.Dialog({
 		icon = "Interface\\Icons\\INV_Letter_15",
 		title = "Mail mats",
-		sub = #mails .. " mail" .. (#mails == 1 and "" or "s") .. " to " .. table.concat(names, ", ") .. ", postage about " .. ns.Coins(postage) .. ".",
+		sub = #mails == 0 and "Nothing to mail to the people who are still ticked."
+			or (#mails .. " mail" .. (#mails == 1 and "" or "s") .. " to " .. table.concat(names, ", ") .. ", postage about " .. ns.Coins(postage) .. "."),
 		cols = { { "Item", 170 }, { "Amount", 55, "RIGHT" }, { "To", 100 }, { "Why", 170 } },
-		rows = Rows(mails),
-		note = "Your own leveling mats stay. Nothing goes to anyone who doesn't need it for leveling (or, for your own characters, a profitable craft). Lockboxes go to a rogue who can open them, Waylaid Crates to someone who can fill them. Turn this list off with the tick box at the mailbox or /cc mailconfirm.",
-		accept = "Send all",
-		onAccept = function() Clicked(function() Start(mails) end) end,
+		rows = Rows(mails, ns.DoMail),
+		info = #mails == 0 or nil,
+		note = "Your own leveling mats stay. Nothing goes to anyone who doesn't need it for leveling (or, for your own characters, a profitable craft). Lockboxes go to a rogue who can open them, Waylaid Crates to someone who can fill them. x next to a row unticks that person; + ticks them back. Turn this list off with the tick box at the mailbox or /cc mailconfirm.",
+		accept = #mails > 0 and "Send all" or "OK",
+		onAccept = function() if #mails > 0 then Clicked(function() Start(mails) end) end end,
 	})
 end
 
@@ -2378,6 +2402,8 @@ function ns.FriendMailable(name, f, now)
 	if not f or not f.t or (now or time()) - f.t >= FRIEND_MAX_AGE or ns.OwnCharByName(name) then return false end
 	local full = FullName(name)
 	if IsForever() and not (full and full:find("%s")) then return false end
+	-- unticked in the Mail mats list: nothing is mailed (or held back) for them
+	if ns.MailSkipped(full or name) or ns.MailSkipped(name) then return false end
 	return true
 end
 

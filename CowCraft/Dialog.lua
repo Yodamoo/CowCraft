@@ -71,7 +71,7 @@ end
 --       foot, note, accept, onAccept, info, rowAction = { text, tip, fn(row) } }. info = just one OK
 --       button (nothing to confirm). A row with id gets that item's icon in the first column and its
 --       tooltip on hover. rowAction adds a small button at the end of each row (fn gets the row's
---       table). Many rows scroll.
+--       table; a row with noAction = true gets none). Many rows scroll.
 function ns.Dialog(t)
 	if not dlg then BuildDialog() end
 	dlg.icon:SetTexture(t.icon)
@@ -152,7 +152,7 @@ function ns.Dialog(t)
 			cx = cx + c[2]
 		end
 		for j = #t.cols + 1, #row.cells do row.cells[j]:Hide() end
-		if t.rowAction then
+		if t.rowAction and not r.noAction then
 			if not row.act then
 				row.act = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
 				row.act:SetSize(22, ROW_H - 2)

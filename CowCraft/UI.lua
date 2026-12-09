@@ -502,10 +502,12 @@ local function MatRow(id, want, indent)
 	if p then table.insert(tip, "AH price: " .. ns.Money(p) .. " each") end
 	local from = ns.MatSourceText(id)
 	if from then table.insert(tip, "Where to get it: " .. from) end
+	local mail = (not ok and ns.InMailbox) and ns.InMailbox(id) or 0
+	if mail > 0 then table.insert(tip, mail .. " bought on the AH and still in your mailbox: the AH buy button counts them as yours") end
 	if not ok and p then table.insert(tip, "Buying the missing " .. (want - have) .. " costs about " .. ns.Money(p * (want - have))) end
 	Row({ icon = ItemIcon(id), item = id, indent = indent, tag = ok and "have" or "missing",
 		text = ("%s  %sneed %d|r, have %s%d|r"):format(ns.ItemLink(id), DIM, want, ok and GOOD or BAD, have),
-		sub = ok and WhereShort(where) or (BAD .. "missing " .. (want - have) .. "|r" .. (p and (DIM .. "  ~" .. ns.Money(p * (want - have)) .. " on the AH|r") or "")),
+		sub = ok and WhereShort(where) or (BAD .. "missing " .. (want - have) .. "|r" .. (mail > 0 and ("|cffffd100  (" .. mail .. " bought, still in your mailbox)|r") or "") .. (p and (DIM .. "  ~" .. ns.Money(p * (want - have)) .. " on the AH|r") or "")),
 		tip = tip })
 end
 

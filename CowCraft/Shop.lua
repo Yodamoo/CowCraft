@@ -31,9 +31,12 @@ function ns.BuyList(key, prof, all)
 	end
 	local list, covered = {}, {}
 	for _, id in ipairs(order) do
-		local missing = total[id] - ns.Owned(id)
+		-- AH purchases still in this character's mailbox count as yours: never buy them twice
+		local owned = ns.Owned(id)
+		local mail = ns.InMailbox and ns.InMailbox(id, key) or 0
+		local missing = total[id] - owned - mail
 		if missing <= 0 and total[id] > 0 and not ns.VENDOR_REAGENTS[id] then
-			table.insert(covered, { id = id, qty = total[id] })
+			table.insert(covered, { id = id, qty = total[id], have = owned, mail = mail })
 		end
 		if missing > 0 and not ns.VENDOR_REAGENTS[id] then
 			local price = ns.Price(id)
@@ -43,7 +46,7 @@ function ns.BuyList(key, prof, all)
 				if ok and type(v) == "number" and v > 0 then minBuy = v end
 			end
 			local cap = price and math.ceil(price * CapPct() / 100) or nil
-			table.insert(list, { id = id, qty = missing, price = price, cap = cap, high = (price and minBuy and minBuy > price * 1.25) or false })
+			table.insert(list, { id = id, qty = missing, need = total[id], have = owned, mail = mail, price = price, cap = cap, high = (price and minBuy and minBuy > price * 1.25) or false })
 		end
 	end
 	return list, covered
@@ -81,7 +84,7 @@ function ns.SendToAuctionator(key, prof, all)
 		table.insert(strings, API.ConvertToSearchString(ADDON, { searchString = name, isExact = true, quantity = it.qty, maxPrice = it.cap }))
 		if it.price then total = total + it.price * it.qty else unknown = unknown + 1 end
 		if it.high then high = high + 1 end
-		table.insert(rows, { id = it.id, cells = { ns.ItemCell(it.id), "x" .. it.qty, it.cap and ns.Money(it.cap) or "|cffa0a0a0no cap|r", it.high and "|cffff5050pricey now|r" or "" } })
+		table.insert(rows, { id = it.id, cells = { ns.ItemCell(it.id), "x" .. it.qty, it.cap and ns.Money(it.cap) or "|cffa0a0a0no cap|r", it.high and "|cffff5050pricey now|r" or ((it.mail or 0) > 0 and ("|cffffd100+" .. it.mail .. " in mailbox|r") or "") } })
 	end
 	local listName = "CowCraft " .. prof
 	ns.Dialog({

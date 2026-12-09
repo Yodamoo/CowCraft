@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.61
+
+Fix: the AH "Buy missing mats" button no longer re-buys mats you already bought (Bob's Khadgar's Whisker / Goldthorn report), and it now says exactly what it will buy.
+
+- AH purchases still in your mailbox now count as yours. The buy list subtracts them, so a second shopping trip only buys what's really still missing, instead of throwing up the "Check your mail first!" warning. That warning is gone.
+- The shopping window has a **Buy** column (how many it will buy) and a **Why** column ("need 2, have 0", plus "+17 in mail" when mailbox purchases count). The top line says how many items in total it buys. Mailbox purchases it's counting get their own section, with an **x** button to say "not there any more".
+- The bug behind it: a purchase was only forgotten when CowCraft saw it land in your bags, but it only looked when you opened the shop. Take the herbs out and craft with them straight away, and CowCraft never saw them arrive, so it kept thinking they were in the mail. Now it checks on every bag change, and every mailbox visit compares against what's really in your inbox (anything not there any more is forgotten, even if you already used it). Purchases less than 30 seconds old are left alone in case the mail hasn't arrived yet.
+- The Leveling guide's "missing" line and the Auctionator shopping list also show "N bought, still in your mailbox".
+
+Cross-checked: only the AH buy list (CowCraft's own buyer and the Auctionator list) counts mailbox purchases. Bank Deposit/Withdraw/Clear out, Mail mats, posting, the vendor button and advice still count bags + bank only, which is right because mailbox items can't be moved or sold until you take them out. Friends' shared needs also stay bags + bank (purchases get collected soon). New test t75 (mailbox counted, dialog rows, x button, inbox check, fresh purchase kept, over-50 inbox kept, arrival via bags); t72 to t74 still pass.
+
 ## 1.0.60
 
 Ask friends requests now go out again, not just once (Bob's ask):

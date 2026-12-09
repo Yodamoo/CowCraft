@@ -115,7 +115,8 @@ function ns.CheapestRoutes(order)
 					any = true
 					local price = ns.Price(bid)
 					local cap = price and math.ceil(price * (ns.db.settings.capPct or 150) / 100) or nil
-					add({ id = bid, qty = n, price = price, cap = cap, prof = e.prof, lead = e.lead, note = note, forId = e.id })
+					add({ id = bid, qty = n, price = price, cap = cap, prof = e.prof, lead = e.lead, note = note, forId = e.id,
+						mail = ns.InMailbox and ns.InMailbox(bid) or 0 })
 				end
 				if not any then
 					ns._routeCovered = ns._routeCovered or {}
@@ -174,6 +175,7 @@ function ns.AHBuyList(all, only)
 						by[it.id] = e
 						table.insert(order, e)
 					end
+					if it.qty > e.qty then e.need, e.have, e.mail = it.need, it.have, it.mail end
 					e.qty = math.max(e.qty, it.qty)
 					if lead[p] then e.lead = true end
 				end
@@ -319,13 +321,14 @@ local Quality, Icon = ns.QualityColor, ns.ItemIcon
 local function ShowDialog(t) return ns.Dialog(t) end
 
 -- ---------------------------------------------------------------------------
--- Purchases still in the mailbox: CowCraft counts bags and bank, not mail, so anything you just
--- bought would be bought again. Every AH purchase (CowCraft's, Auctionator's or Blizzard's) is
--- remembered until a mailbox visit shows no "auction won" mail left.
+-- Purchases still in the mailbox: every AH purchase (CowCraft's, Auctionator's or Blizzard's) is
+-- remembered until it reaches your bags or bank. Until then the buy lists count it as yours
+-- (ns.InMailbox), so nothing is bought twice. Each mailbox visit checks the real inbox: whatever
+-- isn't there any more is forgotten (taken out, then used for crafting, is fine too).
 -- ---------------------------------------------------------------------------
 
-local function Pending()
-	local c = ns.db and ns.db.chars and ns.db.chars[ns.charKey]
+local function Pending(key)
+	local c = ns.db and ns.db.chars and ns.db.chars[key or ns.charKey]
 	if not c then return {} end
 	c.ahPending = c.ahPending or {}
 	return c.ahPending
@@ -357,7 +360,8 @@ local function RememberPurchase()
 	table.insert(p, { id = qd.id, qty = qd.qty, t = time(), item = qd.item, had = qd.id and Have(qd.id) or nil })
 end
 
--- drop purchases that have arrived in your bags or bank (and blanks left by older versions)
+-- drop purchases that have arrived in your bags or bank (and blanks left by older versions).
+-- Runs on every bag change too, so taking them out and crafting with them right away still clears.
 local function Prune()
 	local p = Pending()
 	for i = #p, 1, -1 do
@@ -367,6 +371,22 @@ local function Prune()
 	end
 end
 
+-- how many of an item this character bought on the AH that are still in its mailbox
+function ns.InMailbox(id, key)
+	if key and key ~= ns.charKey then return 0 end
+	Prune()
+	local n = 0
+	for _, e in ipairs(Pending()) do if e.id == id then n = n + (e.qty or 0) end end
+	return n
+end
+
+-- forget one item's mailbox entry ("not in my mail any more")
+function ns.ForgetMailbox(id)
+	local p = Pending()
+	for i = #p, 1, -1 do if p[i].id == id then table.remove(p, i) end end
+	if Update then Update() end
+end
+
 local function Ago(t)
 	local s = time() - (t or time())
 	if s < 90 then return "just now" end
@@ -374,55 +394,61 @@ local function Ago(t)
 	if s < 86400 then return math.floor(s / 3600) .. " h ago" end
 	return math.floor(s / 86400) .. " days ago"
 end
+ns.AgoText = Ago
 
--- warn before shopping when purchases are still in the mailbox; then(): carry on
-local function MailCheck(thenDo)
-	Prune()
-	local p = Pending()
-	if #p == 0 then return thenDo() end
-	local rows, other = {}, 0
-	for _, e in ipairs(p) do
-		if e.id then
-			table.insert(rows, { id = e.id, cells = { Quality(e.id) .. ns.ItemName(e.id) .. "|r", e.qty and ("x" .. e.qty) or "", "|cffa0a0a0" .. Ago(e.t) .. "|r" } })
-		else other = other + 1 end
+function ns.MailboxBoughtAt(id)
+	for _, e in ipairs(Pending()) do if e.id == id then return e.t end end
+end
+
+-- the mailbox is open and its inbox loaded: purchases are only as many as the inbox really holds
+local RECENT = 30   -- a purchase this fresh may not have arrived yet: leave it alone
+local function Reconcile()
+	local n, total = 0, 0
+	if GetInboxNumItems then n, total = GetInboxNumItems() end
+	n, total = n or 0, total or n or 0
+	local inMail, won = {}, 0
+	for i = 1, n do
+		if GetInboxInvoiceInfo and GetInboxInvoiceInfo(i) == "buyer" then won = won + 1 end
+		if GetInboxItem then
+			for j = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
+				local _, iid, _, cnt = GetInboxItem(i, j)
+				if iid then inMail[iid] = (inMail[iid] or 0) + (cnt or 1) end
+			end
+		end
 	end
-	if other > 0 then table.insert(rows, { cells = { "|cffa0a0a0" .. other .. " other purchase" .. (other == 1 and "" or "s") .. "|r", "", "" } }) end
-	ShowDialog({
-		icon = "Interface\\Icons\\INV_Letter_15",
-		title = "Check your mail first!",
-		sub = "You bought these on the auction house and they're still waiting in your mailbox.",
-		cols = { { "Item", 250 }, { "Bought", 70, "RIGHT" }, { "When", 100, "RIGHT" } },
-		rows = rows,
-		foot = "CowCraft only counts what's in your bags and bank, so it would buy these again.",
-		note = "Take them out of the mailbox and this warning goes away by itself. Shop anyway if you're sure.",
-		accept = "Shop anyway",
-		onAccept = function() wipe(p) thenDo() end,
-	})
+	-- more mail than the inbox shows (over 50): what we can't see may still be there
+	if total > n then return end
+	local p = Pending()
+	for i = #p, 1, -1 do
+		local e = p[i]
+		if time() - (e.t or 0) >= RECENT then
+			if e.id then
+				local left = inMail[e.id] or 0
+				if left <= 0 then table.remove(p, i)
+				elseif e.qty and left < e.qty then e.qty = left end
+			elseif won == 0 then
+				table.remove(p, i)
+			end
+		end
+	end
 end
 
 local mailEv = CreateFrame("Frame")
-local wonLeft
-for _, e in ipairs({ "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "COMMODITY_PURCHASE_SUCCEEDED", "AUCTION_HOUSE_PURCHASE_COMPLETED" }) do
+for _, e in ipairs({ "MAIL_INBOX_UPDATE", "BAG_UPDATE_DELAYED", "COMMODITY_PURCHASE_SUCCEEDED", "AUCTION_HOUSE_PURCHASE_COMPLETED" }) do
 	pcall(mailEv.RegisterEvent, mailEv, e)
 end
 mailEv:SetScript("OnEvent", function(_, event)
 	if event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
 		RememberPurchase()
 		if Update then Update() end
-	elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
-		-- count the "auction won" mails still in the inbox
-		local n = GetInboxNumItems and GetInboxNumItems() or 0
-		local won = 0
-		for i = 1, n do
-			local kind = GetInboxInvoiceInfo and GetInboxInvoiceInfo(i)
-			if kind == "buyer" then won = won + 1 end
-		end
-		wonLeft = won
-	elseif event == "MAIL_CLOSED" then
-		if wonLeft == 0 then wipe(Pending()) else Prune() end
-		wonLeft = nil
+	elseif event == "MAIL_INBOX_UPDATE" then
+		Reconcile()
+		if Update then Update() end
+	elseif event == "BAG_UPDATE_DELAYED" then
+		if #Pending() > 0 then Prune() end
 	end
 end)
+ns._BuyReconcile = Reconcile
 
 -- "Cheaper to make it yourself" lines for the shopping window
 local function RouteNote(list, covered)
@@ -436,70 +462,109 @@ local function RouteNote(list, covered)
 	return "|cffffd100Cheaper to make yourself:|r\n" .. table.concat(lines, "\n") .. "\n\n"
 end
 
+-- "need 2, have 0" for a shopping row: why this many get bought
+local function WhyText(it)
+	if it.forId then return DIM .. "to make " .. ns.ItemName(it.forId) .. "|r" end
+	if not it.need then return "" end
+	local t = DIM .. "need " .. it.need .. ", have " .. (it.have or 0)
+	if (it.mail or 0) > 0 then t = t .. " +" .. it.mail .. " in mail" end
+	return t .. "|r"
+end
+
 function ns.StartBuying(all)
 	if ns.ScanRunning and ns.ScanRunning() then return ns.say("wait for the price scan to finish (or cancel it) first.") end
-	MailCheck(function()
+	Prune()
 	local list, covered = ns.AHBuyList(all)
+	-- purchases still in the mailbox that this shopping trip counts as yours (x = they're not there)
+	local mailRows, mailSeen = {}, {}
+	local function MailRow(id, mail)
+		if not mail or mail <= 0 or mailSeen[id] then return end
+		mailSeen[id] = true
+		table.insert(mailRows, { id = id, mailId = id, cells = {
+			Quality(id) .. ns.ItemName(id) .. "|r",
+			"x" .. mail,
+			DIM .. "bought " .. Ago(ns.MailboxBoughtAt(id)) .. "|r",
+			"", "",
+		} })
+	end
+	for _, it in ipairs(list) do MailRow(it.id, it.mail) end
+	for _, it in ipairs(covered or {}) do MailRow(it.id, it.mail) end
 	-- what you already have: confirms CowCraft sees it (e.g. just taken out of the mailbox)
 	local function HaveRows(rows)
 		for _, it in ipairs(covered or {}) do
-			table.insert(rows, { id = it.id, cells = {
+			table.insert(rows, { id = it.id, noAction = true, cells = {
 				Quality(it.id) .. ns.ItemName(it.id) .. "|r",
-				"x" .. it.qty,
-				"|cff40ff40have it|r",
-				"|cffa0a0a0" .. ns.WhereText(it.id) .. "|r",
-				"",
+				"0",
+				WhyText({ need = it.qty, have = it.have or ns.Owned(it.id), mail = it.mail }),
+				GOOD .. "have it|r",
+				DIM .. ns.WhereText(it.id) .. "|r",
 			} })
 		end
 	end
+	local function AddMail(rows)
+		if #mailRows == 0 then return end
+		table.insert(rows, { noAction = true, cells = { HEAD .. "Still in your mailbox (counted as yours):|r", "", "", "", "" } })
+		for _, r in ipairs(mailRows) do table.insert(rows, r) end
+	end
+	local mailAction = #mailRows > 0 and {
+		text = "x",
+		tip = "Not in your mailbox any more (already taken out and used)? Click to stop counting it, and the list is worked out again. Visiting a mailbox also checks this by itself.",
+		fn = function(r) if r.mailId then ns.ForgetMailbox(r.mailId) ns.StartBuying(all) end end,
+	} or nil
+	local mailNote = #mailRows > 0 and "Purchases still in your mailbox are counted as yours, so they aren't bought again. Click x on one if it's not there any more.\n\n" or ""
+	local cols = { { "Item", 170 }, { "Buy", 45, "RIGHT" }, { "Why", 150 }, { "Max each", 80, "RIGHT" }, { "About", 90, "RIGHT" } }
 	if #list == 0 then
-		if not covered or #covered == 0 then
+		if (not covered or #covered == 0) and #mailRows == 0 then
 			return ns.say("nothing to buy for " .. ns.StepsText(all) .. " (vials, thread and other vendor items aren't included).")
 		end
 		local rows = {}
 		HaveRows(rows)
+		AddMail(rows)
 		return ShowDialog({
 			icon = "Interface\\Icons\\Achievement_Quests_Completed_08",
 			title = "Nothing to buy",
 			sub = "You already have the mats for " .. ns.StepsText(all) .. ":",
-			cols = { { "Item", 190 }, { "Need", 50, "RIGHT" }, { "", 90, "RIGHT" }, { "Where", 110, "RIGHT" }, { "", 10 } },
+			cols = cols,
 			rows = rows,
-			note = "Vials, thread and other vendor items aren't included.",
+			rowAction = mailAction,
+			note = mailNote .. "Vials, thread and other vendor items aren't included.",
 			accept = "OK",
 			info = true,
 		})
 	end
-	local rows, total, unknown = {}, 0, 0
+	local rows, total, unknown, count = {}, 0, 0, 0
 	for _, it in ipairs(list) do
 		local est = it.price and it.price * it.qty
 		if est then total = total + est else unknown = unknown + 1 end
-		table.insert(rows, { id = it.id, cells = {
+		count = count + it.qty
+		table.insert(rows, { id = it.id, noAction = true, cells = {
 			Quality(it.id) .. ns.ItemName(it.id) .. "|r",
-			"x" .. it.qty,
-			it.price and ns.Coins(it.price) or "|cffff5050no price|r",
-			it.cap and ns.Coins(it.cap) or "|cffa0a0a0-|r",
-			est and ns.Coins(est) or "|cffa0a0a0?|r",
+			BAD .. it.qty .. "|r",
+			WhyText(it),
+			it.cap and ns.Coins(it.cap) or (DIM .. "-|r"),
+			est and ns.Coins(est) or (DIM .. "?|r"),
 		} })
 	end
+	AddMail(rows)
 	if covered and #covered > 0 then
-		table.insert(rows, { cells = { "|cffa0a0a0Already have:|r", "", "", "", "" } })
+		table.insert(rows, { noAction = true, cells = { DIM .. "Already have:|r", "", "", "", "" } })
 		HaveRows(rows)
 	end
 	ShowDialog({
 		icon = "Interface\\Icons\\INV_Misc_Coin_02",
 		title = "Shop for " .. ns.StepsText(all),
-		sub = "For " .. ns.BuyProfLabel() .. ": " .. #list .. " item" .. (#list == 1 and "" or "s") .. " missing.",
-		cols = { { "Item", 190 }, { "Need", 50, "RIGHT" }, { "Usual", 90, "RIGHT" }, { "Max each", 90, "RIGHT" }, { "About", 100, "RIGHT" } },
+		sub = "For " .. ns.BuyProfLabel() .. ": buys " .. count .. " of " .. #list .. " item" .. (#list == 1 and "" or "s") .. " (the Buy column), only what's still missing.",
+		cols = cols,
 		rows = rows,
+		rowAction = mailAction,
 		foot = "About " .. ns.Coins(total, 14) .. " in total" .. (unknown > 0 and ("|cffff5050 + " .. unknown .. " without a price|r") or "") .. ".",
-		note = RouteNote(list, covered) .. "Nothing is bought until you click Confirm on each item, and never above the max price unless you click Buy anyway. Hover an item for its tooltip.",
+		note = mailNote .. RouteNote(list, covered) .. "Nothing is bought until you click Confirm on each item, and never above the max price unless you click Buy anyway. Hover an item for its tooltip.",
 		accept = "Start shopping",
 		onAccept = function()
 			q = { list = list, i = 0, bought = 0, spent = 0, all = all }
 			Advance()
 		end,
 	})
-	end)
 end
 
 function ns.StopBuying()
@@ -624,7 +689,7 @@ Update = function()
 		Prune()
 		local waiting = #Pending()
 		if waiting > 0 then
-			ui.cap:SetText("|cffffd100" .. waiting .. " purchase" .. (waiting == 1 and " is" or "s are") .. " waiting in your mailbox: collect before shopping.|r")
+			ui.cap:SetText("|cffffd100" .. waiting .. " purchase" .. (waiting == 1 and " is" or "s are") .. " still in your mailbox: counted as yours, never bought again.|r")
 		end
 		local which = ns.StepsText(steps > 1 and steps or false):gsub("^your ", "")
 		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your " .. (ns.BuyFocus() and (ns.BuyProfLabel() .. " ") or "") .. which .. "|r" .. (ok2 and (", " .. #all .. " for " .. ns.RouteText()) or "") .. ".")

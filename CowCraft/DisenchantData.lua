@@ -1142,5 +1142,6 @@ ns.DE_ITEMS = {
 	[289296] = {2, 4, 40, 1},
 	[289297] = {2, 4, 40, 1},
 }
--- No yield records approved yet. See DISENCHANT-SOURCES.md.
-ns.DE_YIELDS = {}
+-- Verified per-item possible outputs and conservative maximum quantities.
+ns.DE_OUTPUTS = {
+}

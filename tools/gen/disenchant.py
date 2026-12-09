@@ -50,7 +50,16 @@ def render():
             'local _, ns = ...', 'ns.DE_ITEMS = {']
     for item, fields in sorted(data['items'].items(), key=lambda x: int(x[0])):
         rows.append('\t[%s] = {%s},' % (item, ', '.join(map(str, fields))))
-    rows += ['}', '-- No yield records approved yet. See DISENCHANT-SOURCES.md.', 'ns.DE_YIELDS = {}', '']
+    rows += ['}', '-- Verified per-item possible outputs and conservative maximum quantities.', 'ns.DE_OUTPUTS = {']
+    outputs = json.loads((ROOT / 'tools/gen/disenchant_outputs.json').read_text())
+    for item, record in sorted(outputs['items'].items(), key=lambda x: int(x[0])):
+        assert record.get('verified_forever') is True and record.get('complete') is True
+        assert record.get('sources') and record.get('reviewed') and record['materials']
+        assert item in data['items'], 'output record must have verified eligibility'
+        assert all(isinstance(m[0], int) and m[0] > 0 and isinstance(m[1], int) and m[1] >= 1 for m in record['materials'])
+        materials = ', '.join('{%s, %s}' % tuple(m) for m in record['materials'])
+        rows.append('\t[%s] = {%s},' % (item, materials))
+    rows += ['}', '']
     return '\n'.join(rows)
 
 if __name__ == '__main__':

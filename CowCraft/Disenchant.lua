@@ -1,106 +1,171 @@
--- One read-only decision for mail, bank, AH, vendor and explanations.
+-- Shared conservative BoE disposition. Price and auction history never decide this path.
 local _, ns = ...
-ns.DE_TOLERANCE = 0.95
-ns.DE_RESELL_MIN = 30000
-ns.DE_POSTAGE = 30 -- conservatively charge one attachment's postage per item (no batching discount)
-
-local function FreshPrice(id)
-	local p = ns.Price(id)
-	if not p or p <= 0 or not ns.PriceFresh(id) or ns.PriceRisk(id) then return nil end
-	return p
-end
-
--- Per-item distributions must have reviewed Forever provenance. No Classic bracket inference.
--- The current draft intentionally has no approved yield records: see DISENCHANT-SOURCES.md.
--- Each row is {material, probability, min quantity, max quantity}; one random outcome per cast.
-function ns.DisenchantYields(id)
-	local rows = ns.DE_YIELDS[id]
-	if rows then return rows, "reviewed Forever per-item estimate" end
-end
-
-function ns.DisenchantValue(id)
-	local rows, source = ns.DisenchantYields(id)
-	if not rows then return nil, "no verified Forever yield estimate for this item" end
-	local value = 0
-	for _, r in ipairs(rows) do
-		local price = FreshPrice(r[1])
-		if not price then return nil, "scan materials: missing, stale or risky material price" end
-		-- Materials are for use, valued at replacement cost, without an AH selling fee.
-		value = value + r[2] * (r[3] + r[4]) / 2 * price
+ns.DE_NEED_AGE = 2 * 86400
+ns.DE_TRANSIT_AGE = 7 * 86400
+local function Skill(c)
+	for p, v in pairs(c and c.profs or {}) do
+		if (ns.CanonicalProf and ns.CanonicalProf(p) or p) == "Enchanting" then
+			return type(v) == "table" and v.skill or tonumber(v), type(v) == "table" and v.max or nil
+		end
 	end
-	return value, source
 end
-
 function ns.OwnEnchanter(id)
-	local d = id and ns.DE_ITEMS[id]
-	local required = d and d[4] or 1
-	local best, bestSk
+	local need = ns.DE_ITEMS[id] and ns.DE_ITEMS[id][4] or 1
+	local best, bestSk, hasOwn
 	for _, k in ipairs(ns.Chars()) do
-		for p, pr in pairs(ns.db.chars[k].profs or {}) do
-			local sk = type(pr) == "table" and pr.skill or tonumber(pr)
-			if (ns.CanonicalProf and ns.CanonicalProf(p) or p) == "Enchanting" and sk and sk >= required then
-				-- A capable current character wins; otherwise highest skill, then stable Chars order.
-				if k == ns.charKey then return k end
+		local sk = Skill(ns.db.chars[k])
+		if sk ~= nil then
+			hasOwn = true
+			if sk >= need then
+				if k == ns.charKey then return k, true end
 				if not bestSk or sk > bestSk then best, bestSk = k, sk end
 			end
 		end
 	end
-	return best
+	return best, hasOwn
 end
-
--- nil: outside this feature; otherwise {action=mail/here/wait/sell, key, why, values...}.
--- bag/slot verifies a particular copy. Item-level calls are conservative reservations only;
--- action consumers must also check each copy for binding/locks before moving or selling it.
-function ns.DisenchantVerdict(id, bag, slot)
-	local _, _, q, _, _, _, _, _, _, _, _, class = ns.GetItemInfo(id)
-	if (class ~= 2 and class ~= 4) or not q or q < 2 then return nil end
-	if (ns.db.settings.hold or {})[id] ~= nil then return {action="wait", why="on your hold list"} end
-	if ns.ToolKeep(id) or ns.KeepDrink(id) then return {action="wait", why="protected profession item"} end
-	if bag ~= nil then
-		local info = C_Container.GetContainerItemInfo(bag, slot)
-		if not info or info.itemID ~= id or info.isBound or info.isLocked then
-			return {action="wait", why="bound, locked or unavailable: keep this copy"}
+function ns.GearCopyKey(id, bag, slot)
+	if bag == nil then return nil end
+	if C_Item and C_Item.GetItemGUID and ItemLocation and ItemLocation.CreateFromBagAndSlot then
+		local ok, guid = pcall(function() return C_Item.GetItemGUID(ItemLocation:CreateFromBagAndSlot(bag, slot)) end)
+		if ok and type(guid)=="string" and guid~="" then return guid end
+	end
+	return "item:" .. id -- no stable copy identity: conservatively veto every copy of this item
+end
+function ns.GearVeto(id, bag, slot, off)
+	ns.db.settings.gearVeto = ns.db.settings.gearVeto or {}
+	local key = ns.GearCopyKey(id, bag, slot)
+	if key then ns.db.settings.gearVeto[key] = off and id or nil end
+end
+function ns.DisenchantOutputs(id)
+	local rows=ns.DE_OUTPUTS[id]
+	if type(rows)~="table" or #rows==0 then return nil end
+	for _, row in ipairs(rows) do
+		if type(row[1])~="number" or type(row[2])~="number" or row[1]<=0 or row[2]<1 then return nil end
+	end
+	return rows
+end
+function ns.DisenchantMaterialText(id)
+	local rows = ns.DisenchantOutputs(id)
+	if not rows then return "materials unknown; no output promises" end
+	local names = {}
+	for _, row in ipairs(rows) do names[#names+1] = ns.ItemName(row[1]) end
+	return "possible materials: " .. table.concat(names, ", ") .. " (random, not guaranteed)"
+end
+-- Current known skill-up recipes only. No future guide/whole-route wishes or price-dependent crafts.
+-- At most three crafts' worth per material, net of account stock and outbound reservations.
+function ns.CurrentEnchantNeeds(key)
+	local c = ns.db.chars[key]
+	local sk, cap = Skill(c)
+	local r
+	for prof, recipes in pairs(c and c.recipes or {}) do
+		if (ns.CanonicalProf and ns.CanonicalProf(prof) or prof)=="Enchanting" then r=recipes break end
+	end
+	local now = time()
+	if not sk or not cap or sk >= cap or not r or r.at ~= sk or not r.when or now-r.when > ns.DE_NEED_AGE then return nil end
+	local need = {}
+	for _, rec in pairs(r.list or {}) do
+		if not rec.unlearned and rec.diff and rec.diff >= 0 and rec.diff <= 2 then
+			for _, m in ipairs(rec.mats or {}) do
+				if not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[m[1]]) then need[m[1]] = math.max(need[m[1]] or 0, m[2]*math.min(3,cap-sk)) end
+			end
 		end
 	end
-	local d = ns.DE_ITEMS[id]
-	if not d then return {action="wait", why="disenchant eligibility not verified in the Forever snapshot: keep safe"} end
-	-- Refuse mismatched live metadata (patch/item revisions) instead of applying an old bracket.
-	if d[1] ~= class or d[2] ~= q or d[3] ~= select(4, ns.GetItemInfo(id)) then
-		return {action="wait", why="item changed since the Forever eligibility snapshot: keep safe"}
+	local potential = {}
+	for id in pairs(ns.AllOwnedIDs()) do
+		for _, row in ipairs(ns.DisenchantOutputs(id) or {}) do potential[row[1]] = (potential[row[1]] or 0)+(ns.Owned(id) or 0)*row[2] end
 	end
-	local key = ns.OwnEnchanter(id)
-	local postage = key and key ~= ns.charKey and ns.DE_POSTAGE or 0
-	local mats, source = ns.DisenchantValue(id)
-	local vendor = select(11, ns.GetItemInfo(id))
-	local price = FreshPrice(id)
-	local ah = price and ns.NetSale(id, price)
-	local intact = ah and vendor and math.max(vendor, ah) or nil
-	-- Known high vendor value alone is enough to protect against destruction, not to declare cheap.
-	local high = (intact and intact >= ns.DE_RESELL_MIN) or (vendor and vendor >= ns.DE_RESELL_MIN)
-	local net = mats and mats - postage
-	local eligible = intact and net and net * 100 >= intact * 95
-	local strikes = ns.Strikes(id)
-	local fallback = strikes >= ns.STRIKES and intact and not high
-	local estimate = (mats and ("expected materials " .. ns.Money(mats) .. ", postage " .. ns.Money(postage)) or source)
-		.. (intact and ("; intact net " .. ns.Money(intact)) or "; intact AH value unknown, stale or risky")
-	local v = {key=key, mats=mats, postage=postage, intact=intact, ah=ah, high=high, strikes=strikes}
-	if eligible or fallback then
-		local why = (eligible and "materials meet 95% of intact net" or "two or more expired auctions; intact net below 3g") .. ": " .. estimate
-		if not key then v.action, v.why = "wait", "no capable own enchanter: keep safe; " .. why
-		elseif key == ns.charKey then v.action, v.why = "here", "disenchant here; " .. why
-		else v.action, v.why = "mail", "disenchant on " .. ns.CharMailName(key) .. "; " .. why end
-	elseif high then
-		v.action, v.retry, v.why = "sell", true, "keep selling: intact value at least 3g; " .. estimate
-	elseif not intact or not mats then
-		v.action, v.why = "wait", "keep safe until values are known; " .. estimate
-	else
-		v.action, v.why = "sell", "sell intact: materials below 95%; " .. estimate
+	for id, n in pairs(need) do
+		need[id] = math.max(n-(ns.Owned(id) or 0)-(potential[id] or 0),0)
 	end
-	return v
+	return need, sk, r.when
 end
-
--- Compatibility interface: reserves qualifying gear even when its recipient is unavailable.
-function ns.DisenchantGear(id)
-	local v = ns.DisenchantVerdict(id)
-	return v and v.action ~= "sell" or false
+-- ctx supplies plan-local maximum-output reservations, including materials already promised by mail.
+function ns.DisenchantVerdict(id, bag, slot, ctx, count)
+	local _, _, q, lv, _, _, _, _, _, _, _, class, _, bind = ns.GetItemInfo(id)
+	if class == nil and ns.GetItemInfoInstant then class=select(6,ns.GetItemInfoInstant(id)) end
+	if (class ~= 2 and class ~= 4) and not ns.DE_ITEMS[id] then return nil end
+	if not q then return {action="wait",why="item metadata not loaded: keep safe"} end
+	if q < 2 then return nil end
+	local function keep(why) return {action="wait", why=why} end
+	if (ns.db.settings.hold or {})[id] ~= nil then return keep("on your hold list") end
+	if ns.ToolKeep(id) or ns.KeepDrink(id) then return keep("protected profession item") end
+	if bind ~= 0 and bind ~= 2 then return keep("not unbound/BoE gear: keep safe") end
+	if bag ~= nil then
+		local info = C_Container.GetContainerItemInfo(bag, slot)
+		if not info or info.itemID ~= id or info.isBound or info.isLocked then return keep("bound, locked or unavailable: keep this copy") end
+		if (ns.db.settings.gearVeto or {})[ns.GearCopyKey(id,bag,slot)] then return keep("unticked in the gear preview: keep this copy") end
+	end
+	local d = ns.DE_ITEMS[id]
+	if not d then return keep("disenchant eligibility unverified in the Forever snapshot: keep safe") end
+	if d[1] ~= class or d[2] ~= q or d[3] ~= lv then return keep("item changed since the eligibility snapshot: keep safe") end
+	local key, hasOwn = ns.OwnEnchanter(id)
+	local materials = ns.DisenchantMaterialText(id)
+	if key then
+		if key == ns.charKey then return {action="here",key=key,why="disenchant here (your own enchanter); "..materials} end
+		local to = ns.CharMailName(key)
+		if not to or ns.MailSkipped(to) then return keep("your own enchanter is unticked or has no mail name: keep for your own; "..materials) end
+		return {action="mail",key=key,to=to,why="disenchant on your own "..to.."; "..materials}
+	end
+	if hasOwn then return keep("your own enchanter cannot disenchant this yet: keep for your own") end
+	if ns.db.settings.mailFriends == false or ns.db.settings.shareNeeds == false then return keep("no own enchanter; friend sharing is off") end
+	local rows = ns.DisenchantOutputs(id)
+	if not rows or #rows == 0 then return keep("no own enchanter; friend material tier unverified: keep safe; "..materials) end
+	local names = {}
+	for name in pairs(ns.db.friends or {}) do names[#names+1] = name end
+	table.sort(names)
+	for _, name in ipairs(names) do
+		local f = ns.db.friends[name]
+		local e = f.deNeed
+		local now = ns.ServerNow and ns.ServerNow() or time()
+		if ns.FriendMailable(name,f) and ns.FriendGetsProf(name,"Enchanting") and e and e.skill >= d[4]
+			and e.skill == tonumber(f.profs and f.profs.Enchanting) and e.t <= now and now-e.t < ns.DE_NEED_AGE then
+			local allowed = true
+			for _, row in ipairs(rows) do
+				local sent = f.deMailed and f.deMailed[row[1]]
+				local inFlight = sent and time()-sent.t < ns.DE_TRANSIT_AGE and sent.n or 0
+				local direct = f.mailed and f.mailed[row[1]]
+				local mailed = direct and time()-direct.t < ns.DE_TRANSIT_AGE and direct.n or 0
+				local reserved = ctx and ctx[name] and ctx[name][row[1]] or 0
+				if (e.items[row[1]] or 0)-inFlight-mailed-reserved < row[2]*(count or 1) then allowed=false break end
+			end
+			if allowed then
+				local reserve = {}
+				for _, row in ipairs(rows) do reserve[row[1]]=row[2]*(count or 1) end
+				local _,full=ns.FriendMailable(name,f)
+				return {action="mail",to=full or name,friend=name,reserve=reserve,
+					why="for "..name.."'s current Enchanting "..e.skill.." skill-up material needs; "..materials}
+			end
+		end
+	end
+	return keep("no fresh capable friend needs all possible materials for current Enchanting skill-ups; keep safe")
+end
+function ns.DisenchantGear(id) return ns.DisenchantVerdict(id) ~= nil end
+-- Keep each physical copy separate: vetoing one copy never silently selects another one.
+function ns.PlanDisenchantMail(stacks, existing)
+	ns.mailKept=ns.mailKept or {}
+	local ctx, out, per = {}, {}, {}
+	for _, m in ipairs(existing or {}) do
+		if not m.key then
+			local name = m.friend or m.to
+			ctx[name] = ctx[name] or {}
+			for _, it in ipairs(m.items) do ctx[name][it.id]=(ctx[name][it.id] or 0)+it.count end
+		end
+	end
+	for _, st in ipairs(stacks) do
+		local v = ns.DisenchantVerdict(st.id,st.bag,st.slot,ctx,st.count)
+		if v and v.action == "mail" then
+			local m = per[v.to]
+			if not m or #m.items >= (ATTACHMENTS_MAX_SEND or 12) then m={to=v.to,key=v.key,friend=v.friend,items={}} per[v.to]=m out[#out+1]=m end
+			m.items[#m.items+1]={id=st.id,count=st.count,bag=st.bag,slot=st.slot,why=v.why,gear=true,copyKey=ns.GearCopyKey(st.id,st.bag,st.slot),deReserve=v.reserve}
+			if v.friend then
+				ctx[v.friend]=ctx[v.friend] or {}
+				for id,n in pairs(v.reserve) do ctx[v.friend][id]=(ctx[v.friend][id] or 0)+n end
+			end
+		elseif v then
+			local old = ns.mailKept[st.id]
+			ns.mailKept[st.id]={n=(old and old.n or 0)+st.count,why=v.why}
+		end
+	end
+	return out
 end

@@ -784,10 +784,10 @@ local function ViewSell()
 		if de then gear[#gear + 1] = {id=id, verdict=de} end
 	end
 	table.sort(gear, function(x,y) return x.id < y.id end)
-	if #gear > 0 and Section("disenchant", "Gear: sell or disenchant", #gear, true,
-		"Materials must meet 95% of intact net value after postage. Two expirations qualify below 3g; valuable gear keeps selling. Unknown data stays safe.") then
+	if #gear > 0 and Section("disenchant", "Gear for disenchanting", #gear, true,
+		"Your own capable enchanter comes first. Friends need verified current skill-up materials. Untick individual gear in the mailbox preview. Unknown items stay safe.") then
 		for _, e in ipairs(gear) do
-			Row({icon=ItemIcon(e.id), item=e.id, tag=e.verdict.action == "sell" and "ah" or "keep",
+			Row({icon=ItemIcon(e.id), item=e.id, tag="keep",
 				text=ns.ItemLink(e.id), sub=e.verdict.why, tip={e.verdict.why}})
 		end
 	end
@@ -1530,7 +1530,12 @@ local function AddTooltip(tt, id)
 	tt:AddLine(" ")
 	if have > 0 then tt:AddLine("|cff66ccffCowCraft:|r you have " .. have .. "  |cffa0a0a0" .. WhereText(where) .. "|r", 1, 1, 1, true) end
 	local de = ns.DisenchantVerdict and ns.DisenchantVerdict(id)
-	if de then tt:AddLine("  " .. de.why, 1, 0.82, 0, true) end
+	if de then
+		tt:AddLine("  " .. de.why, 1, 0.82, 0, true)
+		for _, heldID in pairs(ns.db.settings.gearVeto or {}) do
+			if heldID==id then tt:AddLine("  Unticked gear copies stay protected; review them at the mailbox.",1,.82,0,true) break end
+		end
+	end
 	local price = ns.Price(id)
 	if price then
 		local from, age, who = ns.PriceFrom(id)

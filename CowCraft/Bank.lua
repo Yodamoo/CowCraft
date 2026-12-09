@@ -387,8 +387,15 @@ function ns.BagReasons()
 	local hold = ns.db.settings.hold or {}
 	local deposit = {}
 	for _, m in ipairs(ns.PlanDeposit()) do deposit[m.id] = (deposit[m.id] or 0) + m.count end
-	local total = {}
-	for _, st in ipairs(Stacks(ns.BagList())) do total[st.id] = (total[st.id] or 0) + st.count end
+	local total, gearReasons = {}, {}
+	for _, st in ipairs(Stacks(ns.BagList())) do
+		total[st.id] = (total[st.id] or 0) + st.count
+		local de=ns.DisenchantVerdict(st.id,st.bag,st.slot)
+		if de then
+			gearReasons[st.id]=gearReasons[st.id] or {}
+			gearReasons[st.id][de.why]=true
+		end
+	end
 	local out = {}
 	for id, n in pairs(total) do
 		local why, tag
@@ -396,7 +403,9 @@ function ns.BagReasons()
 		elseif ns.KeepLure(id) then why, tag = "fishing lure: kept for fishing", "keep"
 		elseif ns.KeepDrink(id) then why, tag = "your drink: kept until you can use the next one up", "keep"
 		elseif NoDeposit()[id] and ns.IsMaterialItem(id) then why, tag = "you unticked it in the Deposit list: stays in your bags", "keep"
-		elseif ns.DisenchantVerdict(id) then why, tag = ns.DisenchantVerdict(id).why, "keep"
+		elseif gearReasons[id] then
+			local reasons={} for text in pairs(gearReasons[id]) do reasons[#reasons+1]=text end table.sort(reasons)
+			why,tag=table.concat(reasons,"; "),"keep"
 		elseif not ns.IsMaterialItem(id) then why = nil
 		elseif hold[id] then why, tag = "on your hold list (/cc unhold or right-click it on the Sell tab)", "hold"
 		elseif deposit[id] and deposit[id] >= n then
@@ -449,11 +458,11 @@ end
 -- vendor pays nothing), else the vendor
 function ns.SellWhere(id)
 	local de = ns.DisenchantVerdict(id)
-	if de and de.action ~= "sell" then return "keep" end
+	if de then return "keep" end
 	local v = ns.VendorPrice(id) or 0
 	if v <= 0 then return "ah" end
 	-- rule 8: two expired auctions since it last sold: the vendor takes it
-	if not (de and de.retry) and ns.Strikes and ns.Strikes(id) >= (ns.STRIKES or 2) then return "vendor" end
+	if ns.Strikes and ns.Strikes(id) >= (ns.STRIKES or 2) then return "vendor" end
 	local p = ns.Price(id)
 	if not p then return (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and "vendor" or "ah" end
 	local net = ns.NetSale(id, p) or 0
@@ -506,7 +515,7 @@ function ns.VendorSellList(extra)
 	for _, st in ipairs(extra or {}) do table.insert(all, st) end
 	for _, st in ipairs(all) do
 		local id = st.id
-		if spare[id] and (not ns.DisenchantVerdict(id, st.bag, st.slot) or ns.DisenchantVerdict(id, st.bag, st.slot).action == "sell") and not hold[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and (used[id] or 0) + st.count <= spare[id] then
+		if spare[id] and not ns.DisenchantVerdict(id, st.bag, st.slot) and not hold[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and (used[id] or 0) + st.count <= spare[id] then
 			used[id] = (used[id] or 0) + st.count
 			table.insert(list, st)
 		end
@@ -597,13 +606,10 @@ function ns.PlanWithdraw(prof)
 			end
 		end
 		local de = ns.DisenchantVerdict(id, st.bag, st.slot)
-		if de and (not only or only == "all" or only == "Enchanting") and not got[id] then
+		if de and (not only or only == "all" or only == "Enchanting") and not st.taken then
 			if de.action == "mail" or de.action == "here" then
 				table.insert(moves, {from=st, id=id, count=st.count, why="mail", whyText=de.why})
-				got[id], st.taken = st.count, true
-			elseif de.action == "sell" then
-				table.insert(sellCands, {id=id, count=st.count, bag=st.bag, slot=st.slot, st=st})
-				st.taken = true
+				got[id], st.taken = (got[id] or 0)+st.count, true
 			end
 		end
 		local missing = (need[id] or 0) + (craft[id] or 0) - (inBags[id] or 0) - (got[id] or 0)
@@ -727,11 +733,6 @@ function ns.PlanClearOut()
 		if de then
 			if de.action == "mail" or de.action == "here" then
 				table.insert(moves, {from=st, id=id, count=st.count, why="mail", whyText=de.why})
-			elseif de.action == "sell" then
-				local ah, vendors = SaleTakes({st}, inBags)
-				if vendors[st.bag .. ":" .. st.slot] or (ah[id] or 0) > 0 then
-					table.insert(moves, {from=st, id=id, count=st.count, why="sell", whyText=de.why})
-				else ns.clearStays[id] = de.why end
 			else ns.clearStays[id] = de.why end
 		elseif rprof and ns.RecipeVerdict then
 

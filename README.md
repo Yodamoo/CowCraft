@@ -71,3 +71,13 @@ Quest recipe sources show pickup pins, detailed turn-ins and prerequisite notes 
 - No paid guide content is included.
 
 Made by the Cow Tippers guild.
+
+## BoE gear for disenchanting (1.0.68)
+
+Mail mats offers eligible unbound gear to your own capable enchanter first, regardless of prices, auction failures or material tier. A capable current character keeps it for disenchanting here. An incapable own enchanter keeps priority over friends; the gear waits safely. Held, bound, locked, protected or uncertain items are never automatically sold or mailed through this path.
+
+Gear always has a mailbox confirmation preview. Use **x** on a gear row to veto that copy, **+** to restore it; the choice persists across refreshes. Stable client item GUIDs track individual copies. If that API is unavailable, a veto conservatively protects every copy of that item instead. Hover the row for its full reason. The actual queue rechecks selection, copy identity and recipient before sending. Existing non-gear rows still let you untick an entire recipient.
+
+Friends additionally need a fresh, separate list of materials for their currently known Enchanting recipes that can give skill, and complete trustworthy possible-output data for the gear. Ordinary whole-route wish lists do not qualify. Every possible result must be needed, with maximum-output reservations against direct materials, earlier gear and known mail in transit. **There are zero trusted production output mappings in this release: actual friend gear shipments remain deferred.** Own routing does not need output data. The user explicitly approved keeping uncertain items safe while better Forever evidence becomes available.
+
+The generated client eligibility snapshot has 1,140 positive unbound/BoE records, not every item in the game. Missing or changed item metadata stays protected. See [disenchant sources and coverage](tools/gen/DISENCHANT-SOURCES.md). Restart WoW fully after installing 1.0.68 because two new Lua files were added; no local installation is performed by development tools.

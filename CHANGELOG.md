@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.0.68
 
-- Local draft only: shared disenchant gear routing, the 95% material-value comparison after postage, and continued intact selling at realistic net value of 3g or more despite repeated auction expirations.
-- Publication blocked on broad reliable Forever random-yield data. No approved yields ship in this draft; the core 95% automation is incomplete. Eligibility snapshot and two-expiration safety fallback are implemented for review.
-- Cross-checked: mail, SellPlan, AH, vendor, bank deposit/withdraw/clear-out, scan inputs and item explanations in mocked Lua regressions; no in-game testing.
+- Mail mats now offers eligible unbound/BoE gear to your own capable enchanter, regardless of price, material tier or previous auction failures. If you are the enchanter it stays for disenchanting here; if your own enchanter cannot do it yet, it waits safely.
+- Gear always gets a mailbox preview, even with ordinary mail confirmation turned off. Each physical copy has an x/+ veto; unticked gear stays protected from automatic mail, AH posting and vendor selling. The send queue rechecks selection and recipient before attaching/sending.
+- Friends require fresh current Enchanting skill-up needs and trustworthy complete possible-material data, with conservative reservations against oversupply. **This release has zero trusted output mappings, so friend gear shipments remain deferred.** Existing whole-route wishes and uncertain Classic-derived tables do not qualify. Unknown eligibility, bound/held/locked gear and incapable recipients stay safe with an explanation.
+- The reproducible Forever eligibility snapshot covers 1,140 unbound/BoE items across available weapon/armor qualities and levels; it is not a complete game census. No expected-value, 95%, 3g or auction-failure gear-mail rule remains.
 
+Cross-checked: 16 Lua 5.1 mocked regression scripts, including actual dialog veto/refresh/attachment/send behavior, own/current/friend/no-recipient rules, freshness/current skill-up demand, and bank/mail/AH/vendor agreement. No in-game testing. Full game restart required for the two added Lua modules.
 
 ## 1.0.67
 

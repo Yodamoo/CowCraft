@@ -13,169 +13,192 @@ spec.loader.exec_module(gen)
 assert gen.render() == (root / 'CowCraft/DisenchantData.lua').read_text()
 lua = runpy.run_path(str(Path(__file__).with_name('harness.py')))['lua']
 lua.execute(r'''
-function GetBuildInfo() return "1.60.1", "71309", "", 16001 end
-local ns = NS
-local realInfo = ns.GetItemInfo
-local id, alt = 2316, "Mr Smythe-Forever"
-local q, ilvl, class, equip, vendor = 2, 22, 4, "INVTYPE_CHEST", 10000
-ns.GetItemInfo = function(i)
- if i == id then return "Test gear", "item:"..id, q, ilvl, 10, "Armor", "Cloth", 1, equip, 0, vendor, class, 1, 2 end
- return realInfo(i)
-end
-local price, value, fresh, risky = 50000, 48000, true, false
-local actualPrice, actualFresh, actualRisk, actualValue, actualNet = ns.Price, ns.PriceFresh, ns.PriceRisk, ns.DisenchantValue, ns.NetSale
-ns.Price = function(i) return i == id and price or 10000 end
-ns.PriceFresh = function() return fresh end
-ns.PriceRisk = function() return risky and {"one inflated asking price"} or nil end
-ns.NetSale = function(i, p) return i == id and p or p * .95 end
-ns.DisenchantValue = function() return value, "unknown material value" end
-local sales = ns.SalesStore()
-local function events(n, sold)
- local ev = {}
- for i=1,n do ev[#ev+1]={i,"expired",1} end
- if sold then ev[#ev+1]={n+1,"sold",1} end
- sales[id]={ev=ev, sold=0, expired=n}
-end
-local mine = ns.db.chars[ns.charKey]
-mine.profs.Enchanting=nil
-ns.db.chars[alt].profs.Enchanting={skill=1,max=75}
-ns.db.settings.hold={}
-events(0)
-local function verdict() return ns.DisenchantVerdict(id) end
--- 5g intact: 4g80 qualifies; 4g75 qualifies exactly AFTER 30c postage; 4g doesn't.
-assert(verdict().action == "mail")
-value=47530 assert(verdict().action == "mail")
-value=47529 assert(verdict().action == "sell")
-value=40000 assert(verdict().action == "sell")
-assert(verdict().retry and verdict().intact == 50000)
-events(1) assert(verdict().action == "sell")
-events(2) assert(verdict().action == "sell")
-events(9) assert(verdict().action == "sell") -- high-value exception persists
-value=nil assert(verdict().action == "sell" and verdict().why:find("unknown material"))
-value=40000
-price=30000 assert(verdict().action == "mail") -- value rule wins at high value
-value=10000 assert(verdict().action == "sell") -- exact 3g protects
-price=29999 assert(verdict().action == "mail") -- independent two-strike fallback
-events(1) assert(verdict().action == "sell")
-events(0) assert(verdict().action == "sell")
-events(2,true) assert(ns.Strikes(id)==0 and verdict().action == "sell")
-events(2)
-value=nil assert(verdict().action == "mail") -- DE value test alone is bypassed
-fresh=false assert(verdict().action == "wait") -- can't declare unknown intact value cheap
-fresh=true risky=true assert(verdict().action == "wait")
-risky=false
--- Known high vendor value protects even when AH price is missing/risky.
-vendor=30000 risky=true assert(verdict().action == "sell")
-vendor=10000 risky=false
-ns.db.chars[alt].profs.Enchanting.skill=0 assert(verdict().action == "wait")
-ns.db.chars[alt].profs.Enchanting.skill=1 assert(verdict().action == "mail")
-ns.DE_ITEMS[id][4]=50 assert(verdict().action == "wait") -- per-item required skill
-ns.DE_ITEMS[id][4]=1
-mine.profs.Enchanting={skill=1,max=75}
-value=price*.95
-events(0) assert(verdict().action == "here" and verdict().postage==0)
-mine.profs.Enchanting=nil
-ns.db.settings.hold[id]=0 assert(verdict().action == "wait")
-ns.db.settings.hold[id]=1 assert(verdict().action == "wait")
-ns.db.settings.hold[id]=nil
--- No unverified public yield data ships: explicitly inject synthetic distributions to test the engine.
-assert(ns.DisenchantYields(id)==nil and next(ns.DE_YIELDS)==nil)
-ns.DE_YIELDS[id]={{10940,.75,4,6},{10998,.15,1,2},{10978,.10,1,1}}
--- Expected value is the sum of random outcomes, not the most valuable possible roll.
-ns.DisenchantValue=actualValue
-ns.Price=function(i) return ({[10940]=100,[10998]=200,[10978]=300})[i] end
-assert(math.abs(ns.DisenchantValue(id) - (375+45+30)) < .001)
-local rows=ns.DisenchantYields(id) assert(#rows==3 and rows[1][2]==.75)
-fresh=false assert(ns.DisenchantValue(id)==nil)
-fresh=true risky=true assert(ns.DisenchantValue(id)==nil)
-risky=false
-ns.Price=function(i) return i~=10998 and 100 or nil end
-assert(ns.DisenchantValue(id)==nil)
 
-assert(ns.DisenchantYields(10019)==nil) -- rare not silently treated as a Classic shard
-assert(ns.DE_ITEMS[11287]==nil) -- client NO_DISENCHANT flag, not merely green weapon
-assert(ns.DE_ITEMS[279246]==nil) -- special loot / own table
-local count=0 for _, d in pairs(ns.DE_ITEMS) do
- count=count+1 assert(d[4]>=1 and (d[1]==2 or d[1]==4))
-end assert(count==1140)
--- Real fee/deposit function is used, and vendor wins when it pays more.
-ns.Price=function(i) return i==id and price or 10000 end
-ns.NetSale=actualNet
-local dep, chance, cut=ns.DepositPer, ns.SellChance, ns.AH_CUT
-ns.DepositPer=function() return 1000 end ns.SellChance=function() return .5 end ns.AH_CUT=.05
-ns.DisenchantValue=function() return value,"test" end
-price=40000 vendor=38000 value=40000
-assert(verdict().intact==38000) -- net AH = 37500
-vendor=10000 assert(verdict().intact==37500)
-ns.NetSale=actualNet ns.DepositPer=dep ns.SellChance=chance ns.AH_CUT=cut
-ns.NetSale=function(i,p) return p end
--- Real mail, sell, post, vendor and bank plans on the same bag/bank stacks.
-local bound, locked=false,false
-BAGS={[0]={{id,1}}, [6]={}}
+function GetBuildInfo() return "1.60.1","71309","",16001 end
+function UnitName() return "Pinky" end
+local ns,id,alt=NS,2316,"Mr Smythe-Forever"
+local mine=ns.db.chars[ns.charKey]
+local originalInfo=ns.GetItemInfo
+local quality,level,class,bind=2,22,4,2
+ns.GetItemInfo=function(i)
+ if i==id then return "Test BoE","item:"..id,quality,level,17,"Armor","Cloth",1,"INVTYPE_CHEST",0,408,class,1,bind end
+ return originalInfo(i)
+end
+ns.db.settings.hold={} ns.db.settings.gearVeto={} ns.db.settings.mailSkip={}
+ns.db.settings.mailTo={Enchanting="Stranger Person"}
+ns.db.chars[alt].profs.Enchanting={skill=1,max=75}
+mine.profs.Enchanting=nil
+assert(next(ns.DE_OUTPUTS)==nil,"unverified output sets must never ship")
+local prices,strikes=ns.Price,ns.Strikes
+ns.Price=function() error("DE disposition must not read price") end
+ns.Strikes=function() error("DE disposition must not read auction failures") end
+local function v() return ns.DisenchantVerdict(id) end
+assert(v().action=="mail" and v().key==alt and v().why:find("unknown"))
+mine.profs.Enchanting={skill=1,max=75} assert(v().action=="here")
+mine.profs.Enchanting=nil
+ns.db.chars[alt].profs.Enchanting.skill=0 assert(v().action=="wait" and v().why:find("own"))
+ns.db.chars[alt].profs.Enchanting.skill=1
+ns.db.settings.mailSkip[ns.CharMailName(alt):lower()]=true assert(v().action=="wait")
+ns.db.settings.mailSkip={}
+ns.db.settings.hold[id]=0 assert(v().action=="wait") ns.db.settings.hold[id]=nil
+ns.DE_ITEMS[id][4]=50 assert(v().action=="wait") ns.DE_ITEMS[id][4]=1
+bind=1 assert(v().action=="wait") bind=2
+local data=ns.DE_ITEMS[id] ns.DE_ITEMS[id]=nil assert(v().action=="wait") ns.DE_ITEMS[id]=data
+level=23 assert(v().action=="wait") level=22
+local tool=ns.ToolKeep ns.ToolKeep=function(i) return i==id and 1 or nil end assert(v().action=="wait") ns.ToolKeep=tool
+-- Every generated positive record reaches the same own-recipient policy, including rare/epic tiers.
+local testInfo=ns.GetItemInfo
+ns.GetItemInfo=function(i)
+ local d=ns.DE_ITEMS[i]
+ if d then return "Snapshot gear","item:"..i,d[2],d[3],1,"","",1,"INVTYPE_CHEST",0,1,d[1],1,2 end
+ return originalInfo(i)
+end
+local total,qualities=0,{}
+for item,d in pairs(ns.DE_ITEMS) do
+ total=total+1 qualities[d[2]]=true
+ local verdict=ns.DisenchantVerdict(item)
+ assert(verdict and (verdict.action=="mail" or verdict.action=="wait"))
+ if not ns.ToolKeep(item) and not ns.KeepDrink(item) then assert(verdict.action=="mail" and verdict.key==alt) end
+end
+assert(total==1140 and qualities[2] and qualities[3] and qualities[4])
+ns.GetItemInfo=testInfo
+ns.Price,ns.Strikes=prices,strikes
+local bound,locked=false,false
+BAGS={[0]={{id,1},{id,1}},[6]={}}
 C_Container.GetContainerItemInfo=function(b,s)
  local x=BAGS[b] and BAGS[b][s]
- if x then return {itemID=x[1], stackCount=x[2], isBound=bound, isLocked=locked} end
+ if x then return {itemID=x[1],stackCount=x[2],isBound=bound,isLocked=locked} end
+end
+local nextGuid=0
+ItemLocation={CreateFromBagAndSlot=function(_,b,s) return {bag=b,slot=s} end}
+C_Item.GetItemGUID=function(loc)
+ local x=BAGS[loc.bag] and BAGS[loc.bag][loc.slot]
+ if x then if not x.guid then nextGuid=nextGuid+1 x.guid="Item-test-"..nextGuid end return x.guid end
 end
 ns.BagList=function() return {0} end ns.BankList=function() return {6} end
 ns.NumSlots=function(b) return BAGS[b] and #BAGS[b] or 0 end
 ns.SlotItem=function(b,s) local x=BAGS[b] and BAGS[b][s]; if x then return x[1],x[2] end end
-ns.ScanBags=function(quiet) assert(quiet,"planning must be quiet") end
+ns.ScanBags=function(quiet) if quiet~=nil then assert(quiet) end end
 ns.ScanBank=function() end
-ns.Changed=function() error("recursive planner refresh") end
-local a={need={},surplus={},useful={},recipeMats={},relevant=function() return false end}
-ns.Analyze=function() return a end
+ns.Changed=function() error("recursive refresh") end
+local analysis={need={},surplus={},useful={},recipeMats={},relevant=function() return false end}
+ns.Analyze=function() return analysis end
 ns.BuildDemand=function() return {} end ns.AccountWants=function() return {} end
-ns.GoldCrafts=function() return {} end
-ns.AccountUser=function() end
-ns.db.settings.mailTo={Enchanting="Stranger Person"}
+ns.GoldCrafts=function() return {} end ns.AccountUser=function() end
 mine.recipes={Tailoring={list={[123]={out=id,mats={},name="Test"}}}}
-price=20000 value=20000 vendor=10000 events(0)
 local mails=ns.PlanMail()
-assert(#mails==1 and mails[1].key==alt and mails[1].items[1].id==id)
-assert(ns.SellPlan()[id]==nil and #ns.PostList()==0 and #ns.VendorSellList()==0)
-assert(ns.SellWhere(id)=="keep")
-assert(#ns.PlanDeposit()==0)
-assert(#ns.PlanDepositAll()==1)
-local why=ns.BagReasons() assert(#why==1 and why[1].why:find("disenchant"))
--- Bound/locked copies never become mail/post/vendor candidates.
-bound=true assert(#ns.PlanMail()==0 and #ns.PostList()==0 and #ns.VendorSellList()==0)
-bound=false locked=true assert(#ns.PlanMail()==0 and #ns.PostList()==0 and #ns.VendorSellList()==0)
-locked=false
-ns.db.chars[alt].profs.Enchanting.skill=0
-assert(#ns.PlanMail()==0 and ns.mailKept[id].why:find("no capable"))
+assert(#mails==1 and #mails[1].items==2 and mails[1].key==alt)
+assert(#ns.PostList()==0 and #ns.VendorSellList()==0 and ns.SellPlan()[id]==nil and ns.SellWhere(id)=="keep")
+assert(#ns.PlanDeposit()==0 and #ns.PlanDepositAll()==2)
+assert(#ns.BagReasons()==1)
+ns.GearVeto(id,0,1,true)
+assert(#ns.PlanMail()[1].items==1 and ns.PlanMail()[1].items[1].slot==2)
 assert(#ns.PostList()==0 and #ns.VendorSellList()==0)
-ns.db.chars[alt].profs.Enchanting.skill=1
-mine.profs.Enchanting={skill=1,max=75}
-assert(#ns.PlanMail()==0 and ns.mailKept[id].why:find("disenchant here"))
-mine.profs.Enchanting=nil
--- Clear-out and Withdraw All/Enchanting pull gear for actual mail or current disenchant.
-BAGS[0]={} BAGS[6]={{id,1}}
-assert(#ns.PlanClearOut()==1)
-assert(#ns.PlanWithdraw("all")==1)
-assert(#ns.PlanWithdraw("Enchanting")==1)
-ns.db.settings.hold[id]=0
-assert(#ns.PlanClearOut()==0 and #ns.PlanWithdraw("all")==0)
-ns.db.settings.hold[id]=nil
-ns.db.chars[alt].profs.Enchanting.skill=0
-assert(#ns.PlanClearOut()==0 and ns.clearStays[id]:find("no capable"))
-ns.db.chars[alt].profs.Enchanting.skill=1
-BAGS[0]={{id,1}} BAGS[6]={}
--- High-value low/unknown DE gear remains postable after many expirations; never forced to vendor.
-price=50000 value=40000 events(7)
-assert(#ns.PlanMail()==0 and ns.SellPlan()[id])
-assert(#ns.PostList()==1 and ns.SellWhere(id)=="ah" and #ns.VendorSellList()==0)
-value=nil assert(#ns.PostList()==1)
-bound=true assert(#ns.PostList()==0 and #ns.VendorSellList()==0)
-bound=false locked=true assert(#ns.PostList()==0 and #ns.VendorSellList()==0)
-locked=false
-price=20000 assert(#ns.PlanMail()==1 and #ns.PostList()==0 and #ns.VendorSellList()==0)
-events(2,true) assert(#ns.PlanMail()==0) -- unknown DE stays safe after reset
--- Actual non-supported rare/epic/high level eligibility still reaches the independent fallback.
-local old=ns.DE_ITEMS[id]
-q,ilvl=4,60 ns.DE_ITEMS[id]={4,4,60,1}
-events(2) assert(verdict().action=="mail")
-price=50000 assert(verdict().action=="sell")
-ns.DE_ITEMS[id]=nil assert(verdict().action=="wait")
-ns.DE_ITEMS[id]=old q,ilvl=2,22
+assert(ns.BagReasons()[1].why:find("unticked"))
+ns.GearVeto(id,0,1,false)
+bound=true assert(#ns.PlanMail()==0 and #ns.PostList()==0) bound=false
+locked=true assert(#ns.PlanMail()==0 and #ns.PostList()==0) locked=false
+BAGS[0]={} BAGS[6]={{id,1},{id,1}}
+assert(#ns.PlanWithdraw("all")==2 and #ns.PlanWithdraw("Enchanting")==2 and #ns.PlanClearOut()==2)
+ns.GearVeto(id,6,1,true) assert(#ns.PlanWithdraw("all")==1 and #ns.PlanClearOut()==1) ns.GearVeto(id,6,1,false)
+BAGS[6]={} BAGS[0]={{id,1},{id,1}}
+ns.SalesStore()[id]={ev={{1,"expired",1},{2,"expired",1},{3,"expired",1}}}
+-- Friend path: no production output data means safe waiting, even with old whole-route wish lists.
+ns.db.chars[alt].profs.Enchanting=nil
+ns.db.settings.mailTo={}
+local friend="Enchant Friend"
+ns.db.friends={[friend]={t=time(),profs={Enchanting=30},want={Enchanting={[10940]=9999}}}}
+assert(v().action=="wait" and #ns.PlanMail()==0 and #ns.PostList()==0 and #ns.VendorSellList()==0)
+-- Explicit synthetic COMPLETE possible-output set exercises future verified-data path, never shipped.
+ns.DE_OUTPUTS[id]={{10940,6},{10998,3},{10978,1}}
+local f=ns.db.friends[friend]
+f.deNeed={t=time(),skill=30,items={[10940]=12,[10998]=6,[10978]=2}}
+assert(v().action=="mail" and v().friend==friend)
+local fm=ns.PlanMail() assert(#fm==1 and #fm[1].items==2)
+f.deNeed.items[10998]=3
+fm=ns.PlanMail() assert(#fm==1 and #fm[1].items==1)
+f.deMailed={[10998]={n=3,t=time()}} assert(#ns.PlanMail()==0) f.deMailed=nil
+f.mailed={[10998]={n=3,t=time()}} assert(#ns.PlanMail()==0) f.mailed=nil
+f.deNeed.items[10998]=6
+assert(#ns.PlanDisenchantMail(ns.Stacks({0}),{{to=friend,friend=friend,items={{id=10998,count=6}}}})==0)
+f.deNeed.t=time()-ns.DE_NEED_AGE assert(v().action=="wait") f.deNeed.t=time()
+f.t=time()-8*86400 assert(v().action=="wait") f.t=time()
+f.deNeed.skill=31 assert(v().action=="wait") f.deNeed.skill=30
+ns.db.settings.mailFriends=false assert(v().action=="wait") ns.db.settings.mailFriends=true
+ns.db.settings.shareNeeds=false assert(v().action=="wait") ns.db.settings.shareNeeds=true
+ns.db.settings.mailTo={Enchanting="Other Person"} assert(v().action=="wait") ns.db.settings.mailTo={}
+ns.db.settings.mailSkip[friend:lower()]=true assert(v().action=="wait") ns.db.settings.mailSkip={}
+ns.db.chars[alt].profs.Enchanting={skill=0,max=75} assert(v().action=="wait")
+ns.db.chars[alt].profs.Enchanting.skill=1 assert(v().key==alt) -- own before capable friend
+ns.db.chars[alt].profs.Enchanting=nil
+-- Demand comes only from fresh, known recipes that can currently give skill, net of owned stock.
+mine.profs.Enchanting={skill=30,max=75}
+mine.recipes.Enchanting={at=30,when=time(),list={
+ [1]={diff=0,mats={{10940,2}}},[2]={diff=2,mats={{10998,1}}},
+ [3]={diff=3,mats={{10978,9}}},[4]={diff=0,unlearned=true,mats={{16204,20}}}}}
+local owned,ids=ns.Owned,ns.AllOwnedIDs
+ns.Owned=function() return 0 end ns.AllOwnedIDs=function() return {} end
+local need,sk=ns.CurrentEnchantNeeds(ns.charKey)
+assert(sk==30 and need[10940]==6 and need[10998]==3 and need[10978]==nil and need[16204]==nil)
+ns.Owned=function(i) return i==10940 and 4 or 0 end
+assert(ns.CurrentEnchantNeeds(ns.charKey)[10940]==2)
+mine.recipes.Enchanting.at=29 assert(ns.CurrentEnchantNeeds(ns.charKey)==nil) mine.recipes.Enchanting.at=30
+mine.recipes.Enchanting.when=time()-ns.DE_NEED_AGE-1 assert(ns.CurrentEnchantNeeds(ns.charKey)==nil) mine.recipes.Enchanting.when=time()
+mine.profs.Enchanting.max=30 assert(ns.CurrentEnchantNeeds(ns.charKey)==nil) mine.profs.Enchanting.max=75
+ns.Owned,ns.AllOwnedIDs=owned,ids
+-- New message decoder rejects stale/out-of-order snapshots and doesn't use W data as E.
+local b36=ns._B36 local t=b36(time())
+ns._OnNeeds("E:"..friend..":"..t..":"..b36(30)..":2/2:"..b36(10940)..",6;","GUILD","Other Sender")
+assert(f.deNeed.items[10940]==12)
+ns._OnNeeds("E:"..friend..":"..t..":"..b36(30)..":1/1:"..b36(10940)..",6;","GUILD","Other Sender")
+f=ns.db.friends[friend] assert(f.deNeed.items[10940]==6 and f.deNeed.items[10998]==nil)
+-- Actual dialog and send queue: per-copy veto, refresh, then attachment+SendMail.
+ns.DE_OUTPUTS[id]=nil
+mine.profs.Enchanting=nil ns.db.chars[alt].profs.Enchanting={skill=1,max=75}
+BAGS[0]={{id,1},{id,1}} ns.db.settings.gearVeto={} ns.db.settings.mailConfirm=false
+ns.UpdateMailPanel=function() end
+MailFrame=CreateFrame("Frame") MailFrame:Show()
+local sent,attached=0,{}
+GetMoney=function() return 1000000 end
+ClearSendMail=function() attached={} end
+ClickSendMailItemButton=function(i) assert(CURSOR); attached[#attached+1]=CURSOR; CURSOR=nil end
+SendMail=function(to) sent=sent+1 assert(to==ns.CharMailName(alt)) end
+geterrorhandler=function() return function(e) error(e) end end
+local originalFrame=CreateFrame
+CreateFrame=function(kind,...)
+ local frame=originalFrame(kind,...)
+ if kind=="ScrollFrame" then frame.ScrollBar=originalFrame("Frame") end
+ return frame
+end
+ns.DoMail() assert(sent==0 and #CowCraftDialog.rows>=2,"gear must force preview even with mailconfirm off")
+CowCraftDialog.rows[1].act._OnClick()
+assert(ns.DisenchantVerdict(id,0,1).action=="wait")
+ns.DoMail() -- refresh must preserve veto, never restore it
+CowCraftDialog.ok._OnClick()
+assert(sent==1 and #attached==1 and BAGS[0][1] and BAGS[0][2]==false,"only ticked copy may actually attach/send")
+ns._MailEvent("MAIL_SEND_SUCCESS") ns.CloseMailWindows()
+-- Changing hold/veto after review stops the actual queue, rather than substituting another copy.
+BAGS[0]={{id,1},{id,1}} ns.db.settings.gearVeto={} attached={}
+ns.DoMail() ns.GearVeto(id,0,1,true)
+local before=sent CowCraftDialog.ok._OnClick()
+assert(sent==before and #attached==0)
+ns.CloseMailWindows()
+assert(#ns.PostList()==0 and #ns.VendorSellList()==0)
+
+-- Actual friend delivery records possible material reservations, never guaranteed loot.
+ns.db.chars[alt].profs.Enchanting=nil ns.db.settings.gearVeto={}
+BAGS[0]={{id,1}}
+ns.DE_OUTPUTS[id]={{10940,6},{10998,3},{10978,1}}
+f=ns.db.friends[friend] f.t=time() f.profs.Enchanting=30
+f.deNeed={t=time(),skill=30,items={[10940]=6,[10998]=3,[10978]=1}} f.deMailed=nil
+SendMail=function(to) sent=sent+1 assert(to==friend) end
+ns.DoMail() before=sent CowCraftDialog.ok._OnClick()
+assert(sent==before+1 and #attached==1)
+ns._MailEvent("MAIL_SEND_SUCCESS")
+assert(f.deMailed[10940].n==6 and f.deMailed[10998].n==3 and f.deMailed[10978].n==1)
+ns.CloseMailWindows()
+BAGS[0]={{id,1}} assert(#ns.PlanMail()==0)
+ns.DE_OUTPUTS[id]=nil
+
 ''')
-print('Disenchant threshold, protection, recipient, coverage and cross-planner assertions passed')
+print('Own-first conservative BoE, friend demand gates, cross-panel and actual preview/send veto assertions passed')

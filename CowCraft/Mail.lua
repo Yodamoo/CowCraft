@@ -257,6 +257,19 @@ local function SendNeeds(channel, target)
 			Queue("C:" .. ns.CharMailName(k) .. ":" .. table.concat(parts, ","), channel, target)   -- CowCraft before 1.0.52
 			Queue("D:" .. ns.CharMailName(k) .. ":" .. B36(Now()) .. ":" .. (UnitName("player") or "?") .. ":" .. table.concat(parts, ","), channel, target)
 		end
+		local eneed, esk, etime = ns.CurrentEnchantNeeds(k)
+		if eneed then
+			local head = "E:" .. ns.CharMailName(k) .. ":" .. B36(etime) .. ":" .. B36(esk) .. ":"
+			local chunks, buf = {}, ""
+			local ids = {} for id,n in pairs(eneed) do if n > 0 then ids[#ids+1]=id end end table.sort(ids)
+			for _, id in ipairs(ids) do
+				local part = B36(id) .. "," .. B36(math.min(eneed[id],99999)) .. ";"
+				if #head+#buf+#part+8>250 then chunks[#chunks+1]=buf buf="" end
+				buf=buf..part
+			end
+			chunks[#chunks+1]=buf
+			if #chunks <= 12 then for i,ch in ipairs(chunks) do Queue(head..i.."/"..#chunks..":"..ch,channel,target) end end
+		end
 		-- the recipes this character knows, per profession (hashed names), so friends know which
 		-- recipe items it still needs even while it's offline
 		for prof, r in pairs(c.recipes or {}) do
@@ -415,6 +428,30 @@ local function OnNeeds(text, channel, sender)
 			for x in list:gmatch("[^,]+") do h[x] = true end
 			f.known[prof] = { t = t, h = h, list = list }
 			Friends()[name] = f
+		end
+	elseif kind == "E" then
+		local name,t36,sk36,i,n,data=rest:match("^([^:]+):(%w+):(%w+):(%d+)/(%d+):(.*)$")
+		local t,sk=tonumber(t36 or "",36),tonumber(sk36 or "",36)
+		i,n=tonumber(i),tonumber(n)
+		if not name or not t or not sk or not i or not n or i<1 or i>n or n>12 or sk<1 or sk>1000
+			or ns.OwnCharByName(name) or t>Now()+60 or Now()-t>=ns.DE_NEED_AGE then return end
+		local pk="E"..from..name..t
+		if i==1 then incoming[pk]={next=1,items={}} end
+		local acc=incoming[pk]
+		if not acc or acc.next~=i then incoming[pk]=nil return end
+		for a,b in data:gmatch("(%w+),(%w+);") do
+			local id,q=tonumber(a,36),tonumber(b,36)
+			if not id or not q or id<1 or q>99999 then incoming[pk]=nil return end
+			acc.items[id]=q
+		end
+		acc.next=i+1
+		if i==n then
+			incoming[pk]=nil
+			local f=Friends()[name] or {profs={},from=from}
+			if f.deNeed and f.deNeed.t>t then return end
+			f.deNeed={t=t,skill=sk,items=acc.items}
+			f.profs=f.profs or {} f.profs.Enchanting=sk f.t=time()
+			Friends()[name]=f
 		end
 	elseif kind == "W" then
 		local name, prof, i, n, data = rest:match("^([^:]+):([^:]+):(%d+)/(%d+):(.*)$")
@@ -643,11 +680,10 @@ function ns.PlanMail(extra)
 		-- vendor-bought mats (thread, vials, flux, ...) are never mailed: everyone buys their own
 		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.MageScroll(id, st.bag, st.slot) or ns.LockboxSkill(id, st.bag, st.slot) or ns.RecipeInfo(id))
 		if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and not hold[id] then vendorMats[id] = (vendorMats[id] or 0) + st.count end
-		if not box and not hold[id] and not (info and info.isBound) and ns.DisenchantVerdict(id, st.bag, st.slot) then
-			gear[id] = ns.DisenchantVerdict(id, st.bag, st.slot)
-			box = true   -- handled like the special items below
-		end
-		if not box and ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
+		local de = ns.DisenchantVerdict(id, st.bag, st.slot)
+		if de then
+			gear[#gear+1] = st
+		elseif not box and ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
 			avail[id] = (avail[id] or 0) + st.count
 			slots[id] = slots[id] or {}
 			table.insert(slots[id], st)
@@ -659,7 +695,7 @@ function ns.PlanMail(extra)
 			special[id] = true
 		end
 	end
-	if not next(avail) then return {} end
+	if not next(avail) then return ns.PlanDisenchantMail(gear) end
 	local need = ns.BuildDemand()
 	-- professions you typed a recipient for: that person gets them, even when this character levels
 	-- the same profession (typing your own character here keeps them)
@@ -670,10 +706,8 @@ function ns.PlanMail(extra)
 		return t and ns.OwnCharByName(t) ~= me
 	end
 	local sends = {}   -- { to, key, id, count, why }
-	local gearPhase = false
 	local friendKey   -- the friend entry being served (its CowCraft name), for bookkeeping after sending
 	local function give(to, key, id, n, why, req)
-		if gear[id] and not gearPhase then return 0 end
 		if ns.MailSkipped(to) then return 0 end   -- unticked: the next one in line gets it
 		n = math.min(n, avail[id] or 0)
 		if n <= 0 then return 0 end
@@ -719,7 +753,7 @@ function ns.PlanMail(extra)
 	end
 	local claims = {}
 	for id, n in pairs(need) do
-		if avail[id] and not gear[id] then
+		if avail[id] then
 			local per = {}
 			for _, u in ipairs(n.uses) do
 				if u.key == me and not typedAway(Canon(u.prof)) then
@@ -749,7 +783,7 @@ function ns.PlanMail(extra)
 				if typedFor[prof] then name, nameKey = (toKey == key) and to or nil, toKey end
 				if name then
 					for id, q in pairs(items) do
-						if avail[id] and not gear[id] then table.insert(claims, { id = id, prof = prof, rank = Rank(prof, id), to = name, key = nameKey, amount = q, skill = SkillOf(key, prof) }) end
+						if avail[id] then table.insert(claims, { id = id, prof = prof, rank = Rank(prof, id), to = name, key = nameKey, amount = q, skill = SkillOf(key, prof) }) end
 					end
 				end
 			end
@@ -868,14 +902,6 @@ function ns.PlanMail(extra)
 		end
 	end
 	friendKey = nil
-	-- Shared gear verdict: special items cannot be consumed by typed/friend material priorities.
-	gearPhase = true
-	for id, v in pairs(gear) do
-		if (avail[id] or 0) > 0 then
-			if v.action == "mail" then give(ns.CharMailName(v.key), v.key, id, avail[id], v.why)
-			else ns.mailKept[id] = { n = avail[id], why = v.why } end
-		end
-	end
 	-- say why everything else stays: nothing leaves your bags without a reason in the panel
 	local an = ns.Analyze and ns.Analyze()
 	for id, n in pairs(avail) do
@@ -924,6 +950,7 @@ function ns.PlanMail(extra)
 			table.insert(cur.items, it)
 		end
 	end
+	for _, m in ipairs(ns.PlanDisenchantMail(gear, mails)) do mails[#mails+1]=m end
 	return mails
 end
 
@@ -954,6 +981,13 @@ local function Attach(m, idx, done)
 	local it = m.items[idx]
 	if not it then return done(true) end
 	local id, count = ns.SlotItem(it.bag, it.slot)
+	if it.gear then
+		local v = ns.DisenchantVerdict(it.id,it.bag,it.slot)
+		if id~=it.id or ns.GearCopyKey(it.id,it.bag,it.slot)~=it.copyKey or not v or v.action~="mail" or v.to~=m.to then
+			if ClearSendMail then ClearSendMail() end
+			return Stop("mailing stopped: gear selection changed; review the preview again.")
+		end
+	end
 	if id ~= it.id then return Attach(m, idx + 1, done) end   -- moved or gone: skip it
 	local function place(bag, slot)
 		ClearCursor()
@@ -1023,6 +1057,14 @@ end
 -- on a click of yours for each mail), the button turns into "Send next" for the rest.
 function ns.SendPrepared()
 	if not run or not run.cur then return end
+	for _, it in ipairs(run.cur.items) do
+		local verdict=it.gear and ns.DisenchantVerdict(it.id)
+		if it.gear and (not verdict or verdict.action~="mail" or verdict.to~=run.cur.to
+			or (ns.db.settings.hold or {})[it.id]~=nil or (ns.db.settings.gearVeto or {})[it.copyKey]) then
+			if ClearSendMail then ClearSendMail() end
+			return Stop("mailing stopped: gear selection or recipient changed.")
+		end
+	end
 	run.state = "send"
 	local token = {}
 	run.token = token
@@ -1049,9 +1091,11 @@ local function Rows(mails, again)
 	local rows, per, order = {}, {}, {}
 	for _, m in ipairs(mails) do
 		for _, it in ipairs(m.items) do
+			if not it.gear then
 			local k = m.to .. "|" .. it.id
 			if not per[k] then per[k] = { to = m.to, id = it.id, n = 0, why = it.why } table.insert(order, k) end
 			per[k].n = per[k].n + it.count
+			end
 		end
 	end
 	for _, k in ipairs(order) do
@@ -1073,6 +1117,20 @@ local function Rows(mails, again)
 			end
 		end
 	end
+	local planned={}
+	for _, m in ipairs(mails) do for _, it in ipairs(m.items) do if it.gear then planned[it.bag..":"..it.slot]=true end end end
+	for _, st in ipairs(ns.Stacks(ns.BagList())) do
+		local v=ns.DisenchantVerdict(st.id,st.bag,st.slot)
+		if v and v.action=="mail" and not planned[st.bag..":"..st.slot] then v={action="wait",why="current material needs reserved by earlier mail: keep this copy"} end
+		local info=C_Container.GetContainerItemInfo(st.bag,st.slot)
+		if v and info and not info.isBound then
+			local off=(Settings().gearVeto or {})[ns.GearCopyKey(st.id,st.bag,st.slot)]
+			local eligible=ns.DE_ITEMS[st.id]~=nil
+			rows[#rows+1]={id=st.id,tip=v.why,cells={ns.ItemCell(st.id),"x"..st.count,v.to or (v.action=="here" and "here" or "kept"),v.why},
+				action=eligible and {text=off and "+" or "x",tip=off and "Tick this gear copy again" or "Untick this gear copy; it stays protected from mail and automatic selling",
+				fn=function() ns.GearVeto(st.id,st.bag,st.slot,not off) ns.DoMail() end} or nil}
+		end
+	end
 	return rows
 end
 
@@ -1081,12 +1139,17 @@ function ns.DoMail()
 	if not MailOpen() then return Say("open a mailbox first.") end
 	local ok, mails = ns.TryPlan("Mail plan", ns.PlanMail)
 	if not ok then return end
-	if #mails == 0 and not next(Skipped()) then return Say("nothing to mail: nobody needs the mats in your bags for leveling (the rest stays with you to sell).") end
+	local hasGear=false
+	for _, st in ipairs(ns.Stacks(ns.BagList())) do
+		local info=C_Container.GetContainerItemInfo(st.bag,st.slot)
+		if info and not info.isBound and ns.DisenchantVerdict(st.id,st.bag,st.slot) then hasGear=true break end
+	end
+	if #mails == 0 and not hasGear and not next(Skipped()) then return Say("nothing to mail: nobody needs the mats in your bags for leveling (the rest stays with you to sell).") end
 	local attach = 0
 	for _, m in ipairs(mails) do attach = attach + #m.items end
 	local postage = attach * 30
 	if GetMoney and GetMoney() < postage then return Say("not enough money for postage (" .. ns.Coins(postage) .. ").") end
-	if not ConfirmOn() and #mails > 0 then return Clicked(function() Start(mails) end) end
+	if not ConfirmOn() and not hasGear and #mails > 0 then return Clicked(function() Start(mails) end) end
 	local to = {}
 	for _, m in ipairs(mails) do to[m.to] = true end
 	local names = {}
@@ -1101,7 +1164,7 @@ function ns.DoMail()
 		cols = { { "Item", 170 }, { "Amount", 55, "RIGHT" }, { "To", 100 }, { "Why", 170 } },
 		rows = Rows(mails, ns.DoMail),
 		info = #mails == 0 or nil,
-		note = "Your own leveling mats stay. Nothing goes to anyone who doesn't need it for leveling (or, for your own characters, a profitable craft). Lockboxes go to a rogue who can open them, Waylaid Crates to someone who can fill them. x next to a row unticks that person; + ticks them back. Turn this list off with the tick box at the mailbox or /cc mailconfirm.",
+		note = "Gear always needs this preview. Your own capable enchanter comes first, regardless of price or AH failures. x on a gear row unticks that copy; + restores it. Unknown eligibility or friend material/current-need data stays safe. Other rows still untick the recipient. Hover for the full reason.",
 		accept = #mails > 0 and "Send all" or "OK",
 		onAccept = function() if #mails > 0 then Clicked(function() Start(mails) end) end end,
 	})
@@ -1500,6 +1563,13 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 				if f then
 					f.mailed = f.mailed or {}
 					for _, it in ipairs(m.items) do
+						if it.deReserve then
+							f.deMailed=f.deMailed or {}
+							for id,n in pairs(it.deReserve) do
+								local old=f.deMailed[id]
+								f.deMailed[id]={n=(old and time()-old.t<ns.DE_TRANSIT_AGE and old.n or 0)+n,t=time()}
+							end
+						end
 						local r = it.req and f.requests and f.requests[it.req]
 						if r then
 							r.sent = r.sent or {}
@@ -2109,7 +2179,7 @@ function ns.FriendMailable(name, f, now)
 	if IsForever() and not (full and full:find("%s")) then return false end
 	-- unticked in the Mail mats list: nothing is mailed (or held back) for them
 	if ns.MailSkipped(full or name) or ns.MailSkipped(name) then return false end
-	return true
+	return true, full or name
 end
 
 function ns.FriendNeed(id)

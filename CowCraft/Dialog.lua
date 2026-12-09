@@ -128,6 +128,7 @@ function ns.Dialog(t)
 				if not self.id then return end
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 				GameTooltip:SetItemByID(self.id)
+				if self.tip then GameTooltip:AddLine(self.tip,1,.82,.5,true) end
 				GameTooltip:Show()
 			end)
 			row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -137,7 +138,7 @@ function ns.Dialog(t)
 		row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
 		row:SetWidth(W)
 		row.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.04 or 0)
-		row.id = r.id
+		row.id, row.tip = r.id, r.tip
 		row.icon:SetTexture(r.id and ns.ItemIcon(r.id) or nil)
 		local cx = 0
 		for j, c in ipairs(t.cols) do

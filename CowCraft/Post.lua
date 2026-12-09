@@ -54,7 +54,7 @@ local function BagStacks()
 		for slot = 1, ns.NumSlots(bag) do
 			local id, count = ns.SlotItem(bag, slot)
 			local de = id and ns.DisenchantVerdict(id, bag, slot)
-			if id and (not de or de.action == "sell") then
+			if id and not de then
 				stacks[id] = stacks[id] or { n = 0, slots = {} }
 				stacks[id].n = stacks[id].n + (count or 1)
 				table.insert(stacks[id].slots, { bag, slot })
@@ -75,10 +75,10 @@ function ns.PostList(extra)
 	local bags = BagStacks()
 	for _, st in ipairs(extra or {}) do
 		local de = ns.DisenchantVerdict(st.id, st.bag, st.slot)
-		if not de or de.action == "sell" then
-		bags[st.id] = bags[st.id] or { n = 0, slots = {} }
-		bags[st.id].n = bags[st.id].n + st.count
-		table.insert(bags[st.id].slots, { st.bag, st.slot })
+		if not de then
+			bags[st.id] = bags[st.id] or { n = 0, slots = {} }
+			bags[st.id].n = bags[st.id].n + st.count
+			table.insert(bags[st.id].slots, { st.bag, st.slot })
 		end
 	end
 	local hold = S().hold or {}
@@ -86,7 +86,7 @@ function ns.PostList(extra)
 	local function add(id, want, why)
 		if seen[id] or not bags[id] or Bound(id) or ns.KeepDrink(id) then return end
 		local de = ns.DisenchantVerdict(id)
-		if de and de.action ~= "sell" then return end
+		if de then return end
 		if hold[id] then
 			if hold[id] == 0 then return end
 			want = math.min(want, bags[id].n - hold[id])
@@ -127,7 +127,7 @@ function ns.PostList(extra)
 		for _, rec in pairs(r.list or {}) do
 			local id = rec.out
 			if id and bags[id] and not a.need[id] and not need[id] and not skill[id] and not craft[id] and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id])
-				and (ns.DisenchantVerdict(id) and ns.DisenchantVerdict(id).action == "sell" or not (ns.Strikes and ns.Strikes(id) >= (ns.STRIKES or 2))) then   -- expired twice: enchanter or vendor
+				and not (ns.Strikes and ns.Strikes(id) >= (ns.STRIKES or 2)) then   -- non-gear products retain their expiration rule
 				add(id, bags[id].n, "made")
 			end
 		end

@@ -181,13 +181,6 @@ function ns.ScanList(scope)
 			if now and (scope == "all" or a.relevant(u.id)) then set[u.id] = true end
 		end
 	end
-	-- Held bag/bank gear and every possible result of supported estimates need fresh prices too.
-	for id in pairs(ns.AllOwnedIDs()) do
-		if ns.DE_ITEMS[id] then
-			set[id] = true
-			for _, row in ipairs(ns.DisenchantYields(id) or {}) do set[row[1]] = true end
-		end
-	end
 	local list = {}
 	for id in pairs(set) do
 		if not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) then table.insert(list, id) end

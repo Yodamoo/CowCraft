@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.0.67
 
 - Quest recipe sources now show named pickup/start locations with clickable coordinates where the Forever dataset supplies them. Detailed text distinguishes turn-in locations, lists prerequisites and requirements, selects faction-appropriate quests, and explicitly labels missing location data. This applies across professions and outside leveling guides through the shared source formatter.
 - Discolored potion sources name the faction's unlock chain and special trainer, with pickup and trainer pins for every tier. Odd Child starts My First Alchemy Set in the Moonbrook barn, Westfall 42.83,72.76; Major is trained afterward at Alchemy 270, while the quest rewards Minor.
 - Added a reproducible quest data pipeline and coverage report: 2,181 input source records, 102 quest-linked recipe spells, six special-trainer tiers and 190 quests including prerequisites. Blue Suede Armor and Silk Reagent Bag still lack verified quest relations; eight quests lack a safe outdoor pickup pin. This is dataset coverage, not a claim of complete game coverage or live verification.
 
-Cross-checked: Lua 5.1 source regressions cover both factions, unknown data, guide/Hold-it sources, clickable pin data and deterministic generation. Existing bank/mail/post/vendor, friend-priority and planner regressions are included in the full suite. No in-game testing. New Lua files require a full WoW restart when installed. Local implementation only; version remains 1.0.66.
+Cross-checked: all 15 regression scripts pass under Lua 5.1 with mocked WoW APIs. Source regressions cover both factions, unknown data, guide/Hold-it sources, clickable pin data and deterministic generation; existing bank/mail/post/vendor, friend-priority and planner regressions also pass. No in-game testing. New Lua files require a full WoW restart when installed.
 
 ## 1.0.66
 

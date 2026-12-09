@@ -923,7 +923,7 @@ function ns.PlanMail(extra)
 	local me = ns.charKey
 	local c = ns.db.chars[me]
 	if not c then return {} end
-	ns.ScanBags()
+	ns.ScanBags(true)   -- quiet: the bank panel's refresh runs this planner
 	local stacks = ns.Stacks(ns.BagList())
 	for _, st in ipairs(extra or {}) do table.insert(stacks, st) end
 	local vendorMats, gear = {}, {}

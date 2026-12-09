@@ -189,7 +189,10 @@ end
 -- Mail mats sends them to a friend who needs them for leveling. Deposit leaves exactly these in your
 -- bags and banks other spares; the bank panel's "staying in bags" says the same.
 -- Returns soldBy[id] = "ah" | "vendor", friend[id] = amount Mail sends to friends.
+local leavesFor, leavesSold, leavesFriend
 local function SpareLeaves(a)
+	-- one answer per Analyze() result (the bank panel asks several times per refresh)
+	if leavesFor == a then return leavesSold, leavesFriend end
 	local soldBy, friend = {}, {}
 	local ok1, plist = pcall(ns.PostList)
 	for _, p in ipairs(ok1 and plist or {}) do soldBy[p.id] = "ah" end
@@ -199,6 +202,8 @@ local function SpareLeaves(a)
 		local f = SELL_KINDS[sp.kind] and ns.FriendNeed and ns.FriendNeed(sp.id) or 0
 		if f > 0 then friend[sp.id] = f end
 	end
+	-- the planners above may rebuild Analyze(); remember the result for the current one
+	if ns.cache == a then leavesFor, leavesSold, leavesFriend = a, soldBy, friend end
 	return soldBy, friend
 end
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.64
+
+Fix: the game stuttering every half second while the bank is open (Bob's report on 1.0.63).
+
+- **Cause:** the bank panel's refresh asks Mail mats what it would send. Mail's planner rescans your bags each time, and a bag scan always told every panel "something changed, refresh". So the bank panel refreshed, which rescanned the bags, which refreshed it again half a second later, forever. 1.0.63 asked the planner from the bank panel a lot more often, so this got bad.
+- Mail's planner now only triggers a refresh when your bags really changed. Bag changes, the mailbox and the AH still refresh everything as before.
+- The bank panel also works out what the AH, the vendor and Mail take out of your bags once per refresh instead of three times. A bank refresh on Pinky's real data went from about 0.33 s to about 0.08 s in the test setup, which is faster than 1.0.62 too.
+
+Cross-checked: nothing calls a refresh during a bank panel refresh any more (checked on Pinky's saved data). Withdraw, Deposit, Clear out, the AH post list, the vendor button and Mail give the same answers as 1.0.63. t77 has no mismatches. t72 to t76 still pass. t72e prints one less redundant redraw.
+
 ## 1.0.63
 
 Fix: Withdraw no longer pulls things "to sell" that the AH panel, the vendor button and Mail mats then all leave alone (Bob's Silk Cloth on Pinky).

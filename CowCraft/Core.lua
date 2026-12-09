@@ -610,9 +610,22 @@ ns.BagList, ns.BankList = BagList, BankList
 local bankOpen = false
 ns.IsBankOpen = function() return bankOpen end
 
-function ns.ScanBags()
-	me.bags = CountBags(BagList())
+local function SameCounts(a, b)
+	if not a or not b then return false end
+	for id, n in pairs(a) do if b[id] ~= n then return false end end
+	for id in pairs(b) do if a[id] == nil then return false end end
+	return true
+end
+ns.SameCounts = SameCounts
+
+-- quiet: only refresh the panels when the bags really changed. Mail's planner rescans the bags each
+-- time it runs, and the bank panel's refresh runs that planner, so an unconditional ns.Changed() there
+-- made the bank panel refresh itself every half second (1.0.63 stutter)
+function ns.ScanBags(quiet)
+	local t = CountBags(BagList())
 	me.bagsSeen = time()
+	if quiet and SameCounts(me.bags, t) then return end
+	me.bags = t
 	ns.Changed()
 end
 

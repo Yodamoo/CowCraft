@@ -248,9 +248,46 @@ end
 
 local Update
 
+-- this character's bags and bank right now: the game's own count (it remembers the bank between
+-- visits), or CowCraft's count from the last bank visit, whichever is higher
+local function HereCount(id)
+	local f = (C_Item and C_Item.GetItemCount) or GetItemCount
+	local bags = f and f(id) or 0
+	local both = f and f(id, true) or 0
+	local c = ns.db.chars[ns.charKey]
+	local bank = math.max(both - bags, 0, c and c.bank and c.bank[id] or 0)
+	return bags, bank
+end
+ns.HereCount = HereCount
+-- everything you own of it (alts and warband bank too), with this character's part counted live
+local function LiveOwned(id)
+	local total = ns.Owned(id)
+	local c = ns.db.chars[ns.charKey]
+	local saved = c and ((c.bags[id] or 0) + (c.bank[id] or 0)) or 0
+	local bags, bank = HereCount(id)
+	return total - saved + bags + bank, bags, bank
+end
+
+-- before buying an item: look in bags and bank again. Got some since the list was made (withdrawn,
+-- looted, mailed in)? Buy that many fewer; none left to buy -> warn and wait for your click.
+local function Recheck(it)
+	local now, bags, bank = LiveOwned(it.id)
+	it.bags, it.bank = bags, bank
+	if it.haveAt and now > it.haveAt then
+		it.qty = it.qty - (now - it.haveAt)
+		it.haveAt = now
+	end
+	return it.qty > 0
+end
+
 local function Search()
 	local it = Cur()
 	if not it then return end
+	if not q.anyway and not Recheck(it) then
+		q.state = "have"
+		return Update()
+	end
+	if it.qty <= 0 then it.qty = it.orig or 1 end
 	if ns.ScanRunning and ns.ScanRunning() then
 		q.state = "wait"
 		C_Timer.After(1, function() if q and q.state == "wait" then Search() end end)
@@ -274,7 +311,7 @@ end
 local function Advance()
 	if not q then return end
 	q.i = q.i + 1
-	q.unit, q.total, q.avail, q.availCost = nil, nil, nil, nil
+	q.unit, q.total, q.avail, q.availCost, q.anyway = nil, nil, nil, nil, nil
 	if q.i > #q.list then
 		ns.say(("shopping done: bought %d item%s for %s."):format(q.bought, q.bought == 1 and "" or "s", ns.Coins(q.spent)))
 		q = nil
@@ -518,7 +555,7 @@ local function WhyText(it)
 			.. (d and d > 0 and (GOOD .. " -" .. ns.Coins(d, 10)) or "") .. "|r"
 	end
 	if not it.need then return "" end
-	local t = DIM .. "need " .. it.need .. ", have " .. (it.have or 0)
+	local t = DIM .. "need " .. it.need .. ", have " .. (it.have or 0) .. ((it.have or 0) > 0 and (" (" .. ns.WhereText(it.id) .. ")") or "")
 	if (it.mail or 0) > 0 then t = t .. " +" .. it.mail .. " in mail" end
 	return t .. "|r"
 end
@@ -624,6 +661,7 @@ function ns.StartBuying(all)
 		note = mailNote .. RouteNote(list, covered) .. "Nothing is bought until you click Confirm on each item, and never above the max price unless you click Buy anyway. Hover an item for its tooltip.",
 		accept = "Start shopping",
 		onAccept = function()
+			for _, it in ipairs(list) do it.haveAt, it.orig = LiveOwned(it.id), it.qty end
 			q = { list = list, i = 0, bought = 0, spent = 0, all = all }
 			Advance()
 		end,
@@ -722,6 +760,7 @@ local function Build(panel)
 		elseif q.state == "confirm" then Confirm()
 		elseif q.state == "toohigh" then q.force = true q.state = "confirm" Update()
 		elseif q.state == "pricey" and q.cheapest then it.cap = nil q.state = "search" Search()
+		elseif q.state == "have" then q.anyway = true it.qty = it.orig or 1 Search()
 		elseif q.state == "fail" or q.state == "none" then Search() end
 	end)
 	ui.go:SetPoint("TOPLEFT", 10, top - 62)
@@ -766,11 +805,23 @@ Update = function()
 	ui.go:Show() ui.skip:Show() ui.stop:Show()
 	local it = Cur()
 	if not it then return end
-	local head = ("%d/%d  %s x%d"):format(q.i, #q.list, ns.ItemLink(it.id), it.qty)
+	local head = ("%d/%d  %s x%d"):format(q.i, #q.list, ns.ItemLink(it.id), math.max(it.qty, 0))
 		.. (it.forId and (DIM .. "  to make " .. ns.ItemName(it.forId) .. "|r") or "")
 	local s, label, enabled = q.state, "Buy", true
 	local txt
-	if s == "search" or s == "wait" then
+	-- some already in your bags or bank: say so before anything is bought
+	local hereTxt
+	if (it.bags or 0) + (it.bank or 0) > 0 then
+		local parts = {}
+		if (it.bags or 0) > 0 then table.insert(parts, it.bags .. " in your bags") end
+		if (it.bank or 0) > 0 then table.insert(parts, it.bank .. " in your bank") end
+		hereTxt = "|cffffd100You already have " .. table.concat(parts, " and ") .. "|r"
+	end
+	if s == "have" then
+		txt = (hereTxt or "|cffffd100You already have enough|r") .. BAD .. ": nothing left to buy.|r Skip it, or buy " .. (it.orig or 1) .. " anyway."
+		label = "Buy anyway"
+		hereTxt = nil
+	elseif s == "search" or s == "wait" then
 		txt = DIM .. (s == "wait" and "waiting for the price scan..." or "looking it up...") .. "|r"
 		label, enabled = "Looking...", false
 	elseif s == "ready" then
@@ -793,6 +844,9 @@ Update = function()
 		txt, label = BAD .. "None for sale right now.|r", "Look again"
 	elseif s == "fail" then
 		txt, label = BAD .. "That didn't go through (someone may have bought them first).|r", "Try again"
+	end
+	if hereTxt then
+		txt = hereTxt .. DIM .. " (counted: this buys the rest)|r\n" .. (txt or "")
 	end
 	ui.info:SetText(head .. "\n" .. (txt or ""))
 	ui.go:SetText(label)

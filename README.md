@@ -61,6 +61,8 @@ Log in each character once, open their bank once, and open each profession windo
 
 Run `python -m pip install -r tools/test/requirements.txt`, then `python tools/test/run.py` from the repository root. See [test coverage and live checks](tools/test/README.md). Pull requests run this suite, and the release workflow requires it to pass before building or publishing.
 
+Quest recipe sources show pickup pins, detailed turn-ins and prerequisite notes across professions, including recipes outside guides. See the [source pipeline](tools/gen/QUEST-SOURCES.md) and [coverage report](tools/gen/QUEST-COVERAGE.md) for provenance and unresolved data. Examples of requested recipe/profession changes apply across all professions and recipes; report dataset gaps rather than assuming an example limits scope.
+
 ## Credits and data
 
 - Leveling routes: [Wowhead](https://www.wowhead.com/forever) WoW: Forever "Tried & Tested" profession leveling guides and profession overviews.

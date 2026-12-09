@@ -13,6 +13,7 @@ ns.VERSION = "1.0.66"   -- tools/release.sh keeps this in step with CowCraft.toc
 local FILES = {
 	GuideData = "CRAFT_GUIDES", GatherData = "GATHER_GUIDES", SourceData = "VENDORS", TrainerData = "TRAINERS",
 	RecipeSources = "RSRC", MatSources = "MATSRC", Core = "CC", Advice = "PriceSourceName", Dialog = "Dialog",
+	QuestData = "QUEST_SOURCES", QuestSources = "QuestSourceText",
 	UI = "TAGS", Bank = "BankFocus", Shop = "BuyList", Craft = "CanMakeSchematic", Cooldowns = "ScanCooldowns",
 	Scan = "AHStore", Buy = "AHBuyList", Post = "SalesStore", Mail = "PlanMail", Planner = "TryPlan", Disposition = "InitDisposition",
 }

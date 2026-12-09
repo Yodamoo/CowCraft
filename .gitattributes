@@ -1,0 +1,4 @@
+# Keep reproducible quest artifacts identical on Windows and CI.
+CowCraft/QuestData.lua text eol=lf
+tools/gen/quest_sources.json text eol=lf
+tools/gen/QUEST-COVERAGE.md text eol=lf

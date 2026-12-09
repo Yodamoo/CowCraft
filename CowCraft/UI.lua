@@ -307,8 +307,11 @@ local function SourceText(key, prof, s, long)
 	if s.learn == "Known" then return "known from the start" end
 	local special = s.note and s.note:match("[Tt]aught") and s.note
 	local c = ns.db.chars[key]
+	local questTrainer = s.spell and ns.QuestTrainerText(s.spell, c and c.faction, long)
+	if questTrainer then return questTrainer end
 	if s.learn == "Trainer" then
 		if special then return special end
+		if s.spell and ns.RECIPE_QUESTS[s.spell] then return ns.RecipeSourceText(prof, s.spell, key, long) end
 		local t = ns.TrainerText(prof, s.from, c and c.faction, nil, long and 3 or 2)
 		return t and ("train it at " .. t) or ("train it at any " .. prof .. " trainer")
 	end
@@ -361,9 +364,12 @@ function ns.RecipeSourceText(prof, rid, key, long)
 	local skill, code, item = r[1], r[2], r[3]
 	local c = ns.db.chars[key or ns.charKey]
 	local faction = c and c.faction
+	local questTrainer = ns.QuestTrainerText(rid, faction, long)
+	if questTrainer then return questTrainer end
 	if code == "T" then
 		local t = ns.TrainerText(prof, skill, faction, nil, long and 3 or 2)
-		return "train it at " .. (t or ("any " .. prof .. " trainer")) .. " (needs " .. skill .. ")"
+		local quest = ns.RecipeQuestText(rid, faction, long)
+		return "train it at " .. (t or ("any " .. prof .. " trainer")) .. " (needs " .. skill .. ")" .. (quest and ("; or " .. quest) or "")
 	end
 	local e = item ~= 0 and ns.RITEM[item]
 	local parts = {}
@@ -391,11 +397,6 @@ function ns.RecipeSourceText(prof, rid, key, long)
 					.. (#mine == 0 and fac and " (not your faction's vendor)" or ""))
 			end
 		end
-		if e.q then
-			local qn = {}
-			for _, q in ipairs(e.q) do if ns.RQUEST[q] then table.insert(qn, '"' .. ns.RQUEST[q] .. '"') end end
-			if #qn > 0 then table.insert(parts, "quest reward from " .. table.concat(qn, " or ")) end
-		end
 		if e.d then
 			local dn = {}
 			local ds = {}
@@ -409,6 +410,16 @@ function ns.RecipeSourceText(prof, rid, key, long)
 		-- other ways Wowhead lists that the details above don't cover
 		for w in code:gmatch("[^,]+") do
 			if (w == "2" and not e.d and not e.wd) or w == "16" or w == "21" then table.insert(parts, CODE_WORDS[w]) end
+		end
+	end
+	local quest = ns.RecipeQuestText(rid, faction, long)
+	if quest then table.insert(parts, quest)
+	elseif code:find("4", 1, true) then table.insert(parts, "a quest reward (quest and pickup location not verified)") end
+	-- A newly resolved quest must not hide other source tags whose details are still missing.
+	for w in code:gmatch("[^,]+") do
+		if (w == "5" and not (e and e.v)) or w == "1" or w == "6"
+			or (not e and (w == "2" or w == "16" or w == "21")) then
+			table.insert(parts, CODE_WORDS[w] .. " (source details not verified)")
 		end
 	end
 	if #parts == 0 then

@@ -13,10 +13,12 @@ GatherData.lua
 SourceData.lua
 TrainerData.lua
 RecipeSources.lua
+QuestData.lua
 MatSources.lua
 Core.lua
 Planner.lua
 Advice.lua
+QuestSources.lua
 Dialog.lua
 UI.lua
 Bank.lua

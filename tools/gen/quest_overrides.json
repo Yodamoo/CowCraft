@@ -1,0 +1,57 @@
+{
+  "sources": [
+    "https://www.wowhead.com/forever/npc=249713/odd-child",
+    "https://www.wowhead.com/forever/npc=1937/apothecary-renferrel",
+    "https://www.wowhead.com/forever/spell=1231583/major-discolored-healing-potion",
+    "https://www.wowhead.com/forever/quest=92110/my-first-real-potion",
+    "https://www.wowhead.com/forever/guide/professions/alchemy/leveling-1-300",
+    "https://www.wowhead.com/forever/quest=2773/the-mithril-kid",
+    "https://www.wowhead.com/forever/quest=2772/the-world-at-your-feet",
+    "https://www.wowhead.com/forever/quest=8313/sharing-the-knowledge",
+    "https://www.wowhead.com/forever/quest=2771/a-good-head-on-your-shoulders",
+    "https://www.wowhead.com/forever/quest=6032/sacred-cloth",
+    "https://www.wowhead.com/forever/quest=8798/a-yeti-of-your-own",
+    "https://www.wowhead.com/forever/quest=8882/cluster-launcher",
+    "https://www.wowhead.com/forever/item=21737/schematic-cluster-launcher",
+    "https://www.wowhead.com/forever/quest=703/barbecued-buzzard-wings",
+    "https://www.wowhead.com/forever/quest=2756/the-old-ways",
+    "https://www.wowhead.com/forever/quest=2203/badlands-reagent-run-ii",
+    "https://www.wowhead.com/forever/quest=2501/badlands-reagent-run-ii",
+    "https://www.wowhead.com/forever/quest=90854/leather-for-inclement-weather",
+    "https://www.wowhead.com/forever/quest=9249/40-tickets-schematic-steam-tonk-controller"
+  ],
+  "recipe_quests": {"4094": [703], "9957": [2756], "9972": [2773], "9979": [2772], "9980": [2771], "19435": [6032], "24801": [8313], "26011": [8798], "26443": [8882], "28327": [9249], "4508": [91920, 92110], "1251744": [2203, 2501], "1255030": [90854]},
+  "quest_names": {"9249": "40 Tickets - Schematic: Steam Tonk Controller"},
+  "recipe_item_spells": {"4597": [4508], "4609": [4094], "21737": [26443]},
+  "recipe_quest_names": {
+    "1244421": {"name": "Running Firewater", "count": 1, "source": "https://www.wowhead.com/forever/item=236754/recipe-distilled-firewater"},
+    "1248460": {"name": "Mysterious Mysticism", "count": 1, "source": "https://www.wowhead.com/forever/item=249486/formula-enchant-bracer-lesser-agility"},
+    "1250148": {"name": "Now We're Cooking", "count": 2, "source": "https://www.wowhead.com/forever/item=250179/recipe-steaming-stag-steak"},
+    "1250154": {"name": "Changing Tastes", "count": 1, "source": "https://www.wowhead.com/forever/quest=95697/changing-tastes"},
+    "1251732": {"name": "A New Need for Shadow Protection", "count": 1, "source": "https://www.wowhead.com/forever/item=250979/recipe-greater-spellblasting-potion"},
+    "1251738": {"name": "A New Need for Shadow Protection", "count": 1, "source": "https://www.wowhead.com/forever/item=250985/recipe-greater-frenzy-potion"},
+    "1251753": {"name": "Gettin' Buzzed", "count": 2, "source": "https://www.wowhead.com/forever/item=250999/recipe-potion-of-beast-slaying"},
+    "1252287": {"name": "Big, No, MASSIVE Iron Axes", "count": 1, "source": "https://www.wowhead.com/forever/item=251390/plans-hard-gold-gauntlet"},
+    "1252355": {"name": "Big, No, MASSIVE Iron Axes", "count": 1, "source": "https://www.wowhead.com/forever/item=251458/plans-iron-morningstar"},
+    "1252357": {"name": "Step Two: More Rock", "count": 1, "source": "https://www.wowhead.com/forever/item=251460/plans-mithril-warhammer"},
+    "1252365": {"name": "Back to the Grind", "count": 1, "source": "https://www.wowhead.com/forever/item=251468/plans-bold-dirk"},
+    "1254974": {"name": "Leather for Inclement Weather", "count": 1, "source": "https://www.wowhead.com/forever/item=252933/pattern-supple-scorpid-vest"},
+    "1255074": {"name": "Leather Technique", "count": 1, "source": "https://www.wowhead.com/forever/item=252833/pattern-mystic-thick-armor-kit"},
+    "1259345": {"name": "Transmuted Tincture", "count": 1, "source": "https://www.wowhead.com/forever/item=255731/manual-powerful-poultice"},
+    "1286792": {"name": "Gizmo for Warug", "count": 1, "source": "https://www.wowhead.com/forever/item=269901/schematic-centaur-banner-deployment-device"},
+    "1295834": {"name": "Paletusk Harvesting", "count": 1, "source": "https://www.wowhead.com/forever/item=274977/recipe-plain-ol-paletusk"}
+  },
+  "quest_notes": {
+    "6032": "Forever lists this teaching reward, but players have reported the teaching failing; verify availability before spending materials.",
+    "8877": "Lunar Festival seasonal quest.",
+    "8878": "Lunar Festival seasonal quest.",
+    "8882": "Lunar Festival seasonal quest."
+  },
+  "trainer_groups": [{
+    "output_name_contains": "Discolored Healing Potion",
+    "routes": [
+      {"faction": "A", "trainer": "Odd Child", "trainer_quest": 92110, "chain": [92109, 92110], "note": "Inside the Moonbrook barn leading to Deadmines, under the stairs. The quest rewards Minor; the higher tiers are trained afterward."},
+      {"faction": "H", "trainer": "Apothecary Renferrel", "trainer_quest": 91920, "chain": [429, 430, 91920, 91921], "note": "At the Sepulcher. Complete Return to Quinn before Wild Eyes; return to Renferrel after the chain to train."}
+    ]
+  }]
+}

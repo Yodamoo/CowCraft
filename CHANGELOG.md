@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.65
+
+From Ruga:
+- **AH prices use Auctionator's scans.** CowCraft picks up Auctionator's full and quick scans right away, and its own scan waits while Auctionator is scanning. Prices use the newest of your scan, a guildmate's shared scan and Auctionator's. The prices panel and tooltips show where a price came from and how old it is.
+- **Shopping: ore or bars.** Anything you can make gets a <> button in the shopping list, so you can buy bars or the ore to smelt them. The cheaper way is still the default, and ore or bars you already own are used first.
+- **Fishing lures stay in a fisher's bags** instead of being deposited as Engineering mats.
+- **Untick items and people.** In Deposit and Deposit all, x keeps an item in your bags (+ puts it back). In Mail mats, x skips a person and the next one in line gets their share.
+- **Buying rechecks your bags and bank before each purchase**, so it buys less if you already picked some up, and warns you when nothing is left to buy.
+
+Cross-checked: the repo's panel tests (t72 to t77: guide routes, bank, mail, buy list, vendor, sell advice) give the same results as 1.0.64. t75's row order shuffles between runs, same as before. None of this has been tried in game yet.
+
 ## 1.0.64
 
 Fix: the game stuttering every half second while the bank is open (Bob's report on 1.0.63).

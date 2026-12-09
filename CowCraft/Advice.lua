@@ -311,7 +311,22 @@ ns.DRINK_TIERS = {
 	{ 8766, 45 },  -- Morning Glory Dew
 }
 local NO_MANA = { WARRIOR = true, ROGUE = true }
+-- fishing lures and bait: a fisher keeps them in bags (never deposited, sold or mailed)
+ns.FISHING_LURES = {
+	[6529] = true, [6530] = true, [6532] = true, [6533] = true,   -- Shiny Bauble, Nightcrawlers, Bright Baubles, Aquadynamic Fish Attractor
+	[6811] = true, [7307] = true,                                 -- Aquadynamic Fish Lens, Flesh Eating Worm
+}
+function ns.KeepLure(id, key)
+	if not ns.FISHING_LURES[id] then return false end
+	local c = ns.db and ns.db.chars[key or ns.charKey]
+	for p in pairs(c and c.profs or {}) do
+		if (ns.CanonicalProf and ns.CanonicalProf(p) or p) == "Fishing" then return true end
+	end
+	return false
+end
+-- your drinks and, for a fisher, lures: they stay in your bags
 function ns.KeepDrink(id, key)
+	if ns.KeepLure(id, key) then return true end
 	local c = ns.db and ns.db.chars[key or ns.charKey]
 	if not c or NO_MANA[c.class or ""] then return false end
 	local lvl = c.level or 0

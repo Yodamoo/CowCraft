@@ -618,8 +618,8 @@ local function Build(panel)
 	if ui then return end
 	ui = {}
 	ns._BuyUI = ui
-	panel:SetHeight(146 + 150)
-	local top = -146
+	panel:SetHeight(158 + 150)
+	local top = -158
 	local line = panel:CreateTexture(nil, "ARTWORK")
 	line:SetColorTexture(0.5, 0.45, 0.3, 0.6)
 	line:SetSize(280, 1)

@@ -7,7 +7,6 @@ local ADDON, ns = ...
 -- Prices: TSM first, then Auctionator. Copper values or nil.
 -- ---------------------------------------------------------------------------
 
--- Own scans (Scan.lua) newer than 2 days win; then TSM, then Auctionator, then older own scans.
 function ns.PriceSourceName()
 	if TSM_API and TSM_API.GetCustomPriceValue then return "TSM" end
 	if Auctionator and Auctionator.API and Auctionator.API.v1 then return "Auctionator" end
@@ -47,43 +46,56 @@ function ns.IsCommodity(id)
 	return not (classID == 2 or classID == 4)   -- weapons and armour are single items
 end
 function ns.AHSorts(id) return ns.IsCommodity(id) and COMMODITY_SORTS or ITEM_SORTS end
+-- The newest of: your own scan, a guildmate's shared scan, and Auctionator's scan (its own full or
+-- incremental scan, timed by ns.AuctionatorPrice), when under 2 days old. Then TSM, then any
+-- Auctionator price, then an older own scan. ns.PriceFrom(id) says which one was used.
+local priceSrc = {}
+local FRESH = 48 * 3600
 function ns.Price(id)
 	if not id then return nil end
 	local c = priceCache[id]
 	if c ~= nil then return c or nil end
-	local v
+	local v, from, t, who
+	local now = time()
 	local own, age = nil, nil
 	if ns.OwnPrice then own, age = ns.OwnPrice(id) end
-	if own and own > 0 and age < 48 * 3600 then v = own end
+	if own and own > 0 and age < FRESH then v, from, t = own, "own", now - age end
 	-- a guildmate's newer scan (Scan.lua: shared prices) beats your own older one
 	if ns.SharedPrice then
-		local sp = ns.SharedPrice(id)
-		if sp then v = sp end
+		local sp, sfrom, sage = ns.SharedPrice(id)
+		if sp and (not t or now - sage > t) then v, from, t, who = sp, "shared", now - sage, sfrom end
 	end
+	-- Auctionator's scan, when it's the newest
+	local ap, aage
+	if ns.AuctionatorPrice then ap, aage = ns.AuctionatorPrice(id) end
+	if ap and aage < FRESH and (not t or now - aage > t) then v, from, t, who = ap, "auctionator", now - aage, nil end
 	-- sanity check: a fresh Auctionator price far below our own scan means our scan misread the
 	-- listings (older versions sorted gear searches wrong); trust Auctionator then
-	if v and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
-		local ok, ap = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, id)
-		local okAge, days = pcall(Auctionator.API.v1.GetAuctionAgeByItemID or function() end, ADDON, id)
-		if ok and type(ap) == "number" and ap > 0 and okAge and type(days) == "number" and days <= 1 and v > ap * 2 then
-			v = ap
-			ns.scanOverruled[id] = true
-		end
+	if v and from ~= "auctionator" and ap and aage <= 86400 and v > ap * 2 then
+		v, from, t, who = ap, "auctionator", now - aage, nil
+		ns.scanOverruled[id] = true
 	end
 	if not v and TSM_API and TSM_API.GetCustomPriceValue then
 		local ok, val = pcall(TSM_API.GetCustomPriceValue, ns.db.settings.priceSource, "i:" .. id)
-		if ok and type(val) == "number" and val > 0 then v = val end
+		if ok and type(val) == "number" and val > 0 then v, from = val, "tsm" end
 	end
-	if not v and Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
-		local ok, val = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, id)
-		if ok and type(val) == "number" and val > 0 then v = val end
-	end
-	if not v and own and own > 0 then v = own end
+	if not v and ap then v, from, t = ap, "auctionator", now - aage end
+	if not v and own and own > 0 then v, from, t = own, "own", now - age end
 	priceCache[id] = v or false
+	priceSrc[id] = v and { from, t and (now - t), who } or false
 	return v
 end
 
-function ns.ClearPrices() wipe(priceCache) wipe(demandCache) wipe(ns.scanOverruled) end
+-- where ns.Price got its price: "own", "shared", "auctionator", "tsm" or nil; age in seconds
+-- (nil for TSM); who shared it
+function ns.PriceFrom(id)
+	if priceSrc[id] == nil then ns.Price(id) end
+	local s = priceSrc[id]
+	if not s then return nil end
+	return s[1], s[2], s[3]
+end
+
+function ns.ClearPrices() wipe(priceCache) wipe(priceSrc) wipe(demandCache) wipe(ns.scanOverruled) end
 
 -- How well an item actually sells, from TSM (nil when TSM has nothing):
 --   rate    = region sale rate (share of auctions that sell, 0-1)

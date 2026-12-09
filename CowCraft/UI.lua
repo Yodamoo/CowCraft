@@ -1505,8 +1505,12 @@ local function AddTooltip(tt, id)
 	if have == 0 and not need then return end
 	tt:AddLine(" ")
 	if have > 0 then tt:AddLine("|cff66ccffCowCraft:|r you have " .. have .. "  |cffa0a0a0" .. WhereText(where) .. "|r", 1, 1, 1, true) end
-	local sp, from, age = ns.SharedPrice and ns.SharedPrice(id)
-	if sp then tt:AddLine("  Price " .. ns.Money(sp) .. "  |cffa0a0a0shared from " .. from .. ", " .. ns.AgeText(age) .. "|r", 1, 1, 1) end
+	local price = ns.Price(id)
+	if price then
+		local from, age, who = ns.PriceFrom(id)
+		local src = from == "shared" and ("from " .. who .. "'s scan") or from == "auctionator" and "Auctionator" or from == "own" and "your scan" or from == "tsm" and "TSM" or ""
+		tt:AddLine("  Price " .. ns.Money(price) .. "  |cffa0a0a0" .. src .. (age and (", " .. ns.AgeText(age)) or "") .. "|r", 1, 1, 1)
+	end
 	if need then
 		local per = {}
 		for _, u in ipairs(need.uses) do

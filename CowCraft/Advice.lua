@@ -742,30 +742,31 @@ end
 
 -- Material chains: what a needed material is made from (ore -> bar -> bronze, cloth -> bolt,
 -- hide -> cured hide, light -> medium -> heavy leather). Used only when one of your characters
--- has the profession that makes it; recipes your characters have recorded are added too.
+-- has the profession that makes it; recipes your characters have recorded are added too. The last
+-- number is the skill it takes (shopping only offers what the character can make now).
 ns.CHAINS = {
-	[2840] = { "Mining", 1, { { 2770, 1 } } },             -- Copper Bar <- Copper Ore
-	[3576] = { "Mining", 1, { { 2771, 1 } } },             -- Tin Bar <- Tin Ore
-	[2841] = { "Mining", 2, { { 2840, 1 }, { 3576, 1 } } }, -- Bronze Bar (2) <- Copper Bar + Tin Bar
-	[2842] = { "Mining", 1, { { 2775, 1 } } },             -- Silver Bar
-	[3575] = { "Mining", 1, { { 2772, 1 } } },             -- Iron Bar
-	[3577] = { "Mining", 1, { { 2776, 1 } } },             -- Gold Bar
-	[3859] = { "Mining", 1, { { 3575, 1 }, { 3857, 1 } } }, -- Steel Bar <- Iron Bar + Coal
-	[3860] = { "Mining", 1, { { 3858, 1 } } },             -- Mithril Bar
-	[6037] = { "Mining", 1, { { 7911, 1 } } },             -- Truesilver Bar
-	[12359] = { "Mining", 1, { { 10620, 1 } } },           -- Thorium Bar
-	[2996] = { "Tailoring", 1, { { 2589, 2 } } },          -- Bolt of Linen Cloth
-	[2997] = { "Tailoring", 1, { { 2592, 3 } } },          -- Bolt of Woolen Cloth
-	[4305] = { "Tailoring", 1, { { 4306, 4 } } },          -- Bolt of Silk Cloth
-	[4339] = { "Tailoring", 1, { { 4338, 5 } } },          -- Bolt of Mageweave
-	[14048] = { "Tailoring", 1, { { 14047, 5 } } },        -- Bolt of Runecloth
-	[2318] = { "Leatherworking", 1, { { 2934, 3 } } },     -- Light Leather <- Ruined Leather Scraps
-	[2319] = { "Leatherworking", 1, { { 2318, 4 } } },     -- Medium Leather <- Light Leather
-	[4234] = { "Leatherworking", 1, { { 2319, 5 } } },     -- Heavy Leather <- Medium Leather
-	[4231] = { "Leatherworking", 1, { { 783, 1 }, { 4289, 1 } } },  -- Cured Light Hide
-	[4233] = { "Leatherworking", 1, { { 4232, 1 }, { 4289, 1 } } }, -- Cured Medium Hide
-	[4236] = { "Leatherworking", 1, { { 4235, 1 }, { 4289, 1 } } }, -- Cured Heavy Hide
-	[8172] = { "Leatherworking", 1, { { 8169, 1 }, { 8150, 1 } } }, -- Cured Thick Hide
+	[2840] = { "Mining", 1, { { 2770, 1 } }, 1 },             -- Copper Bar <- Copper Ore
+	[3576] = { "Mining", 1, { { 2771, 1 } }, 65 },             -- Tin Bar <- Tin Ore
+	[2841] = { "Mining", 2, { { 2840, 1 }, { 3576, 1 } }, 65 }, -- Bronze Bar (2) <- Copper Bar + Tin Bar
+	[2842] = { "Mining", 1, { { 2775, 1 } }, 75 },             -- Silver Bar
+	[3575] = { "Mining", 1, { { 2772, 1 } }, 125 },             -- Iron Bar
+	[3577] = { "Mining", 1, { { 2776, 1 } }, 155 },             -- Gold Bar
+	[3859] = { "Mining", 1, { { 3575, 1 }, { 3857, 1 } }, 165 }, -- Steel Bar <- Iron Bar + Coal
+	[3860] = { "Mining", 1, { { 3858, 1 } }, 175 },             -- Mithril Bar
+	[6037] = { "Mining", 1, { { 7911, 1 } }, 230 },             -- Truesilver Bar
+	[12359] = { "Mining", 1, { { 10620, 1 } }, 250 },           -- Thorium Bar
+	[2996] = { "Tailoring", 1, { { 2589, 2 } }, 1 },          -- Bolt of Linen Cloth
+	[2997] = { "Tailoring", 1, { { 2592, 3 } }, 75 },          -- Bolt of Woolen Cloth
+	[4305] = { "Tailoring", 1, { { 4306, 4 } }, 125 },          -- Bolt of Silk Cloth
+	[4339] = { "Tailoring", 1, { { 4338, 5 } }, 175 },          -- Bolt of Mageweave
+	[14048] = { "Tailoring", 1, { { 14047, 5 } }, 250 },        -- Bolt of Runecloth
+	[2318] = { "Leatherworking", 1, { { 2934, 3 } }, 1 },     -- Light Leather <- Ruined Leather Scraps
+	[2319] = { "Leatherworking", 1, { { 2318, 4 } }, 100 },     -- Medium Leather <- Light Leather
+	[4234] = { "Leatherworking", 1, { { 2319, 5 } }, 150 },     -- Heavy Leather <- Medium Leather
+	[4231] = { "Leatherworking", 1, { { 783, 1 }, { 4289, 1 } }, 35 },  -- Cured Light Hide
+	[4233] = { "Leatherworking", 1, { { 4232, 1 }, { 4289, 1 } }, 100 }, -- Cured Medium Hide
+	[4236] = { "Leatherworking", 1, { { 4235, 1 }, { 4289, 1 } }, 150 }, -- Cured Heavy Hide
+	[8172] = { "Leatherworking", 1, { { 8169, 1 }, { 8150, 1 } }, 200 }, -- Cured Thick Hide
 }
 
 -- need[id].uses gain the raw mats behind each needed material you don't have enough of, carrying the

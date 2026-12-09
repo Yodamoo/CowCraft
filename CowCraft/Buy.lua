@@ -21,9 +21,9 @@ local function Producers()
 	local c = ns.db.chars[ns.charKey]
 	local mine, prod = {}, {}
 	if not c then return prod end
-	for prof in pairs(c.profs or {}) do mine[ns.CanonicalProf and ns.CanonicalProf(prof) or prof] = true end
+	for prof, pr in pairs(c.profs or {}) do mine[ns.CanonicalProf and ns.CanonicalProf(prof) or prof] = pr.skill or 0 end
 	for out, ch in pairs(ns.CHAINS or {}) do
-		if mine[ch[1]] then prod[out] = { made = ch[2], mats = ch[3], prof = ch[1] } end
+		if mine[ch[1]] and mine[ch[1]] >= (ch[4] or 0) then prod[out] = { made = ch[2], mats = ch[3], prof = ch[1] } end
 	end
 	for prof, r in pairs(c.recipes or {}) do
 		for _, rec in pairs(r.list or {}) do
@@ -43,8 +43,10 @@ local function UnitCost(id)
 	return ns.Price(id), false
 end
 
--- returns cost (nil = unknown), buys {id = qty}, vendor {id = qty}, made {id = qty}
-local function Route(id, qty, prod, free, depth)
+-- returns cost (nil = unknown), buys {id = qty}, vendor {id = qty}, made {id = qty}, and the other
+-- way's cost and buys (making it when it's bought, or nil). force "make" / "buy" picks the way for
+-- this item (your pick in the shopping list); otherwise the cheaper one.
+local function Route(id, qty, prod, free, depth, force)
 	local unit, isVendor = UnitCost(id)
 	local buyCost = unit and unit * qty
 	local p = prod[id]
@@ -55,7 +57,7 @@ local function Route(id, qty, prod, free, depth)
 	-- try making it, on a copy of the free stock so a rejected route uses nothing
 	local trial = setmetatable({}, { __index = free })
 	local crafts = math.ceil(qty / (p.made or 1))
-	local cost, buys, vend, made = 0, {}, {}, { [id] = crafts * (p.made or 1) }
+	local cost, known, buys, vend, made = 0, true, {}, {}, { [id] = crafts * (p.made or 1) }
 	for _, m in ipairs(p.mats) do
 		local want = m[2] * crafts
 		local have = math.min(trial[m[1]] or 0, want)
@@ -63,20 +65,36 @@ local function Route(id, qty, prod, free, depth)
 		want = want - have
 		if want > 0 then
 			local c2, b2, v2, m2 = Route(m[1], want, prod, trial, depth + 1)
-			if not c2 then cost = nil break end
-			cost = cost + c2
+			if c2 then cost = cost + c2 else known = false end
 			for k, v in pairs(b2) do buys[k] = (buys[k] or 0) + v end
 			for k, v in pairs(v2) do vend[k] = (vend[k] or 0) + v end
 			for k, v in pairs(m2) do made[k] = (made[k] or 0) + v end
 		end
 	end
+	if not known then cost = nil end
 	-- make it when that's cheaper, or when your own mats cover it all (no price needed)
-	if cost and (not buyCost or cost < buyCost) then
+	local make
+	if force == "make" then make = true
+	elseif force == "buy" then make = false
+	else make = cost and (not buyCost or cost < buyCost) end
+	if make then
 		for k, v in pairs(trial) do if rawget(trial, k) ~= nil then free[k] = v end end
-		return cost, buys, vend, made
+		return cost, buys, vend, made, buyCost, { [id] = qty }
 	end
-	return buyCost, { [id] = qty }, {}, {}
+	return buyCost, { [id] = qty }, {}, {}, cost, buys
 end
+
+-- your pick per item this session: "make" (buy its mats, e.g. ore, and make it) or "buy"
+ns.makePick = ns.makePick or {}
+
+-- what a route buys, e.g. "20 Copper Ore"
+local function BuysText(buys)
+	local t = {}
+	for bid, n in pairs(buys or {}) do table.insert(t, math.ceil(n) .. " " .. ns.ItemName(bid)) end
+	table.sort(t)
+	return table.concat(t, ", ")
+end
+local function MakeVerb(prof) return prof == "Mining" and "smelt" or "make" end
 
 -- rewrites the buy list: each item either stays, or is replaced by the mats to make it
 -- (e.note says what to make and what it saves)
@@ -97,15 +115,19 @@ function ns.CheapestRoutes(order)
 		if prod[e.id] then
 			local unit = UnitCost(e.id)
 			local buyCost = unit and unit * e.qty
-			local cost, buys, vend, made = Route(e.id, e.qty, prod, free, 0)
+			local pick = ns.makePick[e.id]
+			local cost, buys, vend, made, altCost, altBuys = Route(e.id, e.qty, prod, free, 0, pick)
+			local verb = MakeVerb(prod[e.id].prof)
 			if made[e.id] then
 				local names = {}
 				for mid, n in pairs(made) do if mid ~= e.id then table.insert(names, math.ceil(n) .. " " .. ns.ItemName(mid)) end end
 				table.sort(names)
 				local save = buyCost and cost and buyCost - cost
-				local note = "make " .. math.ceil(made[e.id]) .. " " .. ns.ItemName(e.id) .. " yourself"
+				local note = verb .. " " .. math.ceil(made[e.id]) .. " " .. ns.ItemName(e.id) .. " yourself"
 					.. (#names > 0 and (" (first " .. table.concat(names, ", ") .. ")") or "")
-					.. (save and save > 0 and (" (saves " .. ns.Coins(save, 10) .. " vs buying " .. ns.ItemName(e.id) .. ")") or (not buyCost and " (no price for it)" or ""))
+					.. (save and save > 0 and (" (saves " .. ns.Coins(save, 10) .. " vs buying " .. ns.ItemName(e.id) .. ")")
+						or save and save < 0 and (" (costs " .. ns.Coins(-save, 10) .. " more than buying " .. ns.ItemName(e.id) .. ", your pick)")
+						or (not buyCost and " (no price for it)" or (not cost and " (no price for the mats)" or "")))
 				local vnames = {}
 				for vid, n in pairs(vend) do table.insert(vnames, n .. " " .. ns.ItemName(vid)) end
 				if #vnames > 0 then note = note .. "; vendor: " .. table.concat(vnames, ", ") end
@@ -116,13 +138,18 @@ function ns.CheapestRoutes(order)
 					local price = ns.Price(bid)
 					local cap = price and math.ceil(price * (ns.db.settings.capPct or 150) / 100) or nil
 					add({ id = bid, qty = n, price = price, cap = cap, prof = e.prof, lead = e.lead, note = note, forId = e.id,
-						mail = ns.InMailbox and ns.InMailbox(bid) or 0 })
+						mail = ns.InMailbox and ns.InMailbox(bid) or 0,
+						swap = { id = e.id, to = "buy", qty = e.qty, cost = buyCost, mine = cost, verb = verb } })
 				end
 				if not any then
 					ns._routeCovered = ns._routeCovered or {}
 					table.insert(ns._routeCovered, { id = e.id, qty = e.qty, note = note })
 				end
 			else
+				-- buying it: still offer making it, with what that takes (e.g. 20 Copper Ore)
+				if altBuys and next(altBuys) then
+					e.swap = { id = e.id, to = "make", cost = altCost, mine = UnitCost(e.id) and UnitCost(e.id) * e.qty, buys = altBuys, verb = verb }
+				end
 				add(e)
 			end
 		else
@@ -478,12 +505,18 @@ local function RouteNote(list, covered)
 		end
 	end
 	if #lines == 0 then return "" end
-	return "|cffffd100Cheaper to make yourself:|r\n" .. table.concat(lines, "\n") .. "\n\n"
+	return "|cffffd100Making it yourself:|r\n" .. table.concat(lines, "\n") .. "\n\n"
 end
 
 -- "need 2, have 0" for a shopping row: why this many get bought
 local function WhyText(it)
-	if it.forId then return DIM .. "to make " .. ns.ItemName(it.forId) .. "|r" end
+	if it.forId then return DIM .. "to " .. (it.swap and it.swap.verb or "make") .. " " .. ns.ItemName(it.forId) .. "|r" end
+	if it.swap and it.swap.to == "make" then
+		local s = it.swap
+		local d = s.cost and s.mine and s.mine - s.cost
+		return DIM .. "or " .. s.verb .. ": " .. BuysText(s.buys) .. (s.cost and (" ~" .. ns.Coins(s.cost, 10)) or "")
+			.. (d and d > 0 and (GOOD .. " -" .. ns.Coins(d, 10)) or "") .. "|r"
+	end
 	if not it.need then return "" end
 	local t = DIM .. "need " .. it.need .. ", have " .. (it.have or 0)
 	if (it.mail or 0) > 0 then t = t .. " +" .. it.mail .. " in mail" end
@@ -556,7 +589,18 @@ function ns.StartBuying(all)
 		local est = it.price and it.price * it.qty
 		if est then total = total + est else unknown = unknown + 1 end
 		count = count + it.qty
-		table.insert(rows, { id = it.id, noAction = true, cells = {
+		local sw = it.swap
+		table.insert(rows, { id = it.id, noAction = true, swap = sw, action = sw and {
+			text = "<>",
+			tip = sw.to == "make"
+				and ("Buy " .. BuysText(sw.buys) .. " and " .. sw.verb .. " " .. ns.ItemName(sw.id) .. " yourself instead"
+					.. (sw.cost and (": about " .. ns.Coins(sw.cost, 10)) or " (no price for the mats)")
+					.. (sw.mine and (" vs " .. ns.Coins(sw.mine, 10) .. " for buying it") or "") .. ".")
+				or ("Buy " .. sw.qty .. " " .. ns.ItemName(sw.id) .. " instead of " .. sw.verb .. "ing it"
+					.. (sw.cost and (": about " .. ns.Coins(sw.cost, 10)) or " (no price for it)")
+					.. (sw.mine and (" vs " .. ns.Coins(sw.mine, 10) .. " for the mats") or "") .. "."),
+			fn = function(r) ns.makePick[r.swap.id] = r.swap.to ns.StartBuying(all) end,
+		} or nil, cells = {
 			Quality(it.id) .. ns.ItemName(it.id) .. "|r",
 			BAD .. it.qty .. "|r",
 			WhyText(it),

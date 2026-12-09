@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.63
+
+Fix: Withdraw no longer pulls things "to sell" that the AH panel, the vendor button and Mail mats then all leave alone (Bob's Silk Cloth on Pinky).
+
+- **What went wrong:** your friends' CowCraft says they want Silk Cloth for First Aid. Because you typed First Aid to Anastriana in Mail mats, Mail never sends First Aid mats to friends. But Post my sell list and the vendor button still held the silk back "for friends", and Withdraw didn't ask either of them. So the silk came out "to sell" and then nothing sold or mailed it.
+- **Friends' needs now follow Mail's own rule.** The AH post list and the vendor button only hold something back for a friend when Mail mats would actually mail it to them: the profession isn't typed to someone else, "Friends too" is on, and the friend's data is fresh and has a full name.
+- **Withdraw asks the selling panels first.** A spare only comes out of the bank when Post my sell list or the vendor button really takes it. The Why column now says "to sell (AH)" or "to vendor". This is the same check Clear out already used.
+- **A profession's Withdraw button only pulls spares of that profession's own mats.** Alchemy pulls spare herbs to sell, not cloth. All and Clear out still pull everything that's for sale.
+- **Deposit and the bank panel's "staying in bags" line** use the same check. Spares stay in your bags only when a panel sells them, or when Mail sends them to a friend ("a friend needs N for leveling, Mail mats sends it"). The panel now says "the vendor's 'sell spare' button sells it" when the vendor is where it goes. Before, it said "post it on the AH" for some herbs the vendor button was really selling.
+
+On Pinky right now: Silk Cloth comes out with First Aid, All or Clear out as "to vendor", and the vendor button sells it. Your own AH scan of silk is 3 days old, so if TSM's price is higher it says "to sell (AH)" instead, and Post my sell list posts it.
+
+Cross-checked: Mail mats is unchanged (same friend rule, now shared). Bank Withdraw, Deposit, Clear out, the AH post list, the vendor button and the bank reasons now agree on every item. New test t77 checks that every Withdraw "to sell" item is sold by Post or the vendor button for each profession button, with First Aid typed to your own alt, untyped, typed to the friend, and with friends off. It fails on 1.0.62 and passes now. The same check on Pinky's real saved data found silk as the only mismatch before and none now. t72 to t76 still pass. t72e and t76 now show herbs under "To sell to a vendor", which is where the vendor button really sends them.
+
 ## 1.0.62
 
 The step count now works everywhere, not just for AH buying (Bob's idea). Each character picks it **per profession**, from the current step up to the next 10.

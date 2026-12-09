@@ -185,6 +185,23 @@ local function SellSpare(a)
 	return spare
 end
 
+-- Spares in your bags that really leave them: Post my sell list or the vendor button sells them, or
+-- Mail mats sends them to a friend who needs them for leveling. Deposit leaves exactly these in your
+-- bags and banks other spares; the bank panel's "staying in bags" says the same.
+-- Returns soldBy[id] = "ah" | "vendor", friend[id] = amount Mail sends to friends.
+local function SpareLeaves(a)
+	local soldBy, friend = {}, {}
+	local ok1, plist = pcall(ns.PostList)
+	for _, p in ipairs(ok1 and plist or {}) do soldBy[p.id] = "ah" end
+	local ok2, vlist = pcall(ns.VendorSellList)
+	for _, st in ipairs(ok2 and vlist or {}) do soldBy[st.id] = soldBy[st.id] or "vendor" end
+	for _, sp in ipairs(a.surplus) do
+		local f = SELL_KINDS[sp.kind] and ns.FriendNeed and ns.FriendNeed(sp.id) or 0
+		if f > 0 then friend[sp.id] = f end
+	end
+	return soldBy, friend
+end
+
 -- bags (no reagent bag as a target: it only takes some reagents)
 local function TargetBags()
 	local list = {}
@@ -294,6 +311,8 @@ function ns.PlanDeposit()
 	local focus = Focus()
 	local need, a = NeedNow(focus)
 	local spare = SellSpare(a)
+	local soldBy, friend = SpareLeaves(a)
+	for id in pairs(spare) do if not soldBy[id] and not friend[id] then spare[id] = nil end end
 	for id, n in pairs(CraftNeed(a, focus)) do need[id] = (need[id] or 0) + n end
 	for id, n in pairs(SkillNeed(focus)) do need[id] = (need[id] or 0) + n end
 	for id, n in pairs(GoldNeed(a, focus)) do need[id] = math.max(need[id] or 0, n) end
@@ -346,6 +365,7 @@ function ns.BagReasons()
 	local craft, gold = CraftNeed(a, focus), GoldNeed(a, focus)
 	local kind = {}
 	for _, s in ipairs(a.surplus) do kind[s.id] = s end
+	local soldBy, friend = SpareLeaves(a)
 	local hold = ns.db.settings.hold or {}
 	local deposit = {}
 	for _, m in ipairs(ns.PlanDeposit()) do deposit[m.id] = (deposit[m.id] or 0) + m.count end
@@ -391,8 +411,9 @@ function ns.BagReasons()
 		elseif skill[id] then why, tag = "for " .. (skillWhy[id] or "a skill-up recipe") .. ", a skill-up you can make now", "craft"
 		elseif craft[id] then why, tag = "craft it into something worth more (Sell tab tip)", "craft"
 		elseif gold[id] then why, tag = "for a 'Make gold' craft in the crafting panel", "craft"
-		elseif kind[id] and kind[id].kind == "vendor" then why, tag = "spare: sell it to a vendor (the AH pays less)", "vendor"
-		elseif kind[id] and (kind[id].kind == "ah" or kind[id].kind == "vendor_or_ah" or kind[id].kind == "noprice") then why, tag = "spare: post it on the AH", "sell"
+		elseif friend[id] and kind[id] and SELL_KINDS[kind[id].kind] then why, tag = "spare: a friend needs " .. friend[id] .. " for leveling, Mail mats sends it", "mail"
+		elseif soldBy[id] == "vendor" then why, tag = "spare: the vendor's 'sell spare' button sells it (the AH pays less)", "vendor"
+		elseif soldBy[id] == "ah" then why, tag = "spare: Post my sell list (AH) posts it", "sell"
 		else why, tag = "kept (no rule moves it)", "keep" end
 		if why then
 			if deposit[id] and deposit[id] < n then why = why .. " (" .. deposit[id] .. " extra go to the bank)" end
@@ -470,6 +491,29 @@ function ns.VendorSellList(extra)
 	return list
 end
 
+-- How much of some bank stacks the selling panels would really take, with those stacks counted as if
+-- they were in your bags: Post my sell list a quantity (minus what's already in your bags), the vendor
+-- button whole stacks. Withdraw and Clear out both ask this, so nothing comes out "to sell" that the
+-- AH panel or the vendor button then leaves alone (Bob's silk bug, 2026-12-09).
+-- Returns sellQty[id] (AH), vendorKeys["bag:slot"], sellIds[id] = "ah" | "vendor".
+local function SaleTakes(cands, inBags)
+	local sellQty, vendorKeys, sellIds = {}, {}, {}
+	if #cands == 0 then return sellQty, vendorKeys, sellIds end
+	local candKey = {}
+	for _, c in ipairs(cands) do candKey[c.bag .. ":" .. c.slot] = true end
+	local ok1, plist = pcall(ns.PostList, cands)
+	for _, p in ipairs(ok1 and plist or {}) do
+		local q = p.qty - (inBags[p.id] or 0)
+		if q > 0 then sellIds[p.id] = "ah" sellQty[p.id] = q end
+	end
+	local ok2, vlist = pcall(ns.VendorSellList, cands)
+	for _, st in ipairs(ok2 and vlist or {}) do
+		if st.bag and candKey[st.bag .. ":" .. st.slot] then vendorKeys[st.bag .. ":" .. st.slot] = true sellIds[st.id] = sellIds[st.id] or "vendor" end
+	end
+	return sellQty, vendorKeys, sellIds
+end
+ns.SaleTakes = SaleTakes
+
 -- prof: a profession, "all", or nil for the auction house buy list's choice
 function ns.PlanWithdraw(prof)
 	local only
@@ -487,7 +531,7 @@ function ns.PlanWithdraw(prof)
 	end
 	local inBags = {}
 	for _, st in ipairs(Stacks(ns.BagList())) do inBags[st.id] = (inBags[st.id] or 0) + st.count end
-	local got, moves = {}, {}
+	local got, moves, sellCands = {}, {}, {}
 	local crateWhy, crateMats = CratePlan(nil, inBags)
 	for _, st in ipairs(Stacks(ns.BankList())) do
 		local id = st.id
@@ -533,13 +577,25 @@ function ns.PlanWithdraw(prof)
 		elseif missing > 0 then
 			table.insert(moves, { from = st, id = id, count = st.count, why = (need[id] or 0) > (inBags[id] or 0) + (got[id] or 0) and "level" or "craft" })
 			got[id] = (got[id] or 0) + st.count
-		elseif spare[id] and not TOOLS[id] then
-			-- only whole stacks that fit inside the spare amount, so nothing you need gets pulled for selling
+		elseif spare[id] and not TOOLS[id] and (not only or only == "all" or (ns.ProfItems and ns.ProfItems(only)[id])) then
+			-- only whole stacks that fit inside the spare amount, so nothing you need gets pulled for selling;
+			-- a profession's button only pulls spares of that profession's own mats
 			local taken = got[id] or 0
 			if taken + st.count <= spare[id] then
-				table.insert(moves, { from = st, id = id, count = st.count, why = "sell" })
+				table.insert(sellCands, { id = id, count = st.count, bag = st.bag, slot = st.slot, st = st })
 				got[id] = taken + st.count
 			end
+		end
+	end
+	-- spares come out only when Post my sell list or the vendor button really sells them (the same
+	-- check Clear out makes); anything else stays in the bank
+	local sellQty, vendorKeys = SaleTakes(sellCands, inBags)
+	for _, c in ipairs(sellCands) do
+		if vendorKeys[c.bag .. ":" .. c.slot] then
+			table.insert(moves, { from = c.st, id = c.id, count = c.count, why = "sell", whyText = "to vendor" })
+		elseif (sellQty[c.id] or 0) > 0 then
+			sellQty[c.id] = sellQty[c.id] - c.count
+			table.insert(moves, { from = c.st, id = c.id, count = c.count, why = "sell", whyText = "to sell (AH)" })
 		end
 	end
 	return moves
@@ -600,17 +656,8 @@ function ns.PlanClearOut()
 				for _, it in ipairs(m.items) do mailTo[it.id] = mailTo[it.id] or (m.to and m.to:match("^[^%-]+")) end
 			end
 		end
-		-- how much each panel would really take: Post a quantity (minus what's already in your bags),
-		-- the vendor button whole stacks
-		local ok1, plist = pcall(ns.PostList, cands)
-		for _, p in ipairs(ok1 and plist or {}) do
-			local q = p.qty - (inBags[p.id] or 0)
-			if q > 0 then sellIds[p.id] = "ah" sellQty[p.id] = q end
-		end
-		local ok2, vlist = pcall(ns.VendorSellList, cands)
-		for _, st in ipairs(ok2 and vlist or {}) do
-			if st.bag and candKey[st.bag .. ":" .. st.slot] then vendorKeys[st.bag .. ":" .. st.slot] = true sellIds[st.id] = sellIds[st.id] or "vendor" end
-		end
+		-- how much each panel would really take (SaleTakes, shared with Withdraw)
+		sellQty, vendorKeys, sellIds = SaleTakes(cands, inBags)
 		local kinds = {}
 		for _, sp in ipairs(a.surplus or {}) do kinds[sp.id] = sp end
 		for _, c in ipairs(cands) do

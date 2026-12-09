@@ -1147,10 +1147,9 @@ function ns.PlanMail(extra)
 		end
 		friendKey = name
 		for prof, items in pairs(f.want or {}) do
-			local typed = typedFor[prof]
 			-- a profession with a typed recipient only mails to that person; with "friends too" off,
-			-- only friends you typed in get anything
-			if (typed and Lower(typed) == Lower(name)) or (not typed and Settings().mailFriends ~= false) then
+			-- only friends you typed in get anything (ns.FriendGetsProf, shared with ns.FriendNeed)
+			if ns.FriendGetsProf(name, prof, typedFor) then
 				for id in pairs(items) do
 					local w = FriendWant(f, prof, id)
 					if w > 0 then give(full, nil, id, w, prof .. " leveling (" .. name .. "'s CowCraft)") end
@@ -2360,14 +2359,39 @@ end
 -- Rule 5: what friends still need of an item for leveling (their CowCraft's guide route, so the
 -- cheapest way to their next points, minus what you've mailed since). Post and the vendor leave that
 -- much alone; Mail mats sends it.
+-- Would Mail mats (step 5, friends' leveling) send this friend mats for this profession? The one
+-- rule both Mail and ns.FriendNeed use, so Post / vendor never hold back stock for a friend that
+-- Mail won't mail to (Bob's silk bug, 2026-12-09: First Aid typed to his own hunter, so friends'
+-- First Aid wants never get mail, but the vendor and AH kept leaving the silk for them).
+function ns.FriendGetsProf(name, prof, typedFor)
+	if not typedFor then
+		typedFor = {}
+		for p, n in pairs(MailTo()) do if n ~= "" then typedFor[p] = n end end
+	end
+	local typed = typedFor[prof]
+	if typed then return Lower(typed) == Lower(name) end
+	return Settings().mailFriends ~= false
+end
+-- a friend Mail mats can reach at all: fresh data, not one of your characters, full name on Forever
+function ns.FriendMailable(name, f, now)
+	f = f or Friends()[name]
+	if not f or not f.t or (now or time()) - f.t >= FRIEND_MAX_AGE or ns.OwnCharByName(name) then return false end
+	local full = FullName(name)
+	if IsForever() and not (full and full:find("%s")) then return false end
+	return true
+end
+
 function ns.FriendNeed(id)
-	if Settings().mailFriends == false or not SyncOn() then return 0 end
+	if not SyncOn() then return 0 end
 	if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] then return 0 end
 	local now, total = time(), 0
+	local typedFor = {}
+	for p, n in pairs(MailTo()) do if n ~= "" then typedFor[p] = n end end
 	for name, f in pairs(Friends()) do
-		local seen = math.max(f.seen or 0, f.t or 0)
-		if now - seen < FRIEND_MAX_AGE and not ns.OwnCharByName(name) then
-			for prof in pairs(f.want or {}) do total = total + FriendWant(f, prof, id) end
+		if ns.FriendMailable(name, f, now) then
+			for prof in pairs(f.want or {}) do
+				if ns.FriendGetsProf(name, prof, typedFor) then total = total + FriendWant(f, prof, id) end
+			end
 		end
 	end
 	return total

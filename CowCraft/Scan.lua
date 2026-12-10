@@ -1,6 +1,6 @@
 -- CowCraft's own auction house scanner. It only looks up the items this character's professions
 -- care about (every reagent and product of its recipes, the guide's mats, and what's on the
--- Mats / Sell tabs), one search per item, so it never scans the whole auction house.
+-- Mats / Sell tabs), one search per item. BulkScan.lua adds native bulk snapshots.
 -- "Scan all my professions" does the same for every profession on every character (a long scan
 -- to start before going AFK). Prices are saved per realm for the whole account, so every
 -- character on the realm uses them.
@@ -18,11 +18,15 @@ local GATHER_SUB = { Herbalism = { [9] = true }, Mining = { [7] = true }, Skinni
 -- Saved prices
 -- ---------------------------------------------------------------------------
 
-local function RealmKey() return ((GetRealmName and GetRealmName()) or "?"):gsub("%s", "") end
+local function RealmKey()
+	local toc=GetBuildInfo and select(4,GetBuildInfo()) or "unknown"
+	return ((GetRealmName and GetRealmName()) or "?"):gsub("%s", "").."~"..tostring(toc)
+end
+function ns.PriceScope() return RealmKey().."|"..((UnitFactionGroup and UnitFactionGroup("player")) or "unknown") end
 
 local function Store()
 	ns.db.ah = ns.db.ah or {}
-	local k = RealmKey()
+	local k = ns.PriceScope()
 	ns.db.ah[k] = ns.db.ah[k] or {}
 	return ns.db.ah[k]
 end
@@ -33,7 +37,17 @@ function ns.OwnPrice(id)
 	if not ns.db or not ns.db.ah then return nil end
 	local p = Store()[id]
 	if not p or not p.m then return nil end
-	return p.m, time() - (p.t or 0), p
+	local observed=p.observedAt
+	if not observed then
+		if p.q~=0 then observed=p.t
+		else
+			-- Migrate legacy empty scans without treating their search timestamp
+			-- as evidence that an old asking price was observed again.
+			for i=#(p.h or {}),1,-1 do local h=p.h[i];if (h[2] or 0)>0 and (h[3] or 0)>0 then observed=h[1] break end end
+		end
+	end
+	if not observed then return nil end
+	return p.m, math.max(0,time()-observed), p
 end
 
 -- ---------------------------------------------------------------------------
@@ -229,13 +243,17 @@ end
 -- kept for demand tracking but not used to pick the market price
 local function Record(id, rows, total, count)
 	local P = Store()
-	local p = P[id] or {}
-	P[id] = p
-	p.t = time()
+	local p = {}
+	for k,v in pairs(P[id] or {}) do p[k]=v end
+	local history={};for i,h in ipairs(p.h or {}) do history[i]=h end;p.h=history
+	local now=time()
+	if not p.observedAt then local _,age=ns.OwnPrice(id);if age then p.observedAt=now-age end end
+	p.searchAt=now
 	if #rows == 0 then
 		p.q, p.min, p.n = 0, nil, 0
-		scan.none = scan.none + 1
+		if scan then scan.none = scan.none + 1 end
 	else
+		p.t,p.observedAt=now,now
 		table.sort(rows, function(x, y) return x[1] < y[1] end)
 		total = total or 0
 		if total == 0 then for _, r in ipairs(rows) do total = total + r[2] end end
@@ -253,11 +271,18 @@ local function Record(id, rows, total, count)
 		p.min = rows[1][1]
 		p.q = (count and count > total) and count or total
 		p.n = (count and count > #rows) and count or #rows
-		scan.got = scan.got + 1
+		if scan then scan.got = scan.got + 1 end
 	end
 	p.h = p.h or {}
-	table.insert(p.h, { p.t, p.q or 0, p.min or 0 })
+	table.insert(p.h, { now, p.q or 0, p.min or 0 })
 	while #p.h > HISTORY do table.remove(p.h, 1) end
+	P[id]=p
+end
+function ns.RecordSnapshotPrice(id,rows,observedAt)
+	if type(id)~="number" or id<=0 or #rows==0 then return end
+	Record(id,rows)
+	Store()[id].scope=ns.PriceScope()
+	if observedAt then local p=Store()[id];p.t,p.observedAt=observedAt,observedAt;p.h[#p.h][1]=observedAt end
 end
 
 local Next
@@ -359,7 +384,7 @@ local function Due(list)
 		local from, age = PriceFrom(id)
 		local p = P[id]
 		local ok = whole or ((from == "own" or from == "shared" or from == "auctionator") and age and age < max)
-			or (p and p.t and now - p.t < max)
+			or (p and (p.searchAt or p.t) and now - (p.searchAt or p.t) < max)
 		if ok then fresh = fresh + 1 else table.insert(due, id) end
 	end
 	return due, fresh
@@ -367,6 +392,8 @@ end
 ns.ScanDue = Due
 
 function ns.StartScan(scope, force)
+	if not (C_AuctionHouse and C_AuctionHouse.SendSearchQuery and C_AuctionHouse.MakeItemKey) then return ns.say("this client has no supported targeted AH search API.") end
+	if ns.BulkScanStatus and ns.BulkScanStatus() then return ns.say("wait for the native snapshot or cancel it first.") end
 	if scan then return ns.say("a scan is already running.") end
 	if not ahOpen then return ns.say("open the auction house first.") end
 	local list, profs = ns.ScanList(scope)
@@ -375,7 +402,7 @@ function ns.StartScan(scope, force)
 	if not force then
 		local due, fresh = Due(list)
 		if #due == 0 then
-			return ns.say(("all %d prices are fresh (under %d min old). Tick 'Force full rescan' to do them anyway."):format(#list, (ns.db.settings.scanAge or 60)))
+			return ns.say(("all %d prices are fresh (under %d min old). Tick 'Force targeted scan' to do them anyway."):format(#list, (ns.db.settings.scanAge or 60)))
 		end
 		if fresh > 0 then ns.say(("skipping %d items scanned in the last %d min."):format(fresh, ns.db.settings.scanAge or 60)) end
 		list = due
@@ -443,7 +470,7 @@ end
 
 local function BuildPanel()
 	panel = CreateFrame("Frame", "CowCraftAHPanel", UIParent, "BackdropTemplate")
-	panel:SetSize(300, 158)
+	panel:SetSize(300, 222)
 	local pos = ns.db.settings.ahPanel
 	if pos then
 		panel:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
@@ -476,23 +503,26 @@ local function BuildPanel()
 	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	title:SetPoint("TOPLEFT", 10, -8)
 	title:SetText("CowCraft prices")
+	panel.context=panel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+	panel.context:SetPoint("TOPLEFT",10,-26);panel.context:SetWidth(280);panel.context:SetJustifyH("LEFT")
+
 	panel.info = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	panel.info:SetPoint("TOPLEFT", 10, -26)
+	panel.info:SetPoint("TOPLEFT", 10, -90)
 	panel.info:SetWidth(280)
 	panel.info:SetJustifyH("LEFT")
 
-	panel.mine = Button(panel, "Scan my professions", 280,
-		"Looks up the reagents and products of crafts this character can do now or within 50 skill points (known recipes, ones to learn soon, upcoming guide steps), plus its spare items on the Sell tab. Items scanned in the last hour are skipped (/cc scanage). Nothing else on the auction house.",
-		function() ns.StartScan("mine", IsShiftKeyDown and IsShiftKeyDown()) end)
-	panel.mine:SetPoint("TOPLEFT", 10, -74)
+	panel.mine = Button(panel, "Fast native snapshot", 280,
+		"Native bulk asking-price snapshot with server cooldown, small processing batches and cancel/retry. If unavailable or cooling down, uses bounded targeted profession searches. Integrations optional; no completion-time guarantee.",
+		function() if ns.StartPriceScan then ns.StartPriceScan("mine") else ns.StartScan("mine", IsShiftKeyDown and IsShiftKeyDown()) end end)
+	panel.mine:SetPoint("TOPLEFT", 10, -138)
 	panel.all = Button(panel, "Scan all my professions", 280,
-		"Same, for every profession on all your characters (each at its own skill level). Takes longer: good for when you go AFK. Keep the auction house open.",
+		"Targeted per-item searches for every recorded profession. Uses live search APIs, fresh-price skipping and bounded item timeouts. Keep the AH open.",
 		function() ns.StartScan("all", IsShiftKeyDown and IsShiftKeyDown()) end)
 	panel.all:SetPoint("TOPLEFT", panel.mine, "BOTTOMLEFT", 0, -4)
 
 	local bar = CreateFrame("StatusBar", nil, panel)
 	bar:SetSize(200, 16)
-	bar:SetPoint("TOPLEFT", 10, -74)
+	bar:SetPoint("TOPLEFT", 10, -138)
 	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
 	bar:SetStatusBarColor(0.2, 0.7, 0.2)
 	bar:SetMinMaxValues(0, 1)
@@ -502,7 +532,7 @@ local function BuildPanel()
 	bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	bar.text:SetPoint("CENTER")
 	panel.bar = bar
-	panel.cancel = Button(panel, "Cancel", 74, "Stops the scan. Prices found so far are kept.", ns.CancelScan)
+	panel.cancel = Button(panel, "Cancel", 74, "Stops the scan. Unfinished native snapshots are restored to previous prices; completed targeted item observations are kept.", ns.CancelScan)
 	panel.cancel:SetPoint("LEFT", bar, "RIGHT", 6, 0)
 	panel.now = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	panel.now:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
@@ -511,7 +541,7 @@ local function BuildPanel()
 
 	local auto = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
 	auto:SetSize(20, 20)
-	auto:SetPoint("TOPLEFT", 8, -130)
+	auto:SetPoint("TOPLEFT", 8, -194)
 	auto:SetChecked(ns.db.settings.autoScan and true or false)
 	auto:SetScript("OnClick", function(self) ns.db.settings.autoScan = self:GetChecked() and true or nil end)
 	local at = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -527,19 +557,19 @@ local function BuildPanel()
 	auto:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	local force = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
 	force:SetSize(20, 20)
-	force:SetPoint("TOPLEFT", 150, -130)
+	force:SetPoint("TOPLEFT", 150, -194)
 	force:SetChecked(ns.db.settings.scanForce and true or false)
 	force:SetScript("OnClick", function(self) ns.db.settings.scanForce = self:GetChecked() and true or nil UpdatePanel() end)
 	force:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:SetText("Force full rescan")
+		GameTooltip:SetText("Force targeted scan")
 		GameTooltip:AddLine("Scan every item again, even ones with a fresh price. Shift-click a scan button does the same once.", 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	force:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	local ft = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	ft:SetPoint("LEFT", force, "RIGHT", 2, 0)
-	ft:SetText("Force full rescan")
+	ft:SetText("Force targeted scan")
 	-- a position dragged before docking existed stays where it was
 	ns.MakeDockable(panel, "ah", "ahPanel", ns.db.settings.ahPanel and "free" or "TR"):SetPoint("TOPRIGHT", -40, -5)
 	ns.AHPanel = panel
@@ -549,12 +579,19 @@ function ns.EnsureAHPanel() if not panel then BuildPanel() end return panel end
 
 UpdatePanel = function()
 	if not panel or not panel:IsShown() then return end
-	if scan or atr.running then
+	if panel.context and ns.CompactActionContext then panel.context:SetText(ns.CompactActionContext()) end
+	local bulk,pct,bulkText
+	if ns.BulkScanStatus then bulk,pct,bulkText=ns.BulkScanStatus() end
+	if scan or atr.running or bulk then
 		panel.mine:Hide() panel.all:Hide()
 		panel.bar:Show() panel.now:Show()
-		if scan then panel.cancel:Show() else panel.cancel:Hide() end
+		if scan or bulk then panel.cancel:Show() else panel.cancel:Hide() end
 	end
-	if atr.running then
+	if bulk then
+		panel.bar:SetValue(pct or 0);panel.bar.text:SetText("Native snapshot")
+		panel.now:SetText(bulkText or "Waiting for the server")
+		panel.info:SetText("CowCraft fast prices. Keep the auction house open; duration depends on the server.")
+	elseif atr.running then
 		-- Auctionator's own scan: its progress; CowCraft's scan (if any) waits for it
 		local pct = math.min(math.max(atr.pct or 0, 0), 1)
 		panel.bar:SetStatusBarColor(0.25, 0.5, 0.9)
@@ -587,12 +624,12 @@ UpdatePanel = function()
 			if #due == 0 then return ("%s: all %d fresh"):format(name, #list) end
 			return ("%s (%d due, %d fresh, ~%s)"):format(name, #due, fresh, Eta(#due))
 		end
-		panel.mine:SetText(label("Scan mine", mine))
-		panel.all:SetText(label("Scan all", all))
+		panel.mine:SetText("Fast native snapshot")
+		panel.all:SetText(label("Targeted all", all))
 		local function Age(sec) return ((sec or 0) < 12 * 3600 and GOOD or BAD) .. AgoText(sec or 0) .. "|r" end
 		-- is Auctionator there, and when did it last scan the whole AH?
 		local st = AtrScanTime()
-		local atrTxt = not AtrAPI() and (BAD .. "Auctionator not loaded|r")
+		local atrTxt = not AtrAPI() and "Native prices; integrations optional"
 			or st and ("Auctionator scan " .. Age(time() - st))
 			or (BAD .. "no Auctionator scan yet|r")
 		local have, by = Freshness(mine)
@@ -641,7 +678,7 @@ local function OnEvent(_, event, arg)
 		panel:Show()
 		if ns.UpdateBuy then ns.UpdateBuy() end
 		UpdatePanel()
-		if ns.db.settings.autoScan and NeedsAutoScan() then C_Timer.After(1.5, function() if ahOpen and not scan then ns.StartScan("mine") end end) end
+		if ns.db.settings.autoScan and NeedsAutoScan() then C_Timer.After(1.5, function() if ahOpen and not ns.ScanRunning() then if ns.StartPriceScan then ns.StartPriceScan("mine") else ns.StartScan("mine") end end end) end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		ahOpen = false
 		if scan then Finish("auction house closed:") end
@@ -724,6 +761,7 @@ local function SharedStore()
 	ns.db.shared[k] = ns.db.shared[k] or {}
 	return ns.db.shared[k]
 end
+ns.SharedStore=SharedStore
 -- who we swapped prices with, kept between sessions so /cc share can show it's working
 local function ShareLog(who)
 	ns.db.shareLog = ns.db.shareLog or {}
@@ -736,7 +774,7 @@ local function N36(s) return s and tonumber(s, 36) end
 -- newest own scan, in minutes ago (nil = none)
 local function NewestAge()
 	local newest
-	for _, p in pairs(Store()) do if p.t and (not newest or p.t > newest) then newest = p.t end end
+	for id in pairs(Store()) do local m,age=ns.OwnPrice(id);local t=m and time()-age;if t and (not newest or t>newest) then newest=t end end
 	local st = AtrScanTime()
 	if st and (not newest or st > newest) then newest = st end
 	return newest and math.floor((time() - newest) / 60)
@@ -820,14 +858,15 @@ end
 -- a received price is kept only if it's believable: positive, not from the future, and within
 -- 5x of your own price for it (when you have one)
 local function Accept(from, id, m, q, ageMin)
-	if not (id and m and ageMin) or m <= 0 or m > 1e9 or ageMin < 0 or ageMin * 60 > SHARE_FRESH then return false end
+	if not (id and m and ageMin) or m <= 0 or m >= math.huge or m ~= m or ageMin < 0 or ageMin * 60 > SHARE_FRESH then return false end
 	local own = Store()[id]
 	if own and own.m and own.m > 0 and (m > own.m * 5 or m < own.m / 5) then return false end
 	local S = SharedStore()
 	local t = time() - ageMin * 60
 	local cur = S[id]
 	if cur and cur.t and cur.t >= t then return false end
-	if own and own.t and own.t >= t then return false end
+	local _,ownAge=ns.OwnPrice(id)
+	if ownAge and time()-ownAge>=t then return false end
 	if not cur then
 		local n = 0
 		for _ in pairs(S) do n = n + 1 end
@@ -855,17 +894,19 @@ local function OnShare(text, channel, sender)
 		if sh.lastAsk and GetTime() - sh.lastAsk < 600 then return end
 		sh.lastAsk = GetTime()
 		sh.lastAskPeer = sender
-		sh.incoming[who] = { got = 0, kept = 0 }
-		Queue("R:" .. (mine or 0), "WHISPER", sender)
+		sh.incoming[who] = { got = 0, kept = 0, scope=ns.PriceScope() }
+		Queue("R:" .. RealmKey()..":"..Faction()..":"..(mine or 0), "WHISPER", sender)
 	elseif kind == "R" then
+		local realm,faction,sinceText=rest:match("^([^:]+):([^:]+):(%d+)$")
+		if realm~=RealmKey() or faction~=Faction() then return end
 		ns.CommPeerSeen(sender)
-		local since = tonumber(rest)
+		local since = tonumber(sinceText)
 		Serve(sender, since and since > 0 and since or nil)
 	elseif kind == "S" then
 		if sh.incoming[who] then sh.incoming[who].expect = math.min(tonumber(rest) or 0, MAX_SEND) end
 	elseif kind == "D" then
 		local inc = sh.incoming[who]
-		if not inc then return end   -- only what we asked for
+		if not inc or inc.scope~=ns.PriceScope() then sh.incoming[who]=nil;return end   -- only the scope we requested
 		for a, b, c, d in rest:gmatch("(%w+),(%w+),(%w+),(%w+);") do
 			inc.got = inc.got + 1
 			if inc.got > MAX_SEND then break end
@@ -894,7 +935,8 @@ function ns.SharedPrice(id)
 	local age = time() - (p.t or 0)
 	if age >= SHARE_FRESH then return nil end
 	local own = Store()[id]
-	if own and own.t and own.t >= p.t then return nil end
+	local _,ownAge=ns.OwnPrice(id)
+	if ownAge and time()-ownAge>=p.t then return nil end
 	return p.m, p.from, age
 end
 

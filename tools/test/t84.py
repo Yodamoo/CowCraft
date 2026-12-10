@@ -137,7 +137,7 @@ advance(70) C_ChatInfo.SendAddonMessage=send
 ns.db.settings.sharePrices=true
 for i=1,400 do ns.AHStore()[10000+i]={m=500,q=2,t=time()} end
 sent={}
-ns._ShareEvent('CHAT_MSG_ADDON','CowCraftAH','R:0','WHISPER','Price Peer') advance(100)
+ns._ShareEvent('CHAT_MSG_ADDON','CowCraftAH','R:Forever~16001:Alliance:0','WHISPER','Price Peer') advance(100)
 local started,ended,data=false,false,0
 for _,m in ipairs(sent) do if m.prefix=='CowCraftAH' then
  if m.msg:sub(1,2)=='S:' then started=true end
@@ -150,10 +150,10 @@ assert(started and ended and data==400,'price snapshot intact')
 ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
 for _,p in pairs(ns.AHStore()) do p.t=time()-7200 end
 sent={}
-ns._ShareEvent('CHAT_MSG_ADDON','CowCraftAH','O:Forever:Alliance:0:400','GUILD','Offer Peer')
+ns._ShareEvent('CHAT_MSG_ADDON','CowCraftAH','O:Forever~16001:Alliance:0:400','GUILD','Offer Peer')
 event('CHAT_MSG_SYSTEM',ERR_CHAT_PLAYER_NOT_FOUND_S:format('Offer Peer')) advance(2)
 local first=count('Offer Peer') assert(first==1)
-ns._ShareEvent('CHAT_MSG_ADDON','CowCraftAH','O:Forever:Alliance:0:400','GUILD','Offer Peer')
+ns._ShareEvent('CHAT_MSG_ADDON','CowCraftAH','O:Forever~16001:Alliance:0:400','GUILD','Offer Peer')
 advance(2) assert(count('Offer Peer')==2,'new price offer must recover failed request')
 print('FIXED: one offline failure; reconnect, all prefixes, localization, names, rate and price sharing passed')
 ''')

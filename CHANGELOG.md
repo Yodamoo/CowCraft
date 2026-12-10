@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.73
+
+- Protect every character's and friend's reserved materials independently of the profession being viewed. AH, vendor, mail, bank advice, safe profit work and conservative optional exports share the surplus budget. Ordinary mail now stops when an exact split is impossible and rechecks the actual attachments, recipient, needs and holds before sending.
+- Add a native fast AH snapshot button, progress and cancellation with server cooldown, timeout, scope separation and bounded targeted fallback. TSM and Auctionator are optional; guides, prices, scanning, shopping, posting, crafting and mail work without either. A snapshot is an asking estimate, not a confirmed sale or a guaranteed scan time.
+- Preserve the actual observation age when searches find nothing. Compare crafting against the best valid AH/vendor opportunity for consumed materials, use one learned-conversion shopping plan, count distinct identical auction invoices, and recheck changed buying/vendor quotes before acting.
+- Show character, profession, route, selected steps and scan ages; explain current/reserve/free-here/in-transit quantities and owners. Make gold uses protected safe quantities while deliberate manual crafting remains available. Add Settings / Recovery, full-name seller selection and explicit exclusion labels. Requests stay persistent until fulfilled/canceled, with age and refresh controls. Easiest remains a fixed craft-count guide; cost and access vary.
+- Validate updater packages, exact versions, TOC, hashes and target paths; stage safely, retain an outside-AddOns backup, and roll back failed swaps. Harden release gates and restore a reproducible, explicitly historical data baseline and reviewed import pipeline; no new NPC/recipe facts are invented.
+
+Cross-checked: 24 mocked Lua 5.1 regression scripts, eight injected-failure checks, isolated actual Go installer rollback/path/package tests, runtime packaging and exact legacy data reproduction. Native scanner tests cover both integrations absent, chunking, cooldown, empty/invalid rows, cancellation, timeout, commit failure and faction changes during commit. These checks are not in-game testing. Updating from 1.0.72 requires a **full game restart** because BulkScan.lua and Settings.lua are new TOC entries.
+
 ## 1.0.72
 
 - Fix conversion materials leaking from later guide steps into current bank withdrawals. Finished materials and intermediate stock now cover current/selected work before future reserves, with one allocation across characters, professions and recipes. Existing Thick Leather covers the current armor-kit step before Heavy is needed; enough Heavy prevents unnecessary Medium/Light withdrawal.

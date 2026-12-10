@@ -347,8 +347,7 @@ function ns.SellingRecipes(category)
 	end
 	return groups
 end
-function ns.SellingDestinationBudget(extra, mailState)
-	if ns.SellingTarget() ~= ns.charKey then return nil end
+function ns.DispositionBudget(extra, mailState)
 	local saved={ns.mailBoxesStuck,ns.mailRecipesAsk,ns.mailKept}
 	local mails=mailState and mailState.mails or ns.PlanMail(extra,true)
 	ns.mailBoxesStuck,ns.mailRecipesAsk,ns.mailKept=saved[1],saved[2],saved[3]
@@ -364,6 +363,40 @@ function ns.SellingDestinationBudget(extra, mailState)
 		total[id]=math.max(0,n-math.max(own[id] or 0,reserve)-(other[id] or 0))
 	end
 	return total
+end
+function ns.SellingDestinationBudget(extra, mailState)
+	if ns.SellingTarget() ~= ns.charKey then return nil end
+	return ns.DispositionBudget(extra, mailState)
+end
+
+function ns.MaterialAllocation(id)
+	local analysis=ns.Analyze()
+	local n=analysis.need[id] -- includes learned/unknown conversion dependencies
+	analysis.displayBudget=analysis.displayBudget or ns.DispositionBudget()
+	local e={now=0,selected=0,reserve=0,owners={},owned=ns.Owned(id),inTransit=0}
+	for _,u in ipairs(n and n.uses or {}) do
+		local field=u.now and "now" or (u.soon and "selected" or "reserve")
+		e[field]=e[field]+u.amount
+		local owner=(ns.CharMailName(u.key) or u.name or "?").." / "..u.prof
+		e.owners[owner]=(e.owners[owner] or 0)+u.amount
+	end
+	for _,key in ipairs(ns.Chars()) do e.inTransit=e.inTransit+(ns.InMailbox and ns.InMailbox(id,key) or 0) end
+	e.free=analysis.displayBudget[id] or 0 -- physically free here, after mail too
+	local h=(Settings().hold or {})[id];if h~=nil then e.free=h==0 and 0 or math.max(0,e.free-h) end
+	return e
+end
+function ns.SafeProfitCount(mats,physical,budget,withoutVendor)
+	budget=budget or ns.DispositionBudget()
+	local n=physical or math.huge
+	for _,m in ipairs(mats or {}) do
+		if not (withoutVendor and ns.VENDOR_REAGENTS[m[1]] and (Settings().hold or {})[m[1]]==nil) then
+		local free=budget[m[1]] or 0
+		local h=(Settings().hold or {})[m[1]]
+		if h~=nil then free=h==0 and 0 or math.max(0,free-h) end
+		n=math.min(n,math.floor(free/math.max(1,m[2])))
+		end
+	end
+	return math.max(0,n==math.huge and 0 or n)
 end
 local function SellingReserve(extra, base)
 	local key, to = ns.SellingTarget()
@@ -403,10 +436,10 @@ local function SellingReserve(extra, base)
 	ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = saved[1], saved[2], saved[3]
 	return out
 end
-function ns.SellingReserve(extra, base, delivered)
+function ns.WithMailStock(extra, delivered, fn)
 	local prepared=false
 	for _,st in ipairs(extra or {}) do if st.prepared then prepared=true break end end
-	if not prepared and not next(delivered or {}) then return SellingReserve(extra,base) end
+	if not prepared and not next(delivered or {}) then return fn() end
 	-- Actual verified send attachments are no longer in bags. Evaluate them as
 	-- held stock for Analyze as well as physical stacks, without writing saved
 	-- data or emitting refreshes. Always restore adapters, even on planner error.
@@ -424,11 +457,14 @@ function ns.SellingReserve(extra, base, delivered)
 	for key,items in pairs(delivered or {}) do for id,n in pairs(items) do add(key,id,n) end end
 	for _,st in ipairs(extra or {}) do if st.prepared then add(ns.charKey,st.id,st.count) end end
 	ns.ScanBags=function() end ns.cache=nil
-	local ok,result=pcall(SellingReserve,extra,base)
+	local ok,result=pcall(fn)
 	for key,bags in pairs(originals) do ns.db.chars[key].bags=bags end
 	ns.ScanBags=scan ns.cache=nil
 	if not ok then error(result,0) end
 	return result
+end
+function ns.SellingReserve(extra, base, delivered)
+	return ns.WithMailStock(extra,delivered,function() return SellingReserve(extra,base) end)
 end
 
 -- the same verdicts for a list of crate stacks, in order, sharing bundle reservations

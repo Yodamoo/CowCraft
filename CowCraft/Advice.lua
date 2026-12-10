@@ -8,6 +8,10 @@ local ADDON, ns = ...
 -- ---------------------------------------------------------------------------
 
 function ns.PriceSourceName()
+	if ns.db then
+		local P=ns.AHStore and ns.AHStore();if P and next(P) then return "CowCraft" end
+		if ns.SharedStore and next(ns.SharedStore()) then return "CowCraft shared" end
+	end
 	if TSM_API and TSM_API.GetCustomPriceValue then return "TSM" end
 	if Auctionator and Auctionator.API and Auctionator.API.v1 then return "Auctionator" end
 	if ns.db and ns.db.ah then
@@ -372,6 +376,12 @@ function ns.NetSale(id, price)
 	return price * (1 - ns.AH_CUT) - ns.DepositPer(id) * (1 - ns.SellChance(id))
 end
 
+-- Disposal opportunity is different from the price of buying replacements.
+-- A known vendor alternative always remains available even when AH asks dip.
+function ns.OpportunityValue(id)
+	return math.max(ns.NetSale(id,ns.Price(id)) or 0,ns.VendorPrice(id) or 0)
+end
+
 -- what a vendor charges: the real price once you've visited a vendor that sells it, otherwise the
 -- usual 4x the item's sell price
 function ns.VendorBuyPrice(id)
@@ -394,7 +404,7 @@ function ns.RecipeMatCost(mats)
 	for _, m in ipairs(mats or {}) do
 		local p
 		if ns.VENDOR_REAGENTS[m[1]] then p = ns.VendorBuyPrice(m[1]) or ns.Price(m[1])
-		else p = ns.Price(m[1]) or ns.VendorBuyPrice(m[1]) end
+		else p = ns.Price(m[1]) or ns.VendorBuyPrice(m[1]);if p then p=math.max(p,ns.OpportunityValue(m[1])) end end
 		if not p then return nil end
 		cost = cost + p * m[2]
 	end
@@ -1120,7 +1130,8 @@ local function SellAdvice(id, count, recipeUses, ctx)
 						if ns.VENDOR_REAGENTS[m[1]] then
 							p = ns.VendorBuyPrice(m[1]) or ns.Price(m[1])
 						else
-							p = ctx and ctx.value[m[1]] or ns.Price(m[1]) or ns.VendorBuyPrice(m[1])
+							p = ctx and ctx.value[m[1]] or ns.OpportunityValue(m[1])
+							if not p or p<=0 then p=ns.Price(m[1]) or ns.VendorBuyPrice(m[1]) end
 							if ctx then
 								-- held for a better recipe you haven't learned yet: don't use it up here
 								local spare = ctx.held[m[1]] and 0 or (ctx.spare[m[1]] or 0)
@@ -1155,15 +1166,16 @@ local function SellAdvice(id, count, recipeUses, ctx)
 	end
 	local a = { id = id, count = count, raw = gross, net = raw, vendor = vendor, demand = ns.Demand(id) }
 	-- a craft that would pay more but whose product doesn't sell (or you already have plenty of)
-	if slowBest and slowBest.perUnit > (best and best.perUnit or 0) and slowBest.perUnit > (raw or vendor or 0) * 1.15 then a.slowCraft = slowBest end
+	local disposal=math.max(raw or 0,vendor or 0)
+	if slowBest and slowBest.perUnit > (best and best.perUnit or 0) and slowBest.perUnit > disposal * 1.15 then a.slowCraft = slowBest end
 	if ns.VENDOR_REAGENTS[id] then
 		a.kind = "keep"
 		a.value = (vendor or 0) * count
-	elseif best and best.crafts > 0 and best.perUnit > (raw or vendor or 0) * 1.15 and best.perUnit > 0 then
+	elseif best and best.crafts > 0 and best.perUnit > disposal * 1.15 and best.perUnit > 0 then
 		a.kind = "craft"
 		a.craft = best
 		local used = best.crafts * best.use.qty
-		a.value = best.perUnit * used + (raw or vendor or 0) * math.max(count - used, 0)
+		a.value = best.perUnit * used + disposal * math.max(count - used, 0)
 	elseif raw and (not vendor or raw > vendor * 1.1) then
 		a.kind = "ah"
 		a.value = raw * count
@@ -1175,7 +1187,7 @@ local function SellAdvice(id, count, recipeUses, ctx)
 		a.value = 0
 	end
 	-- a recipe you haven't learned yet would make this worth clearly more: say hold it, not sell it
-	local floor = (a.kind == "craft") and a.craft.perUnit or (raw or vendor or 0)
+	local floor = (a.kind == "craft") and a.craft.perUnit or disposal
 	if a.kind ~= "keep" and future and future.perUnit > 0 and future.perUnit > floor * 1.15 then
 		a.future = future
 		a.sellKind = a.kind
@@ -1226,20 +1238,14 @@ function ns.Analyze()
 			if e.Horde ~= e.Alliance then addGuide(prof, e.Horde) end
 		end
 		for id, list in pairs(recipeUses) do
-			local keep = {}
 			for _, u in ipairs(list) do
 				addProf(id, u.prof)
-				if my[u.prof] then table.insert(keep, u) end
 			end
-			recipeUses[id] = #keep > 0 and keep or nil
 		end
 		for id, n in pairs(need) do
-			local keep, total = {}, 0
 			for _, u in ipairs(n.uses) do
 				addProf(id, u.prof)
-				if my[u.prof] then table.insert(keep, u) total = total + u.amount end
 			end
-			need[id] = #keep > 0 and { total = total, uses = keep } or nil
 		end
 	end
 	-- an item counts if one of my professions uses it; then only count it on alts that share that profession
@@ -1249,21 +1255,9 @@ function ns.Analyze()
 		return false
 	end
 	local function OwnedFiltered(id)
-		local have, where = ns.Owned(id)
-		if not my then return have, where end
-		local total, list = 0, {}
-		for _, w in ipairs(where) do
-			local c = w.key and ns.db.chars[w.key]
-			local shares = not w.key
-			if c then
-				for prof in pairs(c.profs or {}) do
-					local cp = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
-					if my[cp] and itemProfs[id] and itemProfs[id][cp] then shares = true end
-				end
-			end
-			if shares then table.insert(list, w) total = total + (w.bags or 0) + (w.bank or 0) end
-		end
-		return total, list
+		-- Filtering is presentation only. Every character's stock and needs keep
+		-- their place in the account allocation, even on a different profession.
+		return ns.Owned(id)
 	end
 
 	local recipeMats = {}
@@ -1293,7 +1287,7 @@ function ns.Analyze()
 			if extra > 0 then
 				ctx.spare[id] = extra
 				local first = SellAdvice(id, extra, recipeUses)
-				local v = first.raw or first.vendor
+				local v = math.max(first.net or 0,first.vendor or 0)
 				if first.kind == "hold" then v = math.max(v or 0, first.future.perUnit) ctx.held[id] = true end
 				ctx.value[id] = v
 				table.insert(items, { id = id, extra = extra, where = where, partial = (n ~= nil) or keep > 0 })

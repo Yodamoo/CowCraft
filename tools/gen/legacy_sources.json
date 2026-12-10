@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "revision": "33a449c1bcc694291085f0dd69793fdc8ef19d6f",
+  "source": "https://github.com/Yodamoo/CowCraft/commit/33a449c1bcc694291085f0dd69793fdc8ef19d6f",
+  "status": "Pinned legacy baseline. Original upstream generation provenance is incomplete; this does not establish freshness or full-game accuracy. Review imported evidence before accepting updates.",
+  "files": {
+    "GuideData.lua": "8efd417d1531a2e1f7e2dc31c699d0c4dec8f99167a9ebbb20ba9d1127d2a0e7",
+    "GatherData.lua": "6b2d03f6a20221baec87d1161db2c1d1c12269e7840ff8cab4a85f7e5940cd2f",
+    "SourceData.lua": "6b723fc8bdffa36f27167be648414eeea9c4484ffab5582b6c20c570735c7a70",
+    "TrainerData.lua": "960dee7d8d4477854abea3d2d66eb33d3c07d227e1f649240932a48936afe5fc",
+    "MatSources.lua": "f4782536de2d3b672366b2df518d09eaf48223976e1be868eba95ee776e24b2a",
+    "RecipeSources.lua": "ce85d2e3ec71029d65ded4f1fcbc8042430b162e2993285a4ece0dcdff7945ca"
+  }
+}

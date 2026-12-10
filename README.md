@@ -1,6 +1,6 @@
 # CowCraft
 
-A profession helper for **WoW: Forever**. It levels your professions for you, keeps track of the mats on all your characters, and tells you what to craft, keep and sell. Type `/cc` in game.
+A profession helper for **WoW: Forever**. It guides your profession leveling, keeps track of the mats on all your characters, and tells you what to craft, keep and sell. Type `/cc` in game.
 
 ## Install (the easy way)
 
@@ -8,9 +8,9 @@ A profession helper for **WoW: Forever**. It levels your professions for you, ke
 2. Run it. A small CowCraft window opens, finds your WoW: Forever folder, and shows the installed and newest version. Click **Install** (or **Update**).
    - If it can't find WoW, click **Change…** and pick your **World of Warcraft** folder. It remembers it.
    - Windows may say "Windows protected your PC" because the program isn't signed. Click **More info**, then **Run anyway**. You only see this the first time.
-3. Start WoW (or type `/reload` if it's already running) and type `/cc`.
+3. Follow the updater activation message, then type `/cc`. Updating from 1.0.72 to 1.0.73 requires a full game restart for the new Lua files.
 
-The updater only ever changes the `Interface\AddOns\CowCraft` folder. It never touches your settings or other add-ons.
+The updater validates the exact package and target, stages it under `_forever_\CowCraftBackups`, retains the previous addon there for rollback, and swaps only `Interface\AddOns\CowCraft`. It preserves your game settings and other addons.
 
 ### Keep it updated by itself (optional)
 
@@ -26,7 +26,7 @@ The updater also updates itself when a new version comes out.
 
 ### If Windows Defender or your antivirus blocks it
 
-The updater is a small, unsigned program made by a guild member, so antivirus sometimes flags it by mistake ("false positive"). The full source code is in this repository and it only talks to GitHub and only writes to `AddOns\CowCraft`, its settings file (`%APPDATA%\CowCraftUpdater`) and the Startup shortcut if you ask for one.
+The updater is a small, unsigned program made by a guild member, so antivirus sometimes flags it by mistake ("false positive"). The full source code is in this repository and it only talks to GitHub and writes to `AddOns\CowCraft`, retained `_forever_\CowCraftBackups`, its settings file (`%APPDATA%\CowCraftUpdater`) and the Startup shortcut if you ask for one.
 
 - **To allow it:** open **Windows Security → Virus & threat protection → Protection history**, click the CowCraft Updater entry, then **Actions → Allow on device** (or **Restore**). Download it again if it was deleted.
 - **To help get it unflagged for everyone:** submit it to Microsoft as a false positive at [microsoft.com/wdsi/filesubmission](https://www.microsoft.com/en-us/wdsi/filesubmission): choose **Home customer**, upload `CowCraftUpdater.exe`, pick **Incorrectly detected as malware/malicious**, and enter the detection name shown in Protection history. Microsoft usually clears it within a few days.
@@ -37,6 +37,16 @@ The updater is a small, unsigned program made by a guild member, so antivirus so
 ## First time in game
 
 Log in each character once, open their bank once, and open each profession window once, so CowCraft can see your skills, recipes and mats. The window opens with a **How to use** page that explains everything.
+
+## Native scanning and safe decisions
+
+At the AH, **Native snapshot** collects general asking prices without TSM or Auctionator. Progress and Cancel are visible; the server limits requests to about once per 15 minutes. Unsupported/busy clients retain targeted scans. Empty or incomplete results never make an old price look freshly observed. Prices are scoped to realm, faction and client ruleset. Older unscoped price history is retained but not used; rescan, and update friends' addons to exchange scoped prices.
+
+Buy and Post use live item checks because snapshot prices can change. Unknown demand stays unknown: one snapshot cannot prove sell-through or regional demand. Optional TSM data enriches estimates; optional Auctionator shopping export uses the same selected plan. TSM item imports cannot enforce quantities, so fully or partly reserved item IDs are omitted conservatively; review your TSM operations yourself.
+
+Open **Settings / Recovery** from the persistent context row or `/cc settings`. It exposes existing routes, selected steps, sharing, seller switches, holds, exclusions and layout recovery without resetting preferences. Seller selection shows full known own names; auction and vendor switches remain independent and OFF by default. Requests persist until fulfilled or canceled; their age is separate from snapshot freshness, and Refresh resends current needs.
+
+Current/next needs and future or alternate-route reserves stay distinct. **Free here** means unreserved physical copies on the acting character, after mail reservations and holds; bank and in-transit quantities are separate. Make gold shows safe quantities and estimated gain after modeled disposal costs; it does not silently spend held or reserved stock. Manual crafting remains a deliberate action. Ordinary mail stops for review if it cannot split the exact safe quantity. Easiest is a fixed craft-count guide, not a guarantee of cheapest cost, available recipes or minimum travel.
 
 ## What it does
 

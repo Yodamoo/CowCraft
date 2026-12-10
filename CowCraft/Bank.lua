@@ -520,7 +520,7 @@ function ns.VendorSellList(extra, raw, mailState)
 	local list, used = {}, {}
 	local all = Stacks(ns.BagList())
 	for _, st in ipairs(extra or {}) do table.insert(all, st) end
-	local budget=(ns.db.settings.selling or {}).vendor==true and ns.SellingDestinationBudget(extra,mailState)
+	local budget=ns.DispositionBudget(extra,mailState)
 	if budget then for id,n in pairs(spare) do spare[id]=math.min(n,budget[id] or 0) end end
 	if not raw then
 		local total = {}
@@ -1232,7 +1232,7 @@ local function UpdateStatus()
 	local ok1, dep = ns.TryPlan("Deposit plan", ns.PlanDeposit)
 	panel.status:SetText(("|cffa0a0a0%s stacks to deposit|r"):format(ok1 and #dep or "?"))
 	local ok3, reasons = ns.TryPlan("Bag reasons", ns.BagReasons)
-	panel.info:SetText(ok3 and InfoText(reasons) or ns.PlannerErrorText("Bag reasons"))
+	panel.info:SetText((ns.ContextText and ns.ContextText(ns.charKey,ns.BuyProf()).."\n" or "")..(ok3 and InfoText(reasons) or ns.PlannerErrorText("Bag reasons")))
 	-- withdraw buttons
 	local profs = ns.MyCraftProfs()
 	local focus = Focus() or {}

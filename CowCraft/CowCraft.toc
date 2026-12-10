@@ -2,7 +2,7 @@
 ## Title: CowCraft
 ## Notes: Profession leveling guide for all your characters: tracks skills, materials in bags and banks, and what to sell on the AH. Type /cc.
 ## Author: Cow Tippers
-## Version: 1.0.72
+## Version: 1.0.73
 ## SavedVariables: CowCraftDB
 ## OptionalDeps: TradeSkillMaster, Auctionator
 ## IconTexture: Interface\Icons\Trade_BlackSmithing
@@ -26,10 +26,12 @@ Shop.lua
 Craft.lua
 Cooldowns.lua
 Scan.lua
+BulkScan.lua
 Buy.lua
 Post.lua
 DisenchantData.lua
 Disenchant.lua
 Disposition.lua
 Mail.lua
+Settings.lua
 Version.lua

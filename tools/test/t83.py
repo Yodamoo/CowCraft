@@ -162,6 +162,7 @@ local sent,attached=0,{}
 GetMoney=function() return 1000000 end
 ClearSendMail=function() attached={} end
 ClickSendMailItemButton=function(i) assert(CURSOR); attached[#attached+1]=CURSOR; CURSOR=nil end
+GetSendMailItem=function(i) local x=attached[i]; if x then return 'gear',x[1],nil,x[2] end end
 SendMail=function(to) sent=sent+1 assert(to==ns.CharMailName(alt)) end
 geterrorhandler=function() return function(e) error(e) end end
 local originalFrame=CreateFrame

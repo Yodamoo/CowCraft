@@ -40,7 +40,7 @@ jobs:
         if: steps.ver.outputs.skip != '1'
         run: |
           mkdir -p dist
-          zip -r -X "dist/CowCraft-${VERSION}.zip" CowCraft -x '*.backup*' '*.bak' '*/.DS_Store'
+          python tools/package.py "dist/CowCraft-${VERSION}.zip"
 
       - uses: actions/setup-go@v5
         if: steps.ver.outputs.skip != '1'

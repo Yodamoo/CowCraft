@@ -31,7 +31,7 @@ local function MatCost(sch)
 		if r and r.itemID and basic then
 			local p
 			if ns.VENDOR_REAGENTS[r.itemID] then p = ns.VendorBuyPrice(r.itemID) or ns.Price(r.itemID)
-			else p = ns.Price(r.itemID) or ns.VendorBuyPrice(r.itemID) end
+			else p = ns.Price(r.itemID) or ns.VendorBuyPrice(r.itemID);if p then p=math.max(p,ns.OpportunityValue(r.itemID)) end end
 			if not p then return nil end
 			cost = cost + p * (slot.quantityRequired or 1)
 		end
@@ -212,12 +212,35 @@ local function Collect()
 	local cap = info and info.maxSkillLevel
 	local capped = cap and cap > 0 and cap < 300 and skill >= cap and cap or nil
 	if capped then skillList = {} end
+	if #goldList>0 then
+		local budget=ns.DispositionBudget()
+		local bankExtra={};for id,n in pairs(ns.me.bank or {}) do bankExtra[#bankExtra+1]={id=id,count=n} end
+		local bankBudget=ns.DispositionBudget(bankExtra)
+		for _,g2 in ipairs(goldList) do
+			local ok,sch=pcall(T.GetRecipeSchematic,g2.id,false)
+			local mats={};for _,s in ipairs(ok and sch and sch.reagentSlotSchematics or {}) do
+				if s.required~=false and s.reagents and s.reagents[1] then mats[#mats+1]={s.reagents[1].itemID,s.quantityRequired or 1} end
+			end
+			g2.physical=g2.can;g2.can=ns.SafeProfitCount(mats,g2.can,budget)
+			g2.bank=ns.SafeProfitCount(mats,g2.bank,bankBudget)
+			g2.noVendor=ns.SafeProfitCount(mats,g2.noVendor,bankBudget,true)
+			if g2.can<g2.physical then g2.protection="Reserved for leveling, holds or mail; use the profession window for deliberate manual crafting." end
+		end
+	end
 	return prof, skill, skillList, goldList, guideName, capped
 end
 
-local function Craft(id, n)
+local function Craft(id, n, profit)
 	if InCombatLockdown() then ns.say("not in combat.") return end
 	if not n or n < 1 then return end
+	if profit then
+		local ok,sch=pcall(T.GetRecipeSchematic,id,false)
+		if not ok or not sch then return ns.say("recipe changed: review again.") end
+		local mats={};for _,s in ipairs(sch.reagentSlotSchematics or {}) do if s.required~=false and s.reagents and s.reagents[1] then mats[#mats+1]={s.reagents[1].itemID,s.quantityRequired or 1} end end
+		local value=sch.outputItemID and ns.NetSale(sch.outputItemID,ns.Price(sch.outputItemID));local cost=MatCost(sch)
+		local made=((sch.quantityMin or 1)+(sch.quantityMax or sch.quantityMin or 1))/2
+		if not value or not cost or not ns.GoodProfit(value*made-cost,cost) or ns.SafeProfitCount(mats,CanMake(sch))<n then return ns.say("profit or protected stock changed: review again. Manual crafting remains in your profession window.") end
+	end
 	if T.CraftRecipe then
 		local ok, err = pcall(T.CraftRecipe, id, n)
 		if not ok then ns.say("couldn't start that craft: " .. tostring(err)) end
@@ -269,7 +292,7 @@ local function SetRow(r, e)
 		or needVendor and ("|cffffff00(needs " .. VendorText(e.lacking, math.min(e.noVendor, e.cap or e.noVendor)) .. " from a vendor)|r")
 		or ("|cffa0a0a0(" .. e.can .. ")|r")
 	if e.profit and not fresh then extra = extra .. " |cffa0a0a0(old price)|r" end
-	r.text:SetText(star .. col .. e.name .. "|r " .. count .. extra)
+	r.text:SetText(star .. col .. e.name .. "|r " .. count .. extra .. (e.protection and " |cffff9933reserved mats|r" or ""))
 	r:SetScript("OnEnter", function(self) ns.CraftRowTip(self, e, inBank, needVendor, fresh) end)
 	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	r.one:SetEnabled(e.can > 0)
@@ -296,8 +319,8 @@ local function SetRow(r, e)
 	end)
 	r.all:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	r.all:SetMotionScriptsWhileDisabled(true)
-	r.one:SetScript("OnClick", function() Craft(e.id, 1) end)
-	r.all:SetScript("OnClick", function() Craft(e.id, allN) end)
+	r.one:SetScript("OnClick", function() Craft(e.id, 1,e.profit~=nil) end)
+	r.all:SetScript("OnClick", function() Craft(e.id, allN,e.profit~=nil) end)
 end
 
 local function AgeText(sec)
@@ -319,6 +342,7 @@ end
 function ns.CraftRowTip(self, e, inBank, needVendor, fresh)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:SetText(e.name, 1, 0.82, 0)
+	if e.protection then GameTooltip:AddLine(e.protection,1,.7,.3,true) end
 	local W = 1
 	if e.can > 0 then
 		GameTooltip:AddLine("You can make " .. e.can .. " with what's in your bags.", W, W, W, true)
@@ -355,6 +379,8 @@ function ns.CraftRowTip(self, e, inBank, needVendor, fresh)
 			GameTooltip:AddDoubleLine("Mats per craft" .. each .. " (vendor reagents at vendor price)", ns.Money(math.floor(e.cost + 0.5)), W, W, W, W, W, W)
 		end
 		GameTooltip:AddDoubleLine("Profit per craft", ns.Money(math.floor(e.profit + 0.5)), 0.25, 1, 0.25, 0.25, 1, 0.25)
+		local safe=math.min(e.can,e.cap or e.can)
+		GameTooltip:AddLine("Safe profit crafts here: "..safe.."; physical/manual capacity: "..(e.physical or e.can)..". Estimated modeled total gain: "..ns.Money(e.profit*safe)..". No sale guarantee.",1,1,1,true)
 		if e.risk then
 			GameTooltip:AddLine(" ")
 			GameTooltip:AddLine("Risky price: it may not sell for this", 1, 0.6, 0.2)
@@ -457,7 +483,7 @@ function ns.RefreshCraftPanel()
 		local nTips = 0
 		for _, g2 in ipairs(goldList) do if g2.tip then nTips = nTips + 1 end end
 		for n = 1, math.min(#skillList, math.max(3, math.min(9, ROWS - 4 - nTips))) do table.insert(items, skillList[n]) end
-		table.insert(items, { header = "Make gold" .. (ns.PriceSourceName() and "" or " |cffff5050(no TSM/Auctionator prices)|r") })
+		table.insert(items, { header = "Make gold" .. (ns.PriceSourceName() and "" or " |cffff5050(no price observations yet: scan at the AH)|r") })
 		if #goldList == 0 then
 			table.insert(items, { header = "|cffa0a0a0Nothing profitable you have the mats for.|r" })
 		end
@@ -793,7 +819,8 @@ function ns.BuyReagents(prof)
 				end
 			end
 		end
-		buying = { i = 0, spent = 0 }
+		buying = { i = 0, spent = 0, purchased={}, counts={} }
+		for _,e in ipairs(plan) do buying.counts[e.id]=Count(e.id) end
 		local function step()
 			buying.i = buying.i + 1
 			local q = queue[buying.i]
@@ -805,9 +832,17 @@ function ns.BuyReagents(prof)
 			end
 			-- the vendor list can change; make sure this slot still sells the same item
 			if GetMerchantItemID(q.e.index) ~= q.e.id then buying = nil ns.say("the vendor's list changed, stopped.") return end
-			local _, price = MerchantInfo(q.e.index)
+			local _, price,per,_,purch,extended = MerchantInfo(q.e.index)
+			if not purch or extended or per~=q.e.per or not price or price~=q.e.cost/q.e.lots then buying=nil ns.say("vendor price or purchase unit changed: review again.") return end
+			local allowed=0
+			for _,e in ipairs(ns.PlanReagents(prof)) do if e.id==q.e.id and e.index==q.e.index then allowed=e.lots break end end
+			local notSeen=math.max(0,(buying.purchased[q.e.id] or 0)-math.max(0,Count(q.e.id)-(buying.counts[q.e.id] or 0)))
+			allowed=math.max(0,allowed-math.ceil(notSeen/q.e.per))
+			q.n=math.min(q.n,allowed)
+			if q.n<=0 then buying=nil ns.say("vendor reagent needs changed: stopped; review again.") return end
 			if price and GetMoney and GetMoney() < price * (q.e.per > 1 and 1 or q.n) then buying = nil ns.say("out of gold, stopped.") return end
 			if q.e.per > 1 then BuyMerchantItem(q.e.index) else BuyMerchantItem(q.e.index, q.n) end
+			buying.purchased[q.e.id]=(buying.purchased[q.e.id] or 0)+q.n*q.e.per
 			C_Timer.After(0.3, step)
 		end
 		step()

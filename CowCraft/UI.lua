@@ -511,6 +511,11 @@ local function MatRow(id, want, indent)
 	local tip = {}
 	if #where > 0 then table.insert(tip, "Where: " .. WhereText(where)) end
 	if p then table.insert(tip, "AH price: " .. ns.Money(p) .. " each") end
+	if ns.MaterialAllocation then
+		local a=ns.MaterialAllocation(id)
+		table.insert(tip,("Allocation: %d current, %d selected next, %d future/alternate reserve, %d free here; %d bought in mail."):format(a.now,a.selected,a.reserve,a.free,a.inTransit))
+		local owners={};for name,n in pairs(a.owners) do owners[#owners+1]=name..": "..n end;table.sort(owners);table.insert(tip,table.concat(owners,"; "))
+	end
 	local conversion = not ok and ns.ConversionHint(id, state.char or ns.charKey)
 	if conversion then table.insert(tip, conversion) end
 	local from = ns.MatSourceText(id)
@@ -554,7 +559,7 @@ local function ViewCraftGuide(key, c, prof, pr, g, todo)
 		if skill < s.from then table.insert(todo, BAD .. "Nothing in the guide gives skill at " .. skill .. ".|r Use an orange or yellow recipe below to reach " .. s.from .. ".") end
 	end
 	if missing > 0 then
-		table.insert(todo, BAD .. "You're missing " .. Plural(missing, "material") .. ".|r 'Shop: this step' makes an Auctionator list.")
+		table.insert(todo, BAD .. "You're missing " .. Plural(missing, "material") .. ".|r 'Shop: my steps' shows native shopping.")
 	else
 		table.insert(todo, GOOD .. "You have all the mats for this step.|r Craft it from the CowCraft panel in your profession window.")
 	end
@@ -622,7 +627,7 @@ local function ViewCraftGuide(key, c, prof, pr, g, todo)
 		end
 	end
 	local title = "Everything you need to reach 300  " .. DIM .. (miss > 0 and ("(missing " .. miss .. ", ~" .. ns.Money(cost) .. ")") or "(you have it all)") .. "|r"
-	if Section("shop", title, nil, true, "Made items like bars or bolts count too. 'Shop: next tiers' makes an Auctionator list of what's missing.") then
+	if Section("shop", title, nil, true, "Made items like bars or bolts count too. 'Shop: next tiers' shows native shopping.") then
 		for _, id in ipairs(list) do MatRow(id, total[id], 0) end
 		if unknown > 0 then L("    " .. DIM .. unknown .. " items have no price yet.|r") end
 	end
@@ -742,6 +747,8 @@ local function ViewMats()
 		if from then table.insert(tip, "Where to get more: " .. from) end
 		local gr = groups[order[1]]
 		local sub = gr and ("%s %s: %s%d now|r, %d later"):format(gr.name, gr.prof, gr.now > 0 and GOOD or DIM, gr.now, gr.later) or ""
+		local allocation=ns.MaterialAllocation(u.id)
+		sub=sub..(" | Current %d / next %d / reserve %d / free here %d / AH mail %d"):format(allocation.now,allocation.selected,allocation.reserve,allocation.free,allocation.inTransit)
 		if #order > 1 then sub = sub .. DIM .. "  (+" .. (#order - 1) .. " more)|r" end
 		if mailTo then sub = sub .. "  " .. NOTE .. "mail to " .. mailTo .. "|r" mails = mails + 1 end
 		if anyNow then nowCount = nowCount + 1 end
@@ -880,7 +887,7 @@ local function ViewSell()
 		for _, s in ipairs(B.ah) do
 			local tip = { ("Listed at about %s each. After the 5%% AH cut and the deposit risk you keep about %s (%s total)."):format(ns.Money(s.raw), ns.Money(math.floor(s.net or s.raw)), ns.Money(s.value)) }
 			if s.demand then table.insert(tip, ns.DemandText(s.demand)) end
-			Base(s, "sell", ("~%s each, ~%s after AH cut%s"):format(ns.Money(s.raw), ns.Money(math.floor(s.value)),
+			Base(s, "sell", ("~%s each, ~%s net total%s"):format(ns.Money(s.raw), ns.Money(math.floor(s.value)),
 				s.demand and s.demand.slow and (BAD .. "  slow seller|r") or ""), tip)
 		end
 	end
@@ -961,7 +968,7 @@ local function ViewHelp()
 		Row({ icon = "Interface\\Icons\\INV_Misc_Bag_10", text = HEAD .. "Bank|r", sub = "Deposit spare mats, or withdraw what you need now. You always see the list first." })
 		Row({ icon = "Interface\\Icons\\INV_Misc_Coin_01", text = HEAD .. "Vendor|r", sub = "'CowCraft: reagents' buys vials, thread and so on, only as many as your mats can use." })
 		Row({ icon = "Interface\\Icons\\INV_Misc_Coin_03", text = HEAD .. "Auction house|r", sub = "A CowCraft panel next to the AH: scan prices for this character's crafts, buy missing mats, and post your sell list. One click per buy or post (Blizzard's rule). TSM and Auctionator are optional." })
-		Row({ icon = "Interface\\Icons\\INV_Misc_Note_01", text = HEAD .. "Shop buttons|r", sub = "On the Leveling guide tab: an Auctionator shopping list of missing mats, with a price cap." })
+		Row({ icon = "Interface\\Icons\\INV_Misc_Note_01", text = HEAD .. "Shop buttons|r", sub = "Guide: native shopping preview and live buying at the AH; optional exports in Settings." })
 		Row({ icon = "Interface\\Icons\\INV_Misc_Coin_02", text = HEAD .. "Send sell list to TSM|r", sub = "On the Sell / AH tab: TSM posts your spare mats with its own undercut and price floor." })
 	end
 	if Section("cmds", "Slash commands", nil, true) then
@@ -1039,7 +1046,7 @@ local function BuildToolbar()
 			local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
 			b:SetSize(150, 22)
 			b:SetText(text)
-			b:SetScript("OnClick", function() ns.SendToAuctionator(state.char, state.prof, all) end)
+			b:SetScript("OnClick", function() ns.ShowShopping(state.char, state.prof, all) end)
 			b:SetScript("OnEnter", function(self)
 				GameTooltip:SetOwner(self, "ANCHOR_TOP")
 				GameTooltip:SetText(text)
@@ -1049,8 +1056,8 @@ local function BuildToolbar()
 			b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 			return b
 		end
-		frame.buyAll = mk("Shop: next tiers", "Makes an Auctionator shopping list of everything still missing for your leveling stock (this tier + next; /cc tiers off = all the way to 300), with a price cap per item. You see the list and total first.", true)
-		frame.buyStep = mk("Shop: my steps", "Makes an Auctionator shopping list of the mats still missing for the steps you picked for this profession (the arrows in the AH and bank panels: current step up to the next 10), with a price cap per item. You see the list and total first.", false)
+		frame.buyAll = mk("Shop: next tiers", "Native buy-or-make shopping preview of your missing leveling stock (this tier + next; /cc tiers off = all the way to 300), with a price cap per item. You see the list and total first.", true)
+		frame.buyStep = mk("Shop: my steps", "Native buy-or-make shopping preview of the mats still missing for the steps you picked for this profession (the arrows in the AH and bank panels: current step up to the next 10), with a price cap per item. You see the list and total first.", false)
 	end
 	-- which Wowhead route this character follows for the selected profession
 	if not frame.routeButton then
@@ -1270,6 +1277,9 @@ local function Render()
 		else ViewSell() end
 	end)
 	skipping = false
+	if ok and ns.ContextText then
+		table.insert(lines,1,{t="row",tag="keep",text="Context / Settings / Recovery",sub=ns.ContextText(state.tab=="guide" and state.char or ns.charKey,state.tab=="guide" and state.prof or nil),tip={"Click to change existing choices or recover an exclusion / panel position. Prices are estimates; Easiest is a fixed craft-count route, not a live cheapest-route guarantee."},onClick=function() ns.ShowSettings(state.tab=="guide" and state.char or ns.charKey,state.tab=="guide" and state.prof or nil) end})
+	end
 	if not ok then
 		lines = { BAD .. "CowCraft error: " .. tostring(err) .. "|r" }
 	end
@@ -1630,6 +1640,8 @@ SlashCmdList.COWCRAFT = function(msg)
 	elseif cmd == "mats" then ns.Toggle("mats")
 	elseif cmd == "sell" or cmd == "ah" then ns.Toggle("sell")
 	elseif cmd == "help" or cmd == "?" then ns.Toggle("help")
+	elseif cmd == "settings" or cmd == "recovery" then ns.ShowSettings()
+	elseif cmd == "fastscan" then ns.StartPriceScan("mine")
 	elseif cmd == "scan" then
 		ns.ScanProfessions() ns.ScanBags() ns.ScanRecipes()
 		ns.say("rescanned professions and bags (open your bank to rescan it).")

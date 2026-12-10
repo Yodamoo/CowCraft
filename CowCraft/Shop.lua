@@ -7,6 +7,17 @@ local ADDON, ns = ...
 
 local function CapPct() return ns.db.settings.capPct or 150 end
 
+function ns.ShowShopping(key,prof,all)
+	if key==ns.charKey and ns.AHOpen and ns.AHOpen() then return ns.StartBuying(all,prof) end
+	local ok,list,covered=ns.TryPlan("Shopping preview",ns.ShoppingPlan,key,all,prof)
+	if not ok then return end
+	local rows={}
+	for _,e in ipairs(list) do rows[#rows+1]={id=e.id,cells={ns.ItemName(e.id),tostring(e.qty),e.cap and ns.Money(e.cap) or "unknown cap",e.note or "buy missing quantity"}} end
+	for _,e in ipairs(covered or {}) do rows[#rows+1]={id=e.id,cells={ns.ItemName(e.id),"0","covered",e.note or "owned / pending mail"}} end
+	ns.Dialog({title="Native shopping: "..(ns.CharMailName(key) or "?").." / "..prof,sub="Selected guide and learned buy-or-make strategy; nothing purchased here.",cols={{"Item",190},{"Buy",45},{"Max each",100},{"Why",250}},rows=rows,
+		note=key==ns.charKey and "Open the auction house and use CowCraft Buy missing mats. It rechecks live listings, quantities and caps. No other addon is required." or "Viewing an alt: log in that character to buy/craft its plan. Stock is counted once; learned conversions belong to this selected character.",accept="Close",info=true})
+end
+
 -- items still missing (across all your characters) for this step or the whole route
 function ns.BuyList(key, prof, all)
 	local c = ns.db.chars[key]
@@ -75,7 +86,7 @@ function ns.SendToAuctionator(key, prof, all)
 		ns.say("no Auctionator, no problem: open the auction house and use \"Buy missing mats\" in the CowCraft panel next to it.")
 		return
 	end
-	local list = ns.BuyList(key, prof, all)
+	local list,covered = ns.ShoppingPlan(key, all, prof)
 	if #list == 0 then
 		ns.say("nothing to buy: you already have the mats for " .. (all == true and "your leveling stock" or ("your " .. ns.StepsLabel(ns.StepsAhead(key, prof)))) .. " (vendor items like vials and thread aren't included).")
 		return
@@ -96,7 +107,7 @@ function ns.SendToAuctionator(key, prof, all)
 		cols = { { "Item", 210 }, { "Amount", 60, "RIGHT" }, { "Max each", 95, "RIGHT" }, { "", 85, "RIGHT" } },
 		rows = rows,
 		foot = "About " .. ns.Money(total) .. " in total" .. (unknown > 0 and ("|cffff5050 + " .. unknown .. " without a price|r") or "") .. ".",
-		note = high > 0 and ("|cffff5050" .. high .. " item(s) cost more than usual right now. Farming them may be better.|r") or nil,
+		note = "Same buy-or-make strategy as native CowCraft shopping, using the selected character's learned conversions and allocated stock. Collect pending mail before crafting. " .. (high > 0 and (high .. " item(s) cost more than usual right now.") or ""),
 		accept = "Make the list",
 		onAccept = function()
 		local ok, err = pcall(API.CreateShoppingList, ADDON, listName, strings)
@@ -115,15 +126,14 @@ end
 -- ---------------------------------------------------------------------------
 
 function ns.TSMSellString()
-	local a = ns.Analyze()
-	local selling = ns.SellingReserve()
 	local ids, partial = {}, {}
-	for _, s in ipairs(a.surplus) do
-		if not selling[s.id] and (s.kind == "ah" or s.kind == "noprice" or s.kind == "vendor_or_ah") then
-			if s.partial then table.insert(partial, ns.ItemName(s.id) .. " (" .. s.count .. " spare)")
-			else table.insert(ids, "i:" .. s.id) end
-		end
+	for _, s in ipairs(ns.PostList()) do
+		-- An item-only import cannot express a per-copy reservation or quantity.
+		-- Include only IDs whose entire recorded account stock is eligible here.
+		if s.qty < (ns.Owned(s.id) or 0) then table.insert(partial, ns.ItemName(s.id) .. " (" .. s.qty .. " safe here; reserved copies omitted)")
+		else table.insert(ids, "i:" .. s.id) end
 	end
+	table.sort(ids)
 	return table.concat(ids, ","), #ids, partial
 end
 
@@ -167,7 +177,7 @@ function ns.ShowTSMExport()
 		close:SetScript("OnClick", function() f:Hide() end)
 		exportFrame = f
 	end
-	exportFrame.text:SetText(("|cffffd100%d items ready to post.|r Press Ctrl+C to copy, then in TSM: Groups > make a group (e.g. \"CowCraft Sell\") > Import, paste, and give it an Auctioning operation with your undercut and minimum price. Post from the AH with TSM's Auctioning tab (one click per post).%s"):format(
+	exportFrame.text:SetText(("|cffffd100%d fully unreserved AH item IDs.|r This import carries no quantities: TSM's operation controls what gets posted. Review its amounts/prices after stock changes. Copy into TSM > Groups > Import and assign your Auctioning operation. Partially reserved IDs are omitted.%s"):format(
 		n, #partial > 0 and ("\n|cffa0a0a0Not included (you still need some for leveling): " .. table.concat(partial, ", ") .. ".|r") or ""))
 	exportFrame.edit:SetText(str)
 	exportFrame:Show()

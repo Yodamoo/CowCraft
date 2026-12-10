@@ -45,7 +45,7 @@ local function RealmName()
 	return r
 end
 local function IsForever()
-	local toc = select(4, GetBuildInfo())
+	local toc = GetBuildInfo and select(4, GetBuildInfo())
 	return (toc and toc >= 16000 and toc < 20000) or RealmName() == ""
 end
 local function Sep()
@@ -874,7 +874,7 @@ local function BasePlanMail(extra)
 					for id, q in pairs(r.mats or {}) do
 						local sent = r.sent and r.sent[id] or 0
 						if q - sent > 0 and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) then
-							give(full, nil, id, q - sent, "requested for " .. ns.ItemName(r.out or 0) .. " x" .. (r.qty or 1) .. " (" .. name .. ")", rid)
+							give(full, nil, id, q - sent, "persistent request for " .. ns.ItemName(r.out or 0) .. " x" .. (r.qty or 1) .. " (" .. name .. "; refreshed " .. ns.AgeText(time()-(r.t or time())) .. ")", rid)
 						end
 					end
 				end
@@ -1041,6 +1041,34 @@ end
 
 local SendNext
 
+-- Replan against live bags plus verified prepared attachments. Delivered own
+-- mail is represented once during this run; no saved stock is changed.
+local function ValidateMaterialMail(m, extra)
+	if m.selling then return true end -- separately checked with the sale budget
+	local normal=false
+	for _,it in ipairs(m.items) do if not it.gear then normal=true break end end
+	if not normal then return true end
+	local ok,plans=ns.TryPlan("Mail final check",function()
+		return ns.WithMailStock(extra,run and run.delivered,function() return ns.PlanMail(extra,true) end)
+	end)
+	if not ok then return false end
+	local available={}
+	for _,mail in ipairs(plans) do
+		if mail.to==m.to and mail.key==m.key then
+			for _,it in ipairs(mail.items) do if not it.gear then
+				local k=it.id..":"..tostring(it.req or "")
+				available[k]=(available[k] or 0)+it.count
+			end end
+		end
+	end
+	for _,it in ipairs(m.items) do if not it.gear then
+		local k=it.id..":"..tostring(it.req or "")
+		if (Settings().hold or {})[it.id]~=nil or ns.MailSkipped(m.to) or (available[k] or 0)<it.count then return false end
+		available[k]=available[k]-it.count
+	end end
+	return true
+end
+
 -- put one item on the mail: split it into a free slot first when only part of a stack goes
 local function Attach(m, idx, done)
 	local it = m.items[idx]
@@ -1053,7 +1081,11 @@ local function Attach(m, idx, done)
 			return Stop("mailing stopped: gear selection changed; review the preview again.")
 		end
 	end
-	if id ~= it.id then return Attach(m, idx + 1, done) end   -- moved or gone: skip it
+	local info=C_Container.GetContainerItemInfo(it.bag,it.slot)
+	if id~=it.id or (count or 0)<it.count or not info or info.isBound or info.isLocked then
+		if ClearSendMail then ClearSendMail() end
+		return Stop("mailing stopped: an item moved, changed or became unavailable; review again.")
+	end
 	local function place(bag, slot)
 		ClearCursor()
 		C_Container.PickupContainerItem(bag, slot)
@@ -1062,13 +1094,10 @@ local function Attach(m, idx, done)
 		Attach(m, idx + 1, done)
 	end
 	if it.selling and (count or 0) < it.count then return Stop("mailing stopped: selling quantity changed; review again.") end
-	if (it.split or it.selling) and (count or 0) > it.count then
+	if (count or 0) > it.count then
 		local fb, fs = FreeSlot()
 		if not fb then
-			if it.selling then return Stop("mailing stopped: a free bag slot is needed to split selling surplus safely.") end
-			-- no room to split: send it whole to your own character, skip it for a friend
-			if m.key then return place(it.bag, it.slot) end
-			return Attach(m, idx + 1, done)
+			return Stop("mailing stopped: a free bag slot is needed to send the exact reviewed quantity. Make room and review again.")
 		end
 		ClearCursor()
 		C_Container.SplitContainerItem(it.bag, it.slot, it.count)
@@ -1093,6 +1122,7 @@ SendNext = function()
 	end
 	if not MailOpen() then return Stop("mailing stopped: the mailbox closed.") end
 	if InCombatLockdown() then return Stop("mailing stopped: combat.") end
+	if not ValidateMaterialMail(m) then return Stop("mailing stopped: material needs, holds or recipient changed; review again.") end
 	if m.selling then
 		ns.cache=nil
 		local ok,reserve = ns.TryPlan("Selling surplus", ns.SellingReserve, nil, nil, run.delivered)
@@ -1138,6 +1168,27 @@ end
 -- on a click of yours for each mail), the button turns into "Send next" for the rest.
 function ns.SendPrepared()
 	if not run or not run.cur then return end
+	if not GetSendMailItem then return Stop("mailing stopped: this client cannot verify actual attachments.") end
+	local manifest={}
+	for i,it in ipairs(run.cur.items) do
+		local _,id,_,count=GetSendMailItem(i)
+		if id~=it.id or count~=it.count then
+			if ClearSendMail then ClearSendMail() end
+			return Stop("mailing stopped: actual attachments changed; review again.")
+		end
+		manifest[#manifest+1]={id=id,count=count,prepared=true}
+	end
+	for i=#run.cur.items+1,MAX_ATTACH do
+		local _,id=GetSendMailItem(i)
+		if id then
+			if ClearSendMail then ClearSendMail() end
+			return Stop("mailing stopped: unexpected attachment; review again.")
+		end
+	end
+	if not ValidateMaterialMail(run.cur,manifest) then
+		if ClearSendMail then ClearSendMail() end
+		return Stop("mailing stopped: material needs, holds or recipient changed while attaching; review again.")
+	end
 	if run.cur.selling then
 		local extra, want = {}, {}
 		for i,it in ipairs(run.cur.items) do
@@ -1215,7 +1266,7 @@ local function Rows(mails, again)
 	for _, k in ipairs(order) do
 		local e = per[k]
 		table.insert(rows, { id = e.id, cells = { ns.ItemCell(e.id), "x" .. e.n, e.to, DIM .. (e.why or "") .. "|r" },
-			action = again and { text = "x", tip = e.selling and "Exclude this selling item until restored with +. It stays reserved from automatic sales."
+			action = again and { text = e.selling and "Skip item" or "Skip recipient", tip = e.selling and "Exclude this selling item until restored. It stays reserved from automatic sales."
 				or ("Don't mail " .. e.to .. " anything (also next time) until you tick them back with +. What they would get goes to the next one who needs it, or stays with you."),
 				fn = function()
 					if e.selling then Settings().sellingSkip = Settings().sellingSkip or {} Settings().sellingSkip[e.id] = true
@@ -1227,11 +1278,11 @@ local function Rows(mails, again)
 	if again then
 		for id in pairs(Settings().sellingSkip or {}) do
 			table.insert(rows, {id=id, cells={ns.ItemCell(id), "", "selling character", "unticked; kept here"},
-				action={text="+", tip="Include this selling surplus again", fn=function() Settings().sellingSkip[id]=nil again() end}})
+				action={text="Restore item", tip="Include this selling surplus again", fn=function() Settings().sellingSkip[id]=nil again() end}})
 		end
 		local _, sellingName = ns.SellingTarget()
 		if sellingName then
-			table.insert(rows, {cells={"Selling character", "", sellingName, ""}, action={text="x",tip="Exclude this recipient",fn=function()
+			table.insert(rows, {cells={"Selling character", "", sellingName, ""}, action={text="Skip recipient",tip="Exclude this recipient",fn=function()
 				Skipped()[(sellingName:gsub("%-.*", "")):lower()]=sellingName again()
 			end}})
 		end
@@ -1242,7 +1293,7 @@ local function Rows(mails, again)
 			table.insert(rows, { cells = { DIM .. "Unticked, not mailed:|r", "", "", "" } })
 			for _, o in ipairs(off) do
 				table.insert(rows, { cells = { "", "", DIM .. o.name .. "|r", DIM .. "gets nothing|r" },
-					action = { text = "+", tip = "Mail " .. o.name .. " again.", fn = function() Skipped()[o.k] = nil again() end } })
+					action = { text = "Restore recipient", tip = "Mail " .. o.name .. " again.", fn = function() Skipped()[o.k] = nil again() end } })
 			end
 		end
 	end
@@ -1256,7 +1307,7 @@ local function Rows(mails, again)
 			local off=(Settings().gearVeto or {})[ns.GearCopyKey(st.id,st.bag,st.slot)]
 			local eligible=ns.DE_ITEMS[st.id]~=nil
 			rows[#rows+1]={id=st.id,tip=v.why,cells={ns.ItemCell(st.id),"x"..st.count,v.to or (v.action=="here" and "here" or "kept"),v.why},
-				action=eligible and {text=off and "+" or "x",tip=off and "Tick this gear copy again" or "Untick this gear copy; it stays protected from mail and automatic selling",
+				action=eligible and {text=off and "Restore copy" or "Skip copy",tip=off and "Tick this gear copy again" or "Untick this gear copy; it stays protected from mail and automatic selling",
 				fn=function() ns.GearVeto(st.id,st.bag,st.slot,not off) ns.DoMail() end} or nil}
 		end
 	end
@@ -1321,14 +1372,10 @@ function ns.ShowSellingCharacter()
 		local function button(label, x, y, width, fn)
 			local b=CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
 			b:SetSize(width,24) b:SetPoint("TOPLEFT",x,y) b:SetText(label)
-			b:SetScript("OnClick",function() fn() ns.Changed() ns.ShowSellingCharacter() if ns.UpdateMailPanel then ns.UpdateMailPanel() end end)
+			b:SetScript("OnClick",function() if fn()==false then return end;ns.Changed() ns.ShowSellingCharacter() if ns.UpdateMailPanel then ns.UpdateMailPanel() end end)
 			return b
 		end
-		button("Choose next own character",14,-72,220,function()
-			local chars=ns.Chars() local i=0
-			for n,k in ipairs(chars) do if k==(Settings().selling or {}).key then i=n end end
-			if #chars>0 then ns.SetSellingTarget(chars[i % #chars + 1]) end
-		end)
+		button("Choose own character...",14,-72,220,function() ns.PickSellingCharacter();return false end)
 		button("Clear / disable both",244,-72,180,function() ns.SetSellingTarget(nil) end)
 		w.ah=button("",14,-104,220,function() Settings().selling=Settings().selling or {} Settings().selling.ah=not Settings().selling.ah end)
 		w.vendor=button("",244,-104,220,function() Settings().selling=Settings().selling or {} Settings().selling.vendor=not Settings().selling.vendor end)
@@ -2072,7 +2119,7 @@ function ns.UpdateRequests()
 			local parts = {}
 			for id, q in pairs(miss) do table.insert(parts, q .. " " .. ns.ItemName(id)) end
 			table.sort(parts)
-			row.text:SetText(e.r.name .. " x" .. e.r.qty .. ": |cffa0a0a0" .. (#parts > 0 and ("still missing " .. table.concat(parts, ", ")) or "complete") .. "|r")
+			row.text:SetText(e.r.name .. " x" .. e.r.qty .. " (persistent; " .. ns.AgeText(time()-(e.r.t or time())) .. "): " .. (#parts > 0 and ("missing " .. table.concat(parts, ", ")) or "complete"))
 			row:Show()
 		else row:Hide() end
 	end
@@ -2158,7 +2205,9 @@ function ns.ShowRequests()
 		yl:SetText("Your open requests")
 		qwin.none = qwin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		qwin.none:SetPoint("TOPLEFT", 18, -288)
-		qwin.none:SetText("|cffa0a0a0None. A request goes away by itself once you have the mats.|r")
+		qwin.none:SetWidth(420);qwin.none:SetJustifyH("LEFT")
+		qwin.none:SetText("None. Requests persist until fulfilled or canceled; age is separate from friend snapshot freshness.")
+		local refresh=CreateFrame("Button",nil,qwin,"UIPanelButtonTemplate");refresh:SetSize(140,22);refresh:SetPoint("BOTTOMLEFT",14,12);refresh:SetText("Refresh requests");refresh:SetScript("OnClick",function() ns.SendRequests(true);ns.UpdateRequests() end)
 		qwin.qrows = {}
 		for i = 1, 6 do
 			local r = CreateFrame("Frame", nil, qwin)

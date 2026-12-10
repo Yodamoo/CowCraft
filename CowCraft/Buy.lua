@@ -10,6 +10,7 @@ local GOOD, BAD, DIM, HEAD = "|cff40ff40", "|cffff5050", "|cffa0a0a0", "|cffffd1
 
 local q          -- { list = {{id, qty, cap, price}}, i, state, avail, availCost, unit, total, bought, spent, all }
 local ui
+function ns.BuyRunning() return q~=nil end
 
 local function AH() return C_AuctionHouse end
 local function Cur() return q and q.list[q.i] end
@@ -17,8 +18,8 @@ local function Cur() return q and q.list[q.i] end
 -- Cheapest route: for a missing material this character can make (smelting, bolts, cured hides,
 -- or any recipe it has learned), compare buying it with buying its mats and making it, a few
 -- levels deep (ore -> bar -> bronze). Mats you already own count as free, once.
-local function Producers()
-	return ns.AutoProducers(ns.charKey)
+local function Producers(key)
+	return ns.AutoProducers(key or ns.charKey)
 end
 
 local function UnitCost(id)
@@ -81,10 +82,11 @@ local function MakeVerb(prof) return prof == "Mining" and "smelt" or "make" end
 
 -- rewrites the buy list: each item either stays, or is replaced by the mats to make it
 -- (e.note says what to make and what it saves)
-function ns.CheapestRoutes(order, reserved)
-	local prod = Producers()
+function ns.CheapestRoutes(order, reserved, key)
+	key=key or ns.charKey
+	local prod = Producers(key)
 	local free = {}
-	setmetatable(free, { __index = function(t, k) local n = math.max((ns.Owned(k) or 0) - (reserved and reserved[k] or 0), 0) rawset(t, k, n) return n end })
+	setmetatable(free, { __index = function(t, k) local n = math.max((ns.Owned(k) or 0)+(ns.InMailbox and ns.InMailbox(k,key) or 0) - (reserved and reserved[k] or 0), 0) rawset(t, k, n) return n end })
 	-- what the list itself still needs is not free to use for something else
 	for _, e in ipairs(order) do free[e.id] = 0 end
 	local out, by = {}, {}
@@ -97,7 +99,7 @@ function ns.CheapestRoutes(order, reserved)
 		if prod[e.id] then
 			local unit = UnitCost(e.id)
 			local buyCost = unit and unit * e.qty
-			local pick = ns.makePick[e.id]
+			local pick = key==ns.charKey and ns.makePick[e.id] or nil
 			local cost, buys, vend, made, altCost, altBuys = Route(e.id, e.qty, prod, free, 0, pick)
 			local verb = MakeVerb(prod[e.id].prof)
 			if made[e.id] then
@@ -120,7 +122,7 @@ function ns.CheapestRoutes(order, reserved)
 					local price = ns.Price(bid)
 					local cap = price and math.ceil(price * (ns.db.settings.capPct or 150) / 100) or nil
 					add({ id = bid, qty = n, price = price, cap = cap, prof = e.prof, lead = e.lead, note = note, forId = e.id,
-						mail = ns.InMailbox and ns.InMailbox(bid) or 0,
+						mail = ns.InMailbox and ns.InMailbox(bid,key) or 0,
 						swap = { id = e.id, to = "buy", qty = e.qty, cost = buyCost, mine = cost, verb = verb } })
 				end
 				if not any then
@@ -135,7 +137,7 @@ function ns.CheapestRoutes(order, reserved)
 				add(e)
 			end
 		else
-			e.note = ns.ConversionHint(e.id, ns.charKey) or e.note
+			e.note = ns.ConversionHint(e.id, key) or e.note
 			add(e)
 		end
 	end
@@ -179,12 +181,13 @@ local MAX_STEPS = ns.MAX_STEPS or 10
 -- Distinct professions need distinct quantities; account stock/mail is deducted once.
 -- only: a profession, a set of them, false for all, nil for ns.BuyFocus(). Mats for what you're
 -- leveling (bank Withdraw buttons) come first.
-function ns.AHBuyList(all, only)
-	if only == nil then only = ns.BuyFocus() end
+function ns.ShoppingPlan(key, all, only)
+	key=key or ns.charKey
+	if only == nil and key==ns.charKey then only = ns.BuyFocus() end
 	if only == false then only = nil end
 	if type(only) == "string" then only = { [only] = true } end
-	local lead = ns.BankFocus and ns.BankFocus() or {}
-	local c = ns.db.chars[ns.charKey]
+	local lead = key==ns.charKey and ns.BankFocus and ns.BankFocus() or {}
+	local c = ns.db.chars[key]
 	local by, order = {}, {}
 	for prof in pairs(c and c.profs or {}) do
 		local p = ns.CanonicalProf(prof) or prof
@@ -192,7 +195,7 @@ function ns.AHBuyList(all, only)
 			local pr = c.profs[prof]
 			local capped = pr.max and pr.max < 300 and pr.skill >= pr.max
 			if not capped then
-				local missing, covered = ns.BuyList(ns.charKey, p, all)
+				local missing, covered = ns.BuyList(key, p, all)
 				local function add(it, amount)
 					local e = by[it.id]
 					if not e then
@@ -217,7 +220,7 @@ function ns.AHBuyList(all, only)
 	end
 	for _, e in ipairs(order) do
 		reserved[e.id] = math.max(reserved[e.id] or 0, e.need)
-		e.have, e.mail = ns.Owned(e.id), ns.InMailbox and ns.InMailbox(e.id) or 0
+		e.have, e.mail = ns.Owned(e.id), ns.InMailbox and ns.InMailbox(e.id,key) or 0
 		e.price = e.price or ns.Price(e.id)
 		e.cap = e.cap or (e.price and math.ceil(e.price * (ns.db.settings.capPct or 150) / 100))
 		e.qty = math.max(e.need - e.have - e.mail, 0)
@@ -234,11 +237,14 @@ function ns.AHBuyList(all, only)
 	end)
 
 	ns._routeCovered = nil
-	order = ns.CheapestRoutes(order, reserved)
+	order = ns.CheapestRoutes(order, reserved,key)
 	-- made entirely from mats you already own: shown with what you have
 	for _, it in ipairs(ns._routeCovered or {}) do table.insert(covered, { id = it.id, qty = it.qty, note = it.note }) end
 	ns._routeCovered = nil
 	return order, covered
+end
+function ns.AHBuyList(all, only)
+	return ns.ShoppingPlan(ns.charKey,all,only)
 end
 
 local Update
@@ -348,6 +354,14 @@ end
 local function StartBuy(n)
 	local it = Cur()
 	if not it or not n or n <= 0 then return end
+	if not q.anyway then
+		ns.ScanBags(true)
+		local ok,list=ns.TryPlan("Buy final check",ns.AHBuyList,q.all,q.only)
+		if not ok then return end
+		local allowed=0;for _,e in ipairs(list) do if e.id==it.id then allowed=e.qty break end end
+		Recheck(it);n=math.min(n,it.qty,allowed)
+		if n<=0 then q.state="have" return Update() end
+	end
 	q.buyQty = n
 	q.state = "quote"
 	local ok = pcall(AH().StartCommoditiesPurchase, it.id, n)
@@ -359,6 +373,7 @@ end
 local function OnPrice(unit, total)
 	if not q or q.state ~= "quote" then return end
 	local it = Cur()
+	if type(unit)~="number" or type(total)~="number" or unit<=0 or total<=0 then q.state="fail" return Update() end
 	q.unit, q.total = unit, total
 	q.state = (it.cap and unit > it.cap and not q.force) and "toohigh" or "confirm"
 	Update()
@@ -368,6 +383,18 @@ end
 local function Confirm()
 	local it = Cur()
 	if not it or q.state ~= "confirm" then return end
+	if not q.anyway then
+		ns.ScanBags(true)
+		local ok,list=ns.TryPlan("Buy final check",ns.AHBuyList,q.all,q.only)
+		if not ok then return end
+		local allowed=0;for _,e in ipairs(list) do if e.id==it.id then allowed=e.qty break end end
+		if not Recheck(it) or math.min(it.qty,allowed)<q.buyQty then
+			pcall(AH().CancelCommoditiesPurchase);q.state="have"
+			ns.say("shopping needs changed: quote canceled. Review the shopping list again.")
+			return Update()
+		end
+	end
+	if it.cap and not q.force and (q.unit>it.cap or q.total>it.cap*q.buyQty) then q.state="toohigh" return Update() end
 	q.state = "buying"
 	local ok = pcall(AH().ConfirmCommoditiesPurchase, it.id, q.buyQty)
 	if not ok then q.state = "fail" end
@@ -555,10 +582,10 @@ local function WhyText(it)
 	return t .. "|r"
 end
 
-function ns.StartBuying(all)
+function ns.StartBuying(all, only)
 	if ns.ScanRunning and ns.ScanRunning() then return ns.say("wait for the price scan to finish (or cancel it) first.") end
 	Prune()
-	local ok, list, covered = ns.TryPlan("Buy list", ns.AHBuyList, all)
+	local ok, list, covered = ns.TryPlan("Buy list", ns.AHBuyList, all, only)
 	if not ok then return end
 	-- purchases still in the mailbox that this shopping trip counts as yours (x = they're not there)
 	local mailRows, mailSeen = {}, {}
@@ -594,7 +621,7 @@ function ns.StartBuying(all)
 	local mailAction = #mailRows > 0 and {
 		text = "x",
 		tip = "Not in your mailbox any more (already taken out and used)? Click to stop counting it, and the list is worked out again. Visiting a mailbox also checks this by itself.",
-		fn = function(r) if r.mailId then ns.ForgetMailbox(r.mailId) ns.StartBuying(all) end end,
+		fn = function(r) if r.mailId then ns.ForgetMailbox(r.mailId) ns.StartBuying(all,only) end end,
 	} or nil
 	local mailNote = #mailRows > 0 and "Purchases still in your mailbox are counted as yours, so they aren't bought again. Click x on one if it's not there any more.\n\n" or ""
 	local cols = { { "Item", 170 }, { "Buy", 45, "RIGHT" }, { "Why", 150 }, { "Max each", 80, "RIGHT" }, { "About", 90, "RIGHT" } }
@@ -632,7 +659,7 @@ function ns.StartBuying(all)
 				or ("Buy " .. sw.qty .. " " .. ns.ItemName(sw.id) .. " instead of " .. sw.verb .. "ing it"
 					.. (sw.cost and (": about " .. ns.Coins(sw.cost, 10)) or " (no price for it)")
 					.. (sw.mine and (" vs " .. ns.Coins(sw.mine, 10) .. " for the mats") or "") .. "."),
-			fn = function(r) ns.makePick[r.swap.id] = r.swap.to ns.StartBuying(all) end,
+			fn = function(r) ns.makePick[r.swap.id] = r.swap.to ns.StartBuying(all,only) end,
 		} or nil, cells = {
 			Quality(it.id) .. ns.ItemName(it.id) .. "|r",
 			BAD .. it.qty .. "|r",
@@ -658,7 +685,7 @@ function ns.StartBuying(all)
 		accept = "Start shopping",
 		onAccept = function()
 			for _, it in ipairs(list) do it.haveAt, it.orig = LiveOwned(it.id), it.qty end
-			q = { list = list, i = 0, bought = 0, spent = 0, all = all }
+			q = { list = list, i = 0, bought = 0, spent = 0, all = all, only=only }
 			Advance()
 		end,
 	})
@@ -696,8 +723,8 @@ local function Build(panel)
 	if ui then return end
 	ui = {}
 	ns._BuyUI = ui
-	panel:SetHeight(158 + 150)
-	local top = -158
+	panel:SetHeight(222 + 150)
+	local top = -222
 	local line = panel:CreateTexture(nil, "ARTWORK")
 	line:SetColorTexture(0.5, 0.45, 0.3, 0.6)
 	line:SetSize(280, 1)

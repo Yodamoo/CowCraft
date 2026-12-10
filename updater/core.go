@@ -8,7 +8,6 @@
 package main
 
 import (
-	"archive/zip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,13 +30,13 @@ const (
 var version = "dev" // set at build time: -ldflags "-X main.version=1.0.0"
 
 type config struct {
-	AddOnsDir   string    `json:"addonsDir"`
-	KeepInTray  bool      `json:"keepInTray"`
-	AutoInstall bool      `json:"autoInstall"`
-	StartWithWin bool     `json:"startWithWindows"`
-	CheckHours  int       `json:"checkHours"`
-	LastCheck   time.Time `json:"lastCheck"`
-	TrayHintSeen bool     `json:"trayHintSeen"`
+	AddOnsDir    string    `json:"addonsDir"`
+	KeepInTray   bool      `json:"keepInTray"`
+	AutoInstall  bool      `json:"autoInstall"`
+	StartWithWin bool      `json:"startWithWindows"`
+	CheckHours   int       `json:"checkHours"`
+	LastCheck    time.Time `json:"lastCheck"`
+	TrayHintSeen bool      `json:"trayHintSeen"`
 }
 
 var cfgMu sync.Mutex
@@ -80,15 +79,25 @@ func normalize(p string) (string, bool) {
 	}
 	for _, c := range cands {
 		if strings.EqualFold(filepath.Base(c), "AddOns") && exists(c) && strings.Contains(strings.ToLower(c), "_forever_") {
-			return c, true
+			if valid, err := validateAddons(c); err == nil {
+				return valid, true
+			}
 		}
 	}
 	// a _forever_ folder without Interface\AddOns yet: create it
 	for _, f := range []string{p, filepath.Join(p, "_forever_"), filepath.Join(p, "World of Warcraft", "_forever_")} {
 		if strings.EqualFold(filepath.Base(f), "_forever_") && exists(f) {
+			if noReparse(f) != nil || !exists(filepath.Join(f, "Wow.exe")) {
+				continue
+			}
 			a := filepath.Join(f, "Interface", "AddOns")
+			if noReparse(a) != nil {
+				continue
+			}
 			if os.MkdirAll(a, 0o755) == nil {
-				return a, true
+				if valid, err := validateAddons(a); err == nil {
+					return valid, true
+				}
 			}
 		}
 	}
@@ -183,9 +192,10 @@ type release struct {
 	Name   string `json:"name"`
 	Body   string `json:"body"`
 	Assets []struct {
-		Name string `json:"name"`
-		URL  string `json:"browser_download_url"`
-		Size int64  `json:"size"`
+		Name   string `json:"name"`
+		URL    string `json:"browser_download_url"`
+		Size   int64  `json:"size"`
+		Digest string `json:"digest"`
 	} `json:"assets"`
 }
 
@@ -261,72 +271,6 @@ func download(url string, size int64, cb func(done, total int64)) (string, error
 	return f.Name(), err
 }
 
-// unzip into AddOns\CowCraft.new, check it, then swap it in for the old folder
-func install(zipPath, addons string) (int, error) {
-	zr, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return 0, fmt.Errorf("the download isn't a valid zip: %w", err)
-	}
-	defer zr.Close()
-	staging := filepath.Join(addons, addonName+".new")
-	_ = os.RemoveAll(staging)
-	prefix := addonName + "/"
-	n := 0
-	for _, f := range zr.File {
-		name := strings.ReplaceAll(f.Name, `\`, "/")
-		if !strings.HasPrefix(name, prefix) {
-			continue // only the CowCraft folder, nothing else
-		}
-		rel := strings.TrimPrefix(name, prefix)
-		if rel == "" || strings.Contains(rel, "..") {
-			continue
-		}
-		dst := filepath.Join(staging, filepath.FromSlash(rel))
-		if f.FileInfo().IsDir() {
-			_ = os.MkdirAll(dst, 0o755)
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return 0, err
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return 0, err
-		}
-		out, err := os.Create(dst)
-		if err != nil {
-			rc.Close()
-			return 0, err
-		}
-		_, err = io.Copy(out, rc)
-		rc.Close()
-		out.Close()
-		if err != nil {
-			return 0, err
-		}
-		n++
-	}
-	if !exists(filepath.Join(staging, addonName+".toc")) {
-		_ = os.RemoveAll(staging)
-		return 0, errors.New("the download doesn't contain CowCraft.toc, nothing was changed")
-	}
-	target := filepath.Join(addons, addonName)
-	old := filepath.Join(addons, addonName+".old")
-	_ = os.RemoveAll(old)
-	if exists(target) {
-		if err := os.Rename(target, old); err != nil {
-			_ = os.RemoveAll(staging)
-			return 0, fmt.Errorf("couldn't replace the old CowCraft folder (is a file open?): %w", err)
-		}
-	}
-	if err := os.Rename(staging, target); err != nil {
-		_ = os.Rename(old, target) // put the old one back
-		return 0, err
-	}
-	_ = os.RemoveAll(old)
-	return n, nil
-}
-
 func wowRunning() bool {
 	b, err := quietCmd("tasklist", "/FI", "IMAGENAME eq Wow.exe", "/NH").Output()
 	if err != nil {
@@ -335,15 +279,17 @@ func wowRunning() bool {
 	return strings.Contains(strings.ToLower(string(b)), "wow.exe")
 }
 
-
 // result of one check-and-maybe-install run
 type checkResult struct {
-	Installed string // version installed before
-	Latest    string
-	Notes     string
-	Updated   bool // we installed something
-	Files     int
-	Rel       *release
+	Installed  string // version installed before
+	Latest     string
+	Notes      string
+	Updated    bool // we installed something
+	Files      int
+	Backup     string
+	Activation string
+	Restart    bool
+	Rel        *release
 }
 
 // check GitHub and, when install is true and ours is missing or older, install the latest.
@@ -367,11 +313,21 @@ func checkAndUpdate(addons string, install_ bool, cb func(done, total int64)) (c
 	if err != nil {
 		return res, err
 	}
-	n, err := install(zipPath, addons)
+	assetHash := ""
+	for _, a := range r.Assets {
+		if a.URL == url {
+			assetHash = a.Digest
+		}
+	}
+	if err := verifyDownload(zipPath, size, assetHash); err != nil {
+		return res, err
+	}
+	installed, err := installDetailed(zipPath, addons, res.Latest)
 	if err != nil {
 		return res, err
 	}
-	res.Updated, res.Files = true, n
+	res.Updated, res.Files = true, installed.Files
+	res.Backup, res.Activation, res.Restart = installed.Backup, installed.Activation, installed.Restart
 	return res, nil
 }
 
@@ -381,8 +337,10 @@ func needsUpdate(have, latest string) bool {
 
 // where the saved folder is, or a fresh search
 func resolveAddOns(cfg *config) (string, bool) {
-	if cfg.AddOnsDir != "" && exists(cfg.AddOnsDir) {
-		return cfg.AddOnsDir, true
+	if cfg.AddOnsDir != "" {
+		if validated, err := validateAddons(cfg.AddOnsDir); err == nil {
+			return validated, true
+		}
 	}
 	if a, ok := findAddOns(); ok {
 		cfg.AddOnsDir = a
@@ -411,9 +369,10 @@ func selfUpdate(r *release) (bool, error) {
 	}
 	url := ""
 	var size int64
+	var assetHash string
 	for _, a := range r.Assets {
 		if strings.EqualFold(a.Name, updaterAsset) {
-			url, size = a.URL, a.Size
+			url, size, assetHash = a.URL, a.Size, a.Digest
 		}
 	}
 	if url == "" {
@@ -431,6 +390,9 @@ func selfUpdate(r *release) (bool, error) {
 		defer os.Remove(tmp)
 	}
 	if err != nil {
+		return false, err
+	}
+	if err := verifyDownload(tmp, size, assetHash); err != nil {
 		return false, err
 	}
 	if st, err := os.Stat(tmp); err != nil || st.Size() < 1<<20 {

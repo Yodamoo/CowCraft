@@ -15,7 +15,7 @@ python tools/test/run.py
 
 The importer calls QuestieDB's own `tools/export/inline.lua` static merger with authored corrections enabled. This folds in the maintained Forever base, inherited corrections, generated base, traces and authored static corrections. It never reads installed addons or saved variables. `quest_overrides.json` holds reviewed Forever reward relations and trainer unlock groups that cannot be inferred from item rewards, with the source URLs. Exact quest-name lookups require the reviewed match count, including separate faction versions where listed. A changed count stops refresh for review. Both the snapshot and generated Lua should be reviewed together when refreshing. The importer runs the external checkout's Lua tooling; review that checkout before using it.
 
-The original generator for the first part of `RecipeSources.lua` (`gen/genlua.py`) is not included in this repository. Existing `RecipeSources.lua` and `GuideData.lua` are therefore kept byte-for-byte intact. The new companion data has its own reproducible pipeline; no generated files were patched by hand.
+The original upstream scraping pipeline for the legacy data is not recovered. Restored `genlua.py` / `matsrc.py` entry points reproduce an explicitly pinned historical baseline; see [LEGACY-SOURCES.md](LEGACY-SOURCES.md) for its provenance, exact checks and reviewed import pipeline. This does not make legacy facts freshly verified. Quest companion data retains its separate source-backed pipeline.
 
 ## Provenance and limits
 

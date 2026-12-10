@@ -420,7 +420,7 @@ func (a *app) check(doInstall, loud bool) {
 	a.save()
 	if err != nil {
 		a.ui(func() {
-			_ = a.status.SetText("Couldn't check: " + err.Error() + ". Nothing was changed.")
+			_ = a.status.SetText("Stopped: " + err.Error() + ". Review any retained backup path shown above.")
 			_ = a.btn.SetText("Try again")
 		})
 		return
@@ -435,19 +435,11 @@ func (a *app) check(doInstall, loud bool) {
 		case res.Updated:
 			a.bar.SetValue(100)
 			msg := "Done: CowCraft " + res.Latest + " is installed. "
-			if wowRunning() {
-				if res.Installed == "" {
-					msg += "Restart WoW to load it, then type /cc."
-				} else {
-					msg += "Type /reload in game to load it."
-				}
-			} else {
-				msg += "Start WoW and type /cc."
-			}
+			msg += res.Activation + " Backup: " + res.Backup
 			_ = a.status.SetText(msg)
 			_ = a.btn.SetText("Check for updates")
 			if !loud || !a.mw.Visible() {
-				a.ni.ShowInfo("CowCraft updated to "+res.Latest, "Type /reload in game to load it.")
+				a.ni.ShowInfo("CowCraft updated to "+res.Latest, res.Activation)
 			}
 		case needsUpdate(have, res.Latest):
 			verb := "Update"
@@ -540,4 +532,3 @@ func openURL(u string) {
 	p, _ := windows.UTF16PtrFromString(u)
 	win.ShellExecute(0, verb, p, nil, nil, win.SW_SHOWNORMAL)
 }
-

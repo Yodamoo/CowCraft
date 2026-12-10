@@ -14,6 +14,7 @@ local DUR_HOURS = { 2, 8, 24 } -- Forever auction durations
 
 local p          -- posting queue: { list = {{id, qty}}, i, state, price, low, floor, posted, value }
 local ui
+function ns.PostRunning() return p~=nil end
 
 local function AH() return C_AuctionHouse end
 local function Cur() return p and p.list[p.i] end
@@ -131,7 +132,7 @@ function ns.PostList(extra, raw, mailState)
 			end
 		end
 	end
-	local budget=(S().selling or {}).ah==true and ns.SellingDestinationBudget(extra,mailState)
+	local budget=ns.DispositionBudget(extra,mailState)
 	if budget then
 		for i=#list,1,-1 do
 			local e=list[i] e.qty=math.min(e.qty,budget[e.id] or 0)
@@ -420,35 +421,58 @@ end
 
 local function ReadMail()
 	if not GetInboxNumItems then return end
-	ns.db.mailSeen = ns.db.mailSeen or {}
-	local seen = ns.db.mailSeen
+	-- No stable inbox message ID is exposed here. Reconcile multiplicities of
+	-- matching invoices and absolute expiration cohorts, retaining high-water
+	-- counts after removal so rereads/reordering cannot manufacture sales.
+	ns.db.invoiceReceipts=ns.db.invoiceReceipts or {}
+	local seen=ns.db.invoiceReceipts
 	local now = time()
-	for k, exp in pairs(seen) do if exp < now - 86400 then seen[k] = nil end end
+	for k,rows in pairs(seen) do for i=#rows,1,-1 do if rows[i].expires<now-86400 then table.remove(rows,i) end end;if #rows==0 then seen[k]=nil end end
+	local groups={}
 	local expiredPrefix = AUCTION_EXPIRED_MAIL_SUBJECT and AUCTION_EXPIRED_MAIL_SUBJECT:gsub("%%s", ""):gsub("[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0")
 	for i = 1, (GetInboxNumItems() or 0) do
 		local _, _, sender, subject, money, _, daysLeft = GetInboxHeaderInfo(i)
 		if subject and daysLeft then
 			local exp = now + math.floor(daysLeft * 86400)
-			local key = ns.charKey .. "|" .. subject .. "|" .. (money or 0) .. "|" .. math.floor(exp / 3600)
-			if not seen[key] then
 				local invoiceType, itemName, _, bid, buyout, _, _, _, _, _, count = GetInboxInvoiceInfo(i)
+				local id,n,kind,unit
 				if invoiceType == "seller" then
-					local id = IdForName(itemName)
-					local n = count or 1
+					id = IdForName(itemName)
+					n = count or 1
 					local total = (buyout and buyout > 0) and buyout or (bid or 0)
-					Note(id, "sold", n, math.floor(total / math.max(n, 1)))
-					seen[key] = exp
+					kind,unit="sold",math.floor(total/math.max(n,1))
 				elseif expiredPrefix and subject:find("^" .. expiredPrefix) then
-					local id, n
 					if GetInboxItem then
 						local _, iid, _, cnt = GetInboxItem(i, 1)
 						id, n = iid, cnt
 					end
 					id = id or IdForName(subject:gsub("^" .. expiredPrefix, ""))
-					Note(id, "expired", n or 1)
-					seen[key] = exp
+					kind,n="expired",n or 1
 				end
+				if id and kind then
+					local key=table.concat({ns.charKey,kind,id,n,unit or 0,subject,money or 0},"|")
+					groups[key]=groups[key] or {}
+					local group
+					for _,g in ipairs(groups[key]) do if math.abs(g.expires-exp)<=180 then group=g break end end
+					if not group then group={expires=exp,count=0,id=id,n=n,kind=kind,unit=unit,subject=subject,money=money or 0};groups[key][#groups[key]+1]=group end
+					group.count=group.count+1
+				end
+		end
+	end
+	for key,groupsForKey in pairs(groups) do
+		seen[key]=seen[key] or {}
+		for _,g in ipairs(groupsForKey) do
+			local old
+			for _,r in ipairs(seen[key]) do if math.abs(r.expires-g.expires)<=180 then old=r break end end
+			if not old then
+				local legacy=0
+				for hour=math.floor(g.expires/3600)-1,math.floor(g.expires/3600)+1 do
+					if (ns.db.mailSeen or {})[ns.charKey.."|"..g.subject.."|"..g.money.."|"..hour] then legacy=1 end
+				end
+				old={expires=g.expires,count=legacy};seen[key][#seen[key]+1]=old
 			end
+			for i=old.count+1,g.count do Note(g.id,g.kind,g.n,g.unit) end
+			old.count=math.max(old.count,g.count)
 		end
 	end
 	if ns.ClearPrices then ns.ClearPrices() end
@@ -478,8 +502,8 @@ local function Build(panel)
 	if ui then return end
 	ui = {}
 	ns._PostUI = ui
-	panel:SetHeight(158 + 150 + 128)
-	local top = -308
+	panel:SetHeight(222 + 150 + 128)
+	local top = -372
 	local line = panel:CreateTexture(nil, "ARTWORK")
 	line:SetColorTexture(0.5, 0.45, 0.3, 0.6)
 	line:SetSize(280, 1)

@@ -150,13 +150,15 @@ SlashCmdList.COWCRAFT("selling")
 assert(CowCraftSellingCharacter and CowCraftSellingCharacter:IsShown())
 local choose,ah,vendor,clearButton
 for _,f in ipairs(FRAMES) do
- if f._text=="Choose next own character" then choose=f end
+ if f._text=="Choose own character..." then choose=f end
  if f._text=="Auction-sale items: OFF" then ah=f end
  if f._text=="Vendor-sale items: OFF" then vendor=f end
  if f._text=="Clear / disable both" then clearButton=f end
 end
 assert(choose and ah and vendor and clearButton)
-choose._OnClick() assert(ns.db.settings.selling.key and not ns.db.settings.selling.ah)
+local pickerDialog;local oldDialog=ns.Dialog;ns.Dialog=function(d) pickerDialog=d end
+choose._OnClick();assert(pickerDialog and #pickerDialog.rows>0);pickerDialog.rows[1].action.fn();ns.Dialog=oldDialog
+assert(ns.db.settings.selling.key and not ns.db.settings.selling.ah)
 ah._OnClick() assert(ns.db.settings.selling.ah and not ns.db.settings.selling.vendor)
 vendor._OnClick() assert(ns.db.settings.selling.vendor)
 clearButton._OnClick() assert(not ns.SellingTarget() and not ns.db.settings.selling.ah and not ns.db.settings.selling.vendor)
@@ -195,7 +197,7 @@ ns.DoMail() assert(dialog and dialog.accept=="Send all" and sendCount==0,"sellin
 local itemRow for _,r in ipairs(dialog.rows) do if r.id==A then itemRow=r end end
 assert(itemRow.action) itemRow.action.fn()
 assert(ns.db.settings.sellingSkip[A] and mailQty("Bank Seller",A)==0 and quantity(ns.PostList(),A)==0)
-for _,r in ipairs(dialog.rows) do if r.id==A and r.action.text=="+" then r.action.fn() break end end
+for _,r in ipairs(dialog.rows) do if r.id==A and r.action and r.action.text=="Restore item" then r.action.fn() break end end
 assert(not ns.db.settings.sellingSkip[A])
 -- Recipient exclusion independently works and remains reversible.
 for _,r in ipairs(dialog.rows) do if r.cells[1]=="Selling character" then r.action.fn() break end end

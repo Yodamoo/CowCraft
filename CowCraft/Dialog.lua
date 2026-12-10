@@ -82,6 +82,10 @@ function ns.Dialog(t)
 	local hasAct = t.rowAction
 	for _, r in ipairs(t.rows or {}) do if r.action then hasAct = true break end end
 	local AW = hasAct and 26 or 0
+	if hasAct then
+		AW=math.max(AW,t.rowAction and #(t.rowAction.text or "x")*7+14 or 0)
+		for _,r in ipairs(t.rows or {}) do if r.action then AW=math.max(AW,#(r.action.text or "x")*7+14) end end
+	end
 	W = W + AW
 	local width = W + 60
 	dlg:SetWidth(width)
@@ -125,9 +129,8 @@ function ns.Dialog(t)
 			row.cells = {}
 			row:EnableMouse(true)
 			row:SetScript("OnEnter", function(self)
-				if not self.id then return end
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:SetItemByID(self.id)
+				if self.id then GameTooltip:SetItemByID(self.id) else GameTooltip:SetText("Details") end
 				if self.tip then GameTooltip:AddLine(self.tip,1,.82,.5,true) end
 				GameTooltip:Show()
 			end)
@@ -138,7 +141,7 @@ function ns.Dialog(t)
 		row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
 		row:SetWidth(W)
 		row.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.04 or 0)
-		row.id, row.tip = r.id, r.tip
+		row.id, row.tip = r.id, r.tip or table.concat(r.cells or {},"\n")
 		row.icon:SetTexture(r.id and ns.ItemIcon(r.id) or nil)
 		local cx = 0
 		for j, c in ipairs(t.cols) do
@@ -164,6 +167,7 @@ function ns.Dialog(t)
 				row.act:SetScript("OnLeave", function() GameTooltip:Hide() end)
 			end
 			row.act:SetText(act.text or "x")
+			row.act:SetWidth(AW-4)
 			row.act:SetScript("OnClick", function() act.fn(r) end)
 			row.act:SetScript("OnEnter", function(self)
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")

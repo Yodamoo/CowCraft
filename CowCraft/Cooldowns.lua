@@ -157,8 +157,8 @@ local function Alarm(list, test)
 	if not banner then BuildBanner() end
 	local names = {}
 	for _, x in ipairs(list) do table.insert(names, x.e.name) end
-	banner.text:SetText(table.concat(names, ", ") .. "\n|cffa0a0a0Open Alchemy and do it before you forget!|r")
-	banner.title:SetText(test and "|cffffd100TEST: TRANSMUTE READY!|r" or "|cffffd100TRANSMUTE READY!|r")
+	banner.text:SetText(table.concat(names, ", ") .. "\n|cffa0a0a0Open the matching profession to use this cooldown.|r")
+	banner.title:SetText(test and "|cffffd100TEST: PROFESSION COOLDOWN READY!|r" or "|cffffd100PROFESSION COOLDOWN READY!|r")
 	banner.snooze:SetText("Snooze " .. settings().snooze .. "m")
 	banner:Show()
 	banner.pulse:Play()

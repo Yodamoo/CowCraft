@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.71
+
+- Add an optional own-account selling / bank character, unconfigured and disabled by default. Set it up on Sell / AH, mailbox Recipients, or `/cc selling`; choose a known own character by full identity and enable auction-sale and vendor-sale surplus separately. Clear disables both.
+- Route only existing conservatively sellable surplus, including eligible finished products, after crafting and other needs. Reserve exact quantities from source AH/vendor actions and TSM export. Destination sale actions recognize account-recorded products without self-mail; uncertain gear and disenchant items remain protected.
+- Selling mail always previews, with independent item and recipient exclusions. Recheck destination, settings, needs, protections and actual attachments before sending; partial stacks require a free slot. Successful own-character mail fulfils demand once, allowing the remaining surplus to follow safely.
+- Bank Deposit, Withdraw/Clear out, bag reasons, tooltips and Sell / AH share the reservation. Deposit all retains its explicit bank-materials behavior. Source AH/vendor queues recheck their current sale plan at the action.
+
+Cross-checked: 19 Lua 5.1 mocked regression scripts, including default/invalid/self/full-name targets, independent categories, partial AH/vendor quantities, bank-input immutability, both-route own demand, friend/typed priority, crafting/holds/tools/drinks/binding/unknown/BoE protections, eligible product sale at the destination, real setup/preview clicks and attachment/send guards, no-space behavior, successful own mail followed by surplus, and planner-error cleanup. Mutation gate rejects injected regressions. No in-game testing. Updating from 1.0.70 needs `/reload` only: existing runtime files and unchanged TOC Lua load list.
+
 ## 1.0.70
 
 - Save the Guide route independently for every profession on every character. Easiest is now the default for every unset choice, including existing characters; the former character-wide choice is retired. Tried & Tested remains an optional saved profession choice, and professions without an Easiest guide use their available guide.

@@ -116,9 +116,10 @@ end
 
 function ns.TSMSellString()
 	local a = ns.Analyze()
+	local selling = ns.SellingReserve()
 	local ids, partial = {}, {}
 	for _, s in ipairs(a.surplus) do
-		if s.kind == "ah" or s.kind == "noprice" or s.kind == "vendor_or_ah" then
+		if not selling[s.id] and (s.kind == "ah" or s.kind == "noprice" or s.kind == "vendor_or_ah") then
 			if s.partial then table.insert(partial, ns.ItemName(s.id) .. " (" .. s.count .. " spare)")
 			else table.insert(ids, "i:" .. s.id) end
 		end

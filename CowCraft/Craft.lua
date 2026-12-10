@@ -896,7 +896,12 @@ function ns.SellSpareToVendor()
 				return
 			end
 			local id, count = ns.SlotItem(st.bag, st.slot)
-			if id == st.id and count == st.count then C_Container.UseContainerItem(st.bag, st.slot) end
+			ns.cache=nil
+			local ok, current=ns.TryPlan("Vendor list",ns.VendorSellList)
+			if not ok then selling=nil return end
+			local allowed=false
+			for _,e in ipairs(current) do if e.id==st.id and e.bag==st.bag and e.slot==st.slot and e.count==count then allowed=true break end end
+			if allowed and id == st.id and count == st.count then C_Container.UseContainerItem(st.bag, st.slot) end
 			C_Timer.After(0.25, step)
 		end
 		step()

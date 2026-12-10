@@ -70,7 +70,7 @@ local function Bound(id)
 end
 
 -- extra: bank stacks to count as if they were in your bags (Clear out asks "would Post sell this?")
-function ns.PostList(extra)
+function ns.PostList(extra, raw, mailState)
 	local a = ns.Analyze()
 	local bags = BagStacks()
 	for _, st in ipairs(extra or {}) do
@@ -114,7 +114,7 @@ function ns.PostList(extra)
 	-- the sell plan (Mail.lua ns.SellPlan): mats nobody of yours or your friends gets, and lockboxes,
 	-- recipes, Waylaid Crates and mage scrolls nobody you know can use; the AH when it pays more
 	if ns.SellPlan then
-		for id, e in pairs(ns.SellPlan(extra)) do
+		for id, e in pairs(ns.SellPlan(extra, true, mailState)) do
 			if ns.SellWhere(id) == "ah" then add(id, e.n, e.why or "nobody needs it") end
 		end
 	end
@@ -122,14 +122,28 @@ function ns.PostList(extra)
 	local need = ns.NeedNow and ns.NeedNow() or {}
 	local skill = ns.SkillNeed and ns.SkillNeed() or {}
 	local craft = ns.CraftNeed and ns.CraftNeed(a) or {}
-	local me = ns.db.chars[ns.charKey]
-	for _, r in pairs(me and me.recipes or {}) do
+	for _, r in pairs(ns.SellingRecipes("ah")) do
 		for _, rec in pairs(r.list or {}) do
 			local id = rec.out
 			if id and bags[id] and not a.need[id] and not need[id] and not skill[id] and not craft[id] and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id])
 				and not (ns.Strikes and ns.Strikes(id) >= (ns.STRIKES or 2)) then   -- non-gear products retain their expiration rule
 				add(id, bags[id].n, "made")
 			end
+		end
+	end
+	local budget=(S().selling or {}).ah==true and ns.SellingDestinationBudget(extra,mailState)
+	if budget then
+		for i=#list,1,-1 do
+			local e=list[i] e.qty=math.min(e.qty,budget[e.id] or 0)
+			if e.qty<=0 then table.remove(list,i) end
+		end
+	end
+	if not raw then
+		local reserved = ns.SellingReserve(extra)
+		for i = #list, 1, -1 do
+			local e = list[i]
+			e.qty = e.qty - (reserved[e.id] and reserved[e.id].n or 0)
+			if e.qty <= 0 then table.remove(list, i) end
 		end
 	end
 	return list, bags
@@ -255,6 +269,11 @@ local function Duration() return S().postDuration or 3 end
 local function DoPost()
 	local it = Cur()
 	if not it or not p.price then return end
+	ns.cache=nil
+	local ok, current = ns.TryPlan("Post list", ns.PostList)
+	if not ok then return end
+	local allowed=0 for _,e in ipairs(current) do if e.id==it.id then allowed=e.qty break end end
+	if allowed<=0 then ns.say("sale plan changed: review the sell list again.") return Advance() end
 	local bags = BagStacks()
 	local st = bags[it.id]
 	if not st or st.n <= 0 then
@@ -266,7 +285,7 @@ local function DoPost()
 	local A = AH()
 	local status = A.GetItemCommodityStatus and A.GetItemCommodityStatus(loc)
 	local isItem = Enum and Enum.ItemCommodityStatus and status == Enum.ItemCommodityStatus.Item
-	local qty = math.min(it.qty, st.n)
+	local qty = math.min(it.qty, st.n, allowed)
 	if isItem then qty = 1 end
 	p.postQty = qty
 	p.state = "posting"

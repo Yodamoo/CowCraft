@@ -699,21 +699,24 @@ end
 
 -- extra: more stacks to plan as if they were in your bags (bank Clear out asks "would Mail mats
 -- send this?" with the bank stacks it's about to withdraw)
-function ns.PlanMail(extra)
+local function BasePlanMail(extra)
 	ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = {}, {}, {}
 	local me = ns.charKey
 	local c = ns.db.chars[me]
 	if not c then return {} end
 	ns.ScanBags(true)   -- quiet: the bank panel's refresh runs this planner
 	local stacks = ns.Stacks(ns.BagList())
-	for _, st in ipairs(extra or {}) do table.insert(stacks, st) end
+	for _, st in ipairs(extra or {}) do
+		local copy={} for k,v in pairs(st) do copy[k]=v end
+		table.insert(stacks, copy)
+	end
 	local vendorMats, gear = {}, {}
 	local hold = Settings().hold or {}
 	-- what's in your bags that may go (materials only; never tools, your drinks, held or bound items)
 	local avail, slots, special = {}, {}, {}
 	for _, st in ipairs(stacks) do
 		local id = st.id
-		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
+		local info = st.bag and C_Container.GetContainerItemInfo(st.bag, st.slot)
 		-- vendor-bought mats (thread, vials, flux, ...) are never mailed: everyone buys their own
 		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.MageScroll(id, st.bag, st.slot) or ns.LockboxSkill(id, st.bag, st.slot) or ns.RecipeInfo(id))
 		if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and not hold[id] then vendorMats[id] = (vendorMats[id] or 0) + st.count end
@@ -985,6 +988,37 @@ function ns.PlanMail(extra)
 	return mails
 end
 
+function ns.PlanMail(extra, baseOnly)
+	local mails = BasePlanMail(extra)
+	if baseOnly then return mails end
+	local reserved = ns.SellingReserve(extra, mails)
+	local key, to = ns.SellingTarget()
+	if not key or ns.MailSkipped(to) then return mails end
+	local used = {}
+	for _, m in ipairs(mails) do for _, it in ipairs(m.items) do
+		local pos = it.bag .. ":" .. it.slot
+		used[pos] = (used[pos] or 0) + it.count
+	end end
+	local stacks = ns.Stacks(ns.BagList())
+	for _, st in ipairs(extra or {}) do stacks[#stacks+1] = st end
+	local cur
+	for _, st in ipairs(stacks) do
+		local e = reserved[st.id]
+		local left = st.count - (used[st.bag .. ":" .. st.slot] or 0)
+		if e and e.n > 0 and left > 0 and ns.SellingMailable(st) and not (Settings().sellingSkip or {})[st.id] then
+			local n = math.min(e.n, left)
+			if not cur or #cur.items >= MAX_ATTACH then
+				cur = {to=to, key=key, selling=true, items={}}
+				mails[#mails+1] = cur
+			end
+			cur.items[#cur.items+1] = {id=st.id, count=n, bag=st.bag, slot=st.slot, split=n < st.count,
+				selling=e.category, why="surplus for your selling character (" .. e.category .. ")"}
+			e.n = e.n - n
+		end
+	end
+	return mails
+end
+
 -- ---------------------------------------------------------------------------
 -- Sending: one click starts it, each mail goes after the last one succeeded
 -- ---------------------------------------------------------------------------
@@ -1027,9 +1061,11 @@ local function Attach(m, idx, done)
 		if CursorHasItem and CursorHasItem() then ClearCursor() end
 		Attach(m, idx + 1, done)
 	end
-	if it.split and (count or 0) > it.count then
+	if it.selling and (count or 0) < it.count then return Stop("mailing stopped: selling quantity changed; review again.") end
+	if (it.split or it.selling) and (count or 0) > it.count then
 		local fb, fs = FreeSlot()
 		if not fb then
+			if it.selling then return Stop("mailing stopped: a free bag slot is needed to split selling surplus safely.") end
 			-- no room to split: send it whole to your own character, skip it for a friend
 			if m.key then return place(it.bag, it.slot) end
 			return Attach(m, idx + 1, done)
@@ -1057,6 +1093,20 @@ SendNext = function()
 	end
 	if not MailOpen() then return Stop("mailing stopped: the mailbox closed.") end
 	if InCombatLockdown() then return Stop("mailing stopped: combat.") end
+	if m.selling then
+		ns.cache=nil
+		local ok,reserve = ns.TryPlan("Selling surplus", ns.SellingReserve, nil, nil, run.delivered)
+		if not ok then return Stop("mailing stopped: selling surplus could not be checked.") end
+		local requested = {}
+		local key, to = ns.SellingTarget()
+		for _, it in ipairs(m.items) do
+			requested[it.id] = (requested[it.id] or 0) + it.count
+			if key ~= m.key or to ~= m.to or ns.MailSkipped(to) or (Settings().sellingSkip or {})[it.id]
+				or not ns.SellingMailable(it) or requested[it.id] > (reserve[it.id] and reserve[it.id].n or 0) then
+				return Stop("mailing stopped: selling surplus changed; review the preview again.")
+			end
+		end
+	end
 	if ClearSendMail then ClearSendMail() end
 	if MailFrameTab_OnClick then pcall(MailFrameTab_OnClick, nil, 2) end
 	run.state = "attach"
@@ -1088,7 +1138,40 @@ end
 -- on a click of yours for each mail), the button turns into "Send next" for the rest.
 function ns.SendPrepared()
 	if not run or not run.cur then return end
+	if run.cur.selling then
+		local extra, want = {}, {}
+		for i,it in ipairs(run.cur.items) do
+			local _, id, _, count = GetSendMailItem(i)
+			if id ~= it.id or count ~= it.count then
+				if ClearSendMail then ClearSendMail() end
+				return Stop("mailing stopped: selling attachments changed; review again.")
+			end
+			extra[#extra+1]={id=id,count=count,prepared=true}
+			want[id]=(want[id] or 0)+count
+		end
+		ns.cache=nil
+		local ok,reserve=ns.TryPlan("Selling surplus",ns.SellingReserve,extra,nil,run.delivered)
+		if not ok then
+			if ClearSendMail then ClearSendMail() end
+			return Stop("mailing stopped: selling surplus could not be checked.")
+		end
+		for id,n in pairs(want) do
+			if not reserve[id] or reserve[id].n<n then
+				if ClearSendMail then ClearSendMail() end
+				return Stop("mailing stopped: surplus needs changed; review again.")
+			end
+		end
+	end
 	for _, it in ipairs(run.cur.items) do
+		if it.selling then
+			local key, to = ns.SellingTarget()
+			if key ~= run.cur.key or to ~= run.cur.to or ns.MailSkipped(to)
+				or (Settings().selling or {})[it.selling] ~= true or (Settings().sellingSkip or {})[it.id]
+				or (Settings().hold or {})[it.id] then
+				if ClearSendMail then ClearSendMail() end
+				return Stop("mailing stopped: selling character settings changed.")
+			end
+		end
 		local verdict=it.gear and ns.DisenchantVerdict(it.id)
 		if it.gear and (not verdict or verdict.action~="mail" or verdict.to~=run.cur.to
 			or (ns.db.settings.hold or {})[it.id]~=nil or (ns.db.settings.gearVeto or {})[it.copyKey]) then
@@ -1113,7 +1196,7 @@ end
 
 local function Start(mails)
 	if run then return end
-	run = { mails = mails, i = 0, sent = 0 }
+	run = { mails = mails, i = 0, sent = 0, delivered = {} }
 	SendNext()
 	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
 end
@@ -1124,7 +1207,7 @@ local function Rows(mails, again)
 		for _, it in ipairs(m.items) do
 			if not it.gear then
 			local k = m.to .. "|" .. it.id
-			if not per[k] then per[k] = { to = m.to, id = it.id, n = 0, why = it.why } table.insert(order, k) end
+			if not per[k] then per[k] = { to = m.to, id = it.id, n = 0, why = it.why, selling=it.selling } table.insert(order, k) end
 			per[k].n = per[k].n + it.count
 			end
 		end
@@ -1132,11 +1215,26 @@ local function Rows(mails, again)
 	for _, k in ipairs(order) do
 		local e = per[k]
 		table.insert(rows, { id = e.id, cells = { ns.ItemCell(e.id), "x" .. e.n, e.to, DIM .. (e.why or "") .. "|r" },
-			action = again and { text = "x", tip = "Don't mail " .. e.to .. " anything (also next time) until you tick them back with +. What they would get goes to the next one who needs it, or stays with you.",
-				fn = function() Skipped()[(e.to:gsub("%-.*", "")):lower()] = e.to again() end } or nil })
+			action = again and { text = "x", tip = e.selling and "Exclude this selling item until restored with +. It stays reserved from automatic sales."
+				or ("Don't mail " .. e.to .. " anything (also next time) until you tick them back with +. What they would get goes to the next one who needs it, or stays with you."),
+				fn = function()
+					if e.selling then Settings().sellingSkip = Settings().sellingSkip or {} Settings().sellingSkip[e.id] = true
+					else Skipped()[(e.to:gsub("%-.*", "")):lower()] = e.to end
+					again()
+				end } or nil })
 	end
 	-- unticked people, with + to mail them again
 	if again then
+		for id in pairs(Settings().sellingSkip or {}) do
+			table.insert(rows, {id=id, cells={ns.ItemCell(id), "", "selling character", "unticked; kept here"},
+				action={text="+", tip="Include this selling surplus again", fn=function() Settings().sellingSkip[id]=nil again() end}})
+		end
+		local _, sellingName = ns.SellingTarget()
+		if sellingName then
+			table.insert(rows, {cells={"Selling character", "", sellingName, ""}, action={text="x",tip="Exclude this recipient",fn=function()
+				Skipped()[(sellingName:gsub("%-.*", "")):lower()]=sellingName again()
+			end}})
+		end
 		local off = {}
 		for k, name in pairs(Skipped()) do table.insert(off, { k = k, name = name }) end
 		table.sort(off, function(x, y) return x.k < y.k end)
@@ -1171,11 +1269,12 @@ function ns.DoMail()
 	local ok, mails = ns.TryPlan("Mail plan", ns.PlanMail)
 	if not ok then return end
 	local hasGear=false
+	for _, m in ipairs(mails) do if m.selling then hasGear=true end end -- surplus always uses the preview too
 	for _, st in ipairs(ns.Stacks(ns.BagList())) do
 		local info=C_Container.GetContainerItemInfo(st.bag,st.slot)
 		if info and not info.isBound and ns.DisenchantVerdict(st.id,st.bag,st.slot) then hasGear=true break end
 	end
-	if #mails == 0 and not hasGear and not next(Skipped()) then return Say("nothing to mail: nobody needs the mats in your bags for leveling (the rest stays with you to sell).") end
+	if #mails == 0 and not hasGear and not next(Skipped()) and not next(Settings().sellingSkip or {}) then return Say("nothing to mail: nobody needs the mats in your bags for leveling (the rest stays with you to sell).") end
 	local attach = 0
 	for _, m in ipairs(mails) do attach = attach + #m.items end
 	local postage = attach * 30
@@ -1195,7 +1294,7 @@ function ns.DoMail()
 		cols = { { "Item", 170 }, { "Amount", 55, "RIGHT" }, { "To", 100 }, { "Why", 170 } },
 		rows = Rows(mails, ns.DoMail),
 		info = #mails == 0 or nil,
-		note = "Gear always needs this preview. Your own capable enchanter comes first, regardless of price or AH failures. x on a gear row unticks that copy; + restores it. Unknown eligibility or friend material/current-need data stays safe. Other rows still untick the recipient. Hover for the full reason.",
+		note = "Gear and selling surplus always preview. x on gear unticks that copy; x on selling surplus excludes that item. The Selling character row excludes its recipient. Other rows untick their recipient. + restores exclusions. Own needs and disenchant protections come first. Hover for the full reason.",
 		accept = #mails > 0 and "Send all" or "OK",
 		onAccept = function() if #mails > 0 then Clicked(function() Start(mails) end) end end,
 	})
@@ -1205,6 +1304,44 @@ end
 -- Recipients window: one line per profession
 -- ---------------------------------------------------------------------------
 local rwin
+local sellingWindow
+function ns.ShowSellingCharacter()
+	if not sellingWindow then
+		local w = CreateFrame("Frame", "CowCraftSellingCharacter", UIParent, "BackdropTemplate")
+		sellingWindow = w
+		w:SetSize(600, 210) w:SetPoint("CENTER") w:SetFrameStrata("DIALOG")
+		w:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background", edgeFile="Interface\\Tooltips\\UI-Tooltip-Border", tile=true, tileSize=16, edgeSize=14})
+		w:SetBackdropColor(0.05, 0.05, 0.08, 0.98)
+		tinsert(UISpecialFrames, "CowCraftSellingCharacter")
+		local close = CreateFrame("Button", nil, w, "UIPanelCloseButton") close:SetPoint("TOPRIGHT", -2, -2)
+		local title = w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		title:SetPoint("TOPLEFT", 14, -12) title:SetText("Optional selling / bank character (this account only)")
+		w.status = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		w.status:SetPoint("TOPLEFT", 14, -38) w.status:SetWidth(570) w.status:SetJustifyH("LEFT")
+		local function button(label, x, y, width, fn)
+			local b=CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
+			b:SetSize(width,24) b:SetPoint("TOPLEFT",x,y) b:SetText(label)
+			b:SetScript("OnClick",function() fn() ns.Changed() ns.ShowSellingCharacter() if ns.UpdateMailPanel then ns.UpdateMailPanel() end end)
+			return b
+		end
+		button("Choose next own character",14,-72,220,function()
+			local chars=ns.Chars() local i=0
+			for n,k in ipairs(chars) do if k==(Settings().selling or {}).key then i=n end end
+			if #chars>0 then ns.SetSellingTarget(chars[i % #chars + 1]) end
+		end)
+		button("Clear / disable both",244,-72,180,function() ns.SetSellingTarget(nil) end)
+		w.ah=button("",14,-104,220,function() Settings().selling=Settings().selling or {} Settings().selling.ah=not Settings().selling.ah end)
+		w.vendor=button("",244,-104,220,function() Settings().selling=Settings().selling or {} Settings().selling.vendor=not Settings().selling.vendor end)
+		local help=w:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+		help:SetPoint("TOPLEFT",14,-140) help:SetWidth(570) help:SetJustifyH("LEFT")
+		help:SetText("Log in an own character once to make it available here. Choose until its full identity appears, then enable either sale category. Only existing sale surplus goes there, after crafting and other needs. At a mailbox, click Mail mats and review; x excludes an item or recipient. Nothing sends automatically. Disabled categories keep normal behavior.")
+	end
+	local key,to=ns.SellingTarget() local s=Settings().selling or {}
+	sellingWindow.status:SetText(key and (to .. " [" .. key .. "]" .. (key==ns.charKey and " - selling here; never mails to itself" or " - surplus destination")) or "Unconfigured / invalid character: normal behavior; no selling mail")
+	sellingWindow.ah:SetText("Auction-sale items: " .. (s.ah==true and "ON" or "OFF"))
+	sellingWindow.vendor:SetText("Vendor-sale items: " .. (s.vendor==true and "ON" or "OFF"))
+	sellingWindow:Show()
+end
 local function RecipientHint(prof)
 	local typed = MailTo()[prof]
 	if typed and typed ~= "" then
@@ -1331,7 +1468,11 @@ function ns.ShowRecipients()
 		for _, p in ipairs(ns.PROF_ORDER) do table.insert(rowsFor, p) end
 		table.insert(rowsFor, LOCKBOX_KEY)
 		table.insert(rowsFor, CRATE_KEY)
-		rwin:SetSize(600, 60 + #rowsFor * 26)
+		rwin:SetSize(600, 94 + #rowsFor * 26)
+		local selling = CreateFrame("Button", nil, rwin, "UIPanelButtonTemplate")
+		selling:SetSize(245, 24) selling:SetPoint("BOTTOMLEFT", 14, 12)
+		selling:SetText("Optional selling / bank character...")
+		selling:SetScript("OnClick", ns.ShowSellingCharacter)
 		rwin:SetPoint("CENTER")
 		rwin:SetFrameStrata("DIALOG")
 		rwin:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
@@ -1443,7 +1584,7 @@ local function BuildPanel()
 	panel.send:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText("Mail mats")
-		GameTooltip:AddLine("Sends the mats in your bags to whoever needs them for leveling: your other characters first, then friends whose CowCraft shared what they need. Then your alts' profitable crafts. Everything else stays with you. One click sends every mail.", 1, 1, 1, true)
+		GameTooltip:AddLine("Sends materials through your existing recipients and crafting priorities. If configured, final sellable surplus goes to your own selling / bank character. Selling surplus always previews first; you can exclude items or recipients. Nothing sends until you start Mail mats.", 1, 1, 1, true)
 		local ok, mails = ns.TryPlan("Mail plan", ns.PlanMail)
 		if ok and #mails > 0 then
 			GameTooltip:AddLine(" ")
@@ -1589,6 +1730,10 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 			run.sent = run.sent + 1
 			-- remember what friends got, so their old list doesn't ask for it again
 			local m = run.cur
+			if m.key and not m.selling then
+				run.delivered[m.key]=run.delivered[m.key] or {}
+				for _,it in ipairs(m.items) do run.delivered[m.key][it.id]=(run.delivered[m.key][it.id] or 0)+it.count end
+			end
 			if m and not m.key then
 				local f = Friends()[m.friend or m.to]
 				if f then
@@ -1642,7 +1787,9 @@ ns._OnNeeds = OnNeeds
 
 -- /cc mailto <profession> <name|clear>, /cc mailconfirm, /cc needs
 function ns.MailCommand(cmd, rest)
-	if cmd == "request" or cmd == "requests" or cmd == "ask" then
+	if cmd == "selling" then
+		ns.ShowSellingCharacter()
+	elseif cmd == "request" or cmd == "requests" or cmd == "ask" then
 		ns.ShowRequests()
 	elseif cmd == "find" then
 		local items = ns.ParseItems(rest)

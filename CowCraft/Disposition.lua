@@ -251,15 +251,16 @@ end
 -- and the vendor button all read this, so nothing is withdrawn "to sell" that then can't be sold.
 -- Covers mats no one of yours (or a friend) gets via Mail mats, and lockboxes, recipes, crates and
 -- mage scrolls nobody you know can use.
-function ns.SellPlan(extra)
+function ns.SellPlan(extra, raw, mailState)
 	local out = {}
 	local hold = Settings().hold or {}
 	if ns.StaleSell then
 		for id in pairs(ns.StaleSell()) do if (ns.Owned(id) or 0) == 0 or hold[id] then ns.StaleSell()[id] = nil end end
 	end
 	local saved = { ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept }
-	local ok, mails = pcall(ns.PlanMail, extra)
-	local kept = ns.mailKept or {}
+	local ok, mails = true, mailState and mailState.mails
+	if not mails then ok, mails = pcall(ns.PlanMail, extra, true) end
+	local kept = mailState and mailState.kept or ns.mailKept or {}
 	ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = saved[1], saved[2], saved[3]
 	if not ok then error(mails, 0) end
 	local sent = {}
@@ -301,7 +302,133 @@ function ns.SellPlan(extra)
 			out[v.st.id].n = out[v.st.id].n + 1
 		end
 	end
+	if not raw then
+		for id, e in pairs(ns.SellingReserve(extra)) do
+			if out[id] then out[id].n = out[id].n - e.n if out[id].n <= 0 then out[id] = nil end end
+		end
+	end
 	return out
+end
+
+-- Account-local, exact character key only. Never resolve a friend's name or guess
+-- a Forever surname. The category switches start off even after choosing a name.
+function ns.SellingTarget()
+	local s = Settings().selling or {}
+	local c = type(s.key) == "string" and ns.db.chars[s.key]
+	local name = c and c.name and ns.CharMailName(s.key)
+	if not name or name == "" or (IsForever() and not name:find("%s")) then return nil end
+	return s.key, name
+end
+function ns.SetSellingTarget(key)
+	if key ~= nil and (type(key) ~= "string" or not ns.db.chars[key] or not ns.db.chars[key].name) then return false end
+	Settings().selling = Settings().selling or {}
+	Settings().selling.key = key
+	if not key then Settings().selling.ah, Settings().selling.vendor = false, false end
+	ns.Changed()
+	return true
+end
+function ns.SellingMailable(st)
+	local id = st.id
+	local info = st.prepared and {} or (st.bag and C_Container.GetContainerItemInfo(st.bag, st.slot))
+	local name, _, _, _, _, _, _, _, _, _, _, _, _, bind = ns.GetItemInfo(id)
+	return name and (bind == 0 or bind == 2) and info and (st.prepared or info.itemID == id) and not info.isBound and not info.isLocked
+		and not (Settings().hold or {})[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id)
+		and not (ns.VENDOR_REAGENTS or {})[id] and not ns.DisenchantVerdict(id, st.bag, st.slot)
+end
+
+-- Acyclic decision graph: reserve -> raw sale lists -> raw SellPlan -> base
+-- PlanMail. Raw lists retain existing conservative eligibility; no new item
+-- classes become sellable. Existing mail allocations and route stock win.
+function ns.SellingRecipes(category)
+	local chars, groups = {ns.charKey}, {}
+	if ns.SellingTarget() == ns.charKey and (Settings().selling or {})[category] == true then chars = ns.Chars() end
+	for _, key in ipairs(chars) do
+		for _, r in pairs(ns.db.chars[key] and ns.db.chars[key].recipes or {}) do groups[#groups+1] = r end
+	end
+	return groups
+end
+function ns.SellingDestinationBudget(extra, mailState)
+	if ns.SellingTarget() ~= ns.charKey then return nil end
+	local saved={ns.mailBoxesStuck,ns.mailRecipesAsk,ns.mailKept}
+	local mails=mailState and mailState.mails or ns.PlanMail(extra,true)
+	ns.mailBoxesStuck,ns.mailRecipesAsk,ns.mailKept=saved[1],saved[2],saved[3]
+	local own,other,total={},{},{}
+	for _,m in ipairs(mails) do for _,it in ipairs(m.items) do
+		local ledger=m.key and own or other ledger[it.id]=(ledger[it.id] or 0)+it.count
+	end end
+	for _,st in ipairs(ns.Stacks(ns.BagList())) do total[st.id]=(total[st.id] or 0)+st.count end
+	for _,st in ipairs(extra or {}) do total[st.id]=(total[st.id] or 0)+st.count end
+	local demand=ns.BuildStockDemand()
+	for id,n in pairs(total) do
+		local reserve=math.max(0,(demand[id] and demand[id].total or 0)-math.max(0,(ns.Owned(id) or 0)-n))
+		total[id]=math.max(0,n-math.max(own[id] or 0,reserve)-(other[id] or 0))
+	end
+	return total
+end
+local function SellingReserve(extra, base)
+	local key, to = ns.SellingTarget()
+	local s = Settings().selling or {}
+	if not key or key == ns.charKey or not (s.ah == true or s.vendor == true) then return {} end
+	local sender=ns.CharMailName(ns.charKey)
+	if sender and to:lower()==sender:lower() then return {} end
+	local saved = {ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept}
+	base = base or ns.PlanMail(extra, true)
+	local mailState = {mails=base, kept=ns.mailKept}
+	local ownSent, otherSent, total, safe = {}, {}, {}, {}
+	for _, m in ipairs(base) do for _, it in ipairs(m.items) do
+		local ledger = m.key and ownSent or otherSent
+		ledger[it.id] = (ledger[it.id] or 0) + it.count
+	end end
+	local stacks = ns.Stacks(ns.BagList())
+	for _, st in ipairs(extra or {}) do stacks[#stacks+1] = st end
+	for _, st in ipairs(stacks) do
+		total[st.id] = (total[st.id] or 0) + st.count
+		if ns.SellingMailable(st) then safe[st.id] = (safe[st.id] or 0) + st.count end
+	end
+	local candidates = {}
+	if s.ah == true then
+		for _, e in ipairs(ns.PostList(extra, true, mailState)) do if ns.SellWhere(e.id) == "ah" then candidates[e.id] = e.qty end end
+	end
+	if s.vendor == true then
+		for _, st in ipairs(ns.VendorSellList(extra, true, mailState)) do if ns.SellWhere(st.id) == "vendor" then candidates[st.id] = (candidates[st.id] or 0) + st.count end end
+	end
+	local demand, out = ns.BuildStockDemand(), {}
+	for id, n in pairs(candidates) do
+		local reserve = math.max(0, (demand[id] and demand[id].total or 0) - math.max(0, (ns.Owned(id) or 0) - (total[id] or 0)))
+		-- Own mail fulfils stock demand; it must not reserve the same copies twice.
+		local available = math.max(0, (safe[id] or 0) - math.max(ownSent[id] or 0, reserve) - (otherSent[id] or 0))
+		local qty = math.min(n, available)
+		if qty > 0 then out[id] = {n=qty, key=key, to=to, category=ns.SellWhere(id)} end
+	end
+	ns.mailBoxesStuck, ns.mailRecipesAsk, ns.mailKept = saved[1], saved[2], saved[3]
+	return out
+end
+function ns.SellingReserve(extra, base, delivered)
+	local prepared=false
+	for _,st in ipairs(extra or {}) do if st.prepared then prepared=true break end end
+	if not prepared and not next(delivered or {}) then return SellingReserve(extra,base) end
+	-- Actual verified send attachments are no longer in bags. Evaluate them as
+	-- held stock for Analyze as well as physical stacks, without writing saved
+	-- data or emitting refreshes. Always restore adapters, even on planner error.
+	ns.ScanBags(true)
+	local scan, originals = ns.ScanBags, {}
+	local function add(key,id,n)
+		local c=ns.db.chars[key] if not c then return end
+		if not originals[key] then
+			originals[key]=c.bags local virtual={}
+			for item,count in pairs(c.bags) do virtual[item]=count end
+			c.bags=virtual
+		end
+		c.bags[id]=(c.bags[id] or 0)+n
+	end
+	for key,items in pairs(delivered or {}) do for id,n in pairs(items) do add(key,id,n) end end
+	for _,st in ipairs(extra or {}) do if st.prepared then add(ns.charKey,st.id,st.count) end end
+	ns.ScanBags=function() end ns.cache=nil
+	local ok,result=pcall(SellingReserve,extra,base)
+	for key,bags in pairs(originals) do ns.db.chars[key].bags=bags end
+	ns.ScanBags=scan ns.cache=nil
+	if not ok then error(result,0) end
+	return result
 end
 
 -- the same verdicts for a list of crate stacks, in order, sharing bundle reservations

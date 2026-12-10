@@ -17,6 +17,15 @@ mutations = [
     ('withdraw/sell mismatch', 'tools/test/t77.py',
      'local took = {}',
      'ns.db.settings.hold = ns.db.settings.hold or {} ns.db.settings.hold[999999] = true\n    cands[#cands+1] = {id=999999, count=1, bag=6, slot=1}\n    local took = {}'),
+    ('own mail stock double reserved', 'CowCraft/Disposition.lua',
+     'math.max(ownSent[id] or 0, reserve)',
+     '((ownSent[id] or 0) + reserve)'),
+    ('source AH ignores selling reserve', 'CowCraft/Post.lua',
+     'e.qty = e.qty - (reserved[e.id] and reserved[e.id].n or 0)',
+     'e.qty = e.qty'),
+    ('prepared selling mail ignores changed needs', 'CowCraft/Mail.lua',
+     'if not reserve[id] or reserve[id].n<n then',
+     'if false then'),
 ]
 for label, filename, before, after in mutations:
     with tempfile.TemporaryDirectory(prefix='cowcraft-regression-') as folder:
@@ -37,6 +46,9 @@ for label, filename, before, after in mutations:
         assert result.returncode != 0, f'Gate missed: {label}'
         expected = {'empty account bank retained': 't79.py',
                     'mail failure treated as empty': 't78.py',
-                    'withdraw/sell mismatch': 't77.py'}[label]
+                    'withdraw/sell mismatch': 't77.py',
+                    'own mail stock double reserved': 't86.py',
+                    'source AH ignores selling reserve': 't86.py',
+                    'prepared selling mail ignores changed needs': 't86.py'}[label]
         assert 'FAIL ' + expected in result.stdout, result.stdout + result.stderr
         print(f'DETECTED {label} ({expected}; runner exited nonzero)')

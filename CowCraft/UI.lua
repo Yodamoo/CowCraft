@@ -778,6 +778,14 @@ end
 
 local function ViewSell()
 	local a = ns.Analyze()
+	local reserved = ns.SellingReserve()
+	local _, sellingName = ns.SellingTarget()
+	Row({tag="mail",text="Optional selling / bank character", sub=sellingName or "Off / unconfigured (click to set up)",
+		tip={"Account-local setting. Choose your own known character and enable AH and/or vendor surplus. Mail mats always previews selling mail."}, onClick=ns.ShowSellingCharacter})
+	for id, e in pairs(reserved) do
+		Row({icon=ItemIcon(id), item=id, tag="mail", text=ns.ItemLink(id) .. " x" .. e.n,
+			sub="Mail mats to " .. e.to .. " for " .. e.category .. " sale", tip={"Reserved from automatic source-character sales; excludes crafting and other legitimate needs."}})
+	end
 	local gear = {}
 	for id in pairs(ns.AllOwnedIDs()) do
 		local de = ns.DisenchantVerdict(id)
@@ -795,10 +803,18 @@ local function ViewSell()
 	local B = { craft = {}, ah = {}, hold = {}, other = {} }
 	local total, ahTotal = 0, 0
 	for _, s in ipairs(a.surplus) do
-		local key = (s.kind == "craft" or s.kind == "ah" or s.kind == "hold") and s.kind or "other"
-		table.insert(B[key], s)
-		total = total + (s.value or 0)
-		if s.kind == "ah" then ahTotal = ahTotal + (s.value or 0) end
+		if reserved[s.id] then
+			local copy={} for k,v in pairs(s) do copy[k]=v end
+			copy.count=math.max(0,s.count-reserved[s.id].n)
+			copy.value=s.count>0 and (s.value or 0)*copy.count/s.count or 0
+			s=copy
+		end
+		if s.count > 0 then
+			local key = (s.kind == "craft" or s.kind == "ah" or s.kind == "hold") and s.kind or "other"
+			table.insert(B[key], s)
+			total = total + (s.value or 0)
+			if s.kind == "ah" then ahTotal = ahTotal + (s.value or 0) end
+		end
 	end
 
 	local todo = {}
@@ -954,6 +970,7 @@ local function ViewHelp()
 		L("/cc item <link>  how CowCraft sees one item (recipe level, who learns it, bank or bags).")
 		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).  /cc metalfirst engineering|blacksmithing  who gets bars first.  /cc tiers on|off  keep only the current + next tier (on) or the whole route.  /cc route easiest|tested <profession> [character]  which Wowhead route that profession follows (default Easiest).")
 		L("Material donations cover both available routes (overlapping quantities use the larger requirement). Alternative-route materials stay protected as reserve stock; guide shopping and current-step withdrawals follow the selected route.")
+		L("/cc selling  optional selling / bank character setup. Also on Sell / AH and mailbox Recipients. Choose an own known character, enable auction and/or vendor surplus independently. Off by default; Mail mats previews every selling mail. Clear disables both.")
 		L("/cc share  guildmates with CowCraft share their latest AH scans (on by default).  /cc share off  stop.  /cc share Name  send yours to a friend.")
 		L("/cc transmute  transmute cooldown alarm.  /cc scan  rescan.  /cc tooltip  item tooltip lines on/off.")
 	end
@@ -1553,10 +1570,13 @@ local function AddTooltip(tt, id)
 		local from = ns.MatSourceText(id)
 		if from then tt:AddLine("  Get it: " .. from, 0.62, 0.84, 1, true) end
 	end
+	local selling = ns.SellingReserve()[id]
+	if selling then tt:AddLine("  Mail mats: " .. selling.n .. " surplus for " .. selling.to .. " (" .. selling.category .. "); reserved from local sales", 1, 0.82, 0) end
 	for _, s in ipairs(a.surplus) do
 		if s.id == id then
 			local txt
-			if s.kind == "hold" then txt = "Hold: worth more as " .. ns.ItemName(s.future.use.rec.out) .. " once " .. s.future.use.name .. " learns it (bank it till then)"
+			if selling then txt = "After selling-character mail: " .. math.max(0,s.count-selling.n) .. " other surplus copies follow normal sale advice"
+			elseif s.kind == "hold" then txt = "Hold: worth more as " .. ns.ItemName(s.future.use.rec.out) .. " once " .. s.future.use.name .. " learns it (bank it till then)"
 			elseif s.kind == "craft" then txt = "Best use: craft " .. ns.ItemName(s.craft.use.rec.out) .. " (" .. s.craft.use.name .. ")"
 			elseif s.kind == "ah" then txt = "Spare: sell on AH ~" .. ns.Money(s.raw) .. " each"
 			elseif s.kind == "keep" then txt = "Spare: vendor-bought reagent, keep or vendor"
@@ -1766,7 +1786,7 @@ SlashCmdList.COWCRAFT = function(msg)
 		local n = tonumber(rest)
 		if n and n >= 100 then ns.db.settings.capPct = n end
 		ns.say("shopping list price cap: " .. (ns.db.settings.capPct or 150) .. "% of the usual price.")
-	elseif cmd == "mailto" or cmd == "mailconfirm" or cmd == "mailfriends" or cmd == "needs" or cmd == "request" or cmd == "requests" or cmd == "ask" or cmd == "metalfirst" or cmd == "find" or cmd == "found" or cmd == "want" then
+	elseif cmd == "selling" or cmd == "mailto" or cmd == "mailconfirm" or cmd == "mailfriends" or cmd == "needs" or cmd == "request" or cmd == "requests" or cmd == "ask" or cmd == "metalfirst" or cmd == "find" or cmd == "found" or cmd == "want" then
 		if ns.MailCommand then ns.MailCommand(cmd, rest) end
 	elseif cmd == "dock" then
 		if ns.DockReport then ns.DockReport() end

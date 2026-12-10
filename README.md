@@ -52,6 +52,16 @@ Log in each character once, open their bank once, and open each profession windo
 
 ## Commands
 
+### Optional selling / bank character
+
+Leave this unconfigured to keep the usual behavior. For an account that uses a selling alt, open **Sell / AH → Optional selling / bank character**, **mailbox → Recipients → Optional selling / bank character**, or `/cc selling`. Log in the desired character once first. Click **Choose next own character** until its full name and saved identity appear, then enable **Auction-sale items**, **Vendor-sale items**, or both. These switches are independent and start off. **Clear / disable both** removes the destination; switching off one category restores its normal local sale behavior.
+
+At the mailbox, click **Mail mats**. Selling mail always shows a preview, even if ordinary mail confirmation is off. Use **x** on an item to exclude that selling item, or on the selling-character row to exclude the recipient; **+** restores exclusions. Exclusions keep the reserved surplus safe from source-character automatic sales. Nothing sends outside this user-triggered workflow. A partial stack needs a free bag slot; otherwise mailing stops rather than sending reserved crafting materials.
+
+Only items already eligible for CowCraft's conservative AH or vendor sale decisions can go there. This includes eligible finished products; green/blue/epic gear with uncertain or disenchant use stays protected. Both guide routes, own/alts' leveling, typed recipients, friends, profit crafts, special-item verdicts, holds, tools, drinks, binding and unknown data retain their protections. The destination can sell eligible received recipe products using the account's recorded recipes, and never mails surplus to itself. Deposit leaves selling surplus ready for mail; Deposit all still deliberately banks materials, and Withdraw/Clear out identify eligible bank surplus for mailing. Bank movement uses whole stacks, while mail sends only the surplus quantity. The setting is local to your account and is never advertised as a friend's target.
+
+Version 1.0.71 needs `/reload` when updating from 1.0.70: the runtime file set and TOC load order are unchanged. Live Forever UI/mailbox behavior still needs an in-game check.
+
 `/cc` opens the window. `/cc help`, `/cc guide`, `/cc mats`, `/cc sell` open a tab.
 `/cc filter on|off`, `/cc hold [item] 40`, `/cc unhold [item]`, `/cc cap 150`, `/cc floor 70`, `/cc duration 24`, `/cc scanage 60`, `/cc transmute`, `/cc tooltip`.
 

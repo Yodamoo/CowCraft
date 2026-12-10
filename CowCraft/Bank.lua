@@ -204,6 +204,7 @@ local function SpareLeaves(a)
 		local f = SELL_KINDS[sp.kind] and ns.FriendNeed and ns.FriendNeed(sp.id) or 0
 		if f > 0 then friend[sp.id] = f end
 	end
+	for id, e in pairs(ns.SellingReserve()) do friend[id] = (friend[id] or 0) + e.n end
 	-- the planners above may rebuild Analyze(); remember the result for the current one
 	if ns.cache == a then leavesFor, leavesSold, leavesFriend = a, soldBy, friend end
 	return soldBy, friend
@@ -377,6 +378,7 @@ ns.GoldNeed, ns.Stacks, ns.GetFree = GoldNeed, Stacks, GetFree
 -- Returns { {id=, count=, why=, tag=} } for every material in this character's bags.
 function ns.BagReasons()
 	local a = ns.Analyze()
+	local selling = ns.SellingReserve()
 	local focus = Focus()
 	local now = NeedNow(focus)
 	local skill, skillWhy = SkillNeed(focus)
@@ -406,6 +408,7 @@ function ns.BagReasons()
 		elseif gearReasons[id] then
 			local reasons={} for text in pairs(gearReasons[id]) do reasons[#reasons+1]=text end table.sort(reasons)
 			why,tag=table.concat(reasons,"; "),"keep"
+		elseif selling[id] then why, tag = "surplus reserved for your selling character: " .. selling[id].to .. " (Mail mats)", "mail"
 		elseif not ns.IsMaterialItem(id) then why = nil
 		elseif hold[id] then why, tag = "on your hold list (/cc unhold or right-click it on the Sell tab)", "hold"
 		elseif deposit[id] and deposit[id] >= n then
@@ -476,7 +479,7 @@ end
 ns.CHEAP_PER_STACK = 500   -- copper
 
 -- spare mats in bags that are worth more at a vendor than on the AH: whole stacks only
-function ns.VendorSellList(extra)
+function ns.VendorSellList(extra, raw, mailState)
 	local a = ns.Analyze()
 	local spare = {}
 	for _, s in ipairs(a.surplus) do
@@ -490,7 +493,7 @@ function ns.VendorSellList(extra)
 	-- anything the plan says to sell (mats nobody gets, lockboxes / recipes / crates / scrolls nobody
 	-- can use) that a vendor pays more for than the AH
 	if ns.SellPlan then
-		for id, e in pairs(ns.SellPlan(extra)) do
+		for id, e in pairs(ns.SellPlan(extra, true, mailState)) do
 			if ns.SellWhere(id) == "vendor" then spare[id] = math.max(spare[id] or 0, e.n) end
 		end
 	end
@@ -502,8 +505,7 @@ function ns.VendorSellList(extra)
 			spare[id] = math.huge
 		end
 	end
-	local mine = ns.db.chars[ns.charKey]
-	for _, r in pairs(mine and mine.recipes or {}) do
+	for _, r in pairs(ns.SellingRecipes("vendor")) do
 		for _, rec in pairs(r.list or {}) do struck(rec.out) end
 	end
 	-- and any other gear you posted that expired twice (drops, bought items): Mail says "vendor it"
@@ -513,11 +515,19 @@ function ns.VendorSellList(extra)
 	local list, used = {}, {}
 	local all = Stacks(ns.BagList())
 	for _, st in ipairs(extra or {}) do table.insert(all, st) end
+	local budget=(ns.db.settings.selling or {}).vendor==true and ns.SellingDestinationBudget(extra,mailState)
+	if budget then for id,n in pairs(spare) do spare[id]=math.min(n,budget[id] or 0) end end
+	if not raw then
+		local total = {}
+		for _, st in ipairs(all) do total[st.id] = (total[st.id] or 0) + st.count end
+		for id, e in pairs(ns.SellingReserve(extra)) do spare[id] = math.max(0, math.min(spare[id] or 0, total[id] or 0) - e.n) end
+	end
 	for _, st in ipairs(all) do
 		local id = st.id
-		if spare[id] and not ns.DisenchantVerdict(id, st.bag, st.slot) and not hold[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and (used[id] or 0) + st.count <= spare[id] then
-			used[id] = (used[id] or 0) + st.count
-			table.insert(list, st)
+		local n = math.min(st.count, (spare[id] or 0) - (used[id] or 0))
+		if n > 0 and (raw or n == st.count) and not ns.DisenchantVerdict(id, st.bag, st.slot) and not hold[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) then
+			used[id] = (used[id] or 0) + n
+			table.insert(list, {id=id, bag=st.bag, slot=st.slot, count=n})
 		end
 	end
 	return list
@@ -550,6 +560,8 @@ ns.SaleTakes = SaleTakes
 
 -- prof: a profession, "all", or nil for the auction house buy list's choice
 function ns.PlanWithdraw(prof)
+	local sellingKey=ns.SellingTarget()
+	local sellingOn=sellingKey and sellingKey~=ns.charKey and ((ns.db.settings.selling or {}).ah==true or (ns.db.settings.selling or {}).vendor==true)
 	local only
 	if prof == "all" then only = nil
 	elseif prof then only = prof
@@ -618,11 +630,12 @@ function ns.PlanWithdraw(prof)
 		elseif missing > 0 then
 			table.insert(moves, { from = st, id = id, count = st.count, why = (need[id] or 0) > (inBags[id] or 0) + (got[id] or 0) and "level" or "craft" })
 			got[id] = (got[id] or 0) + st.count
-		elseif spare[id] and not TOOLS[id] and (not only or only == "all" or (ns.ProfItems and ns.ProfItems(only)[id])) then
+		elseif (spare[id] or sellingOn) and not TOOLS[id] and not ns.KeepDrink(id) and not (ns.db.settings.hold or {})[id]
+			and (not only or only == "all" or (ns.ProfItems and ns.ProfItems(only)[id])) then
 			-- only whole stacks that fit inside the spare amount, so nothing you need gets pulled for selling;
 			-- a profession's button only pulls spares of that profession's own mats
 			local taken = got[id] or 0
-			if taken + st.count <= spare[id] then
+			if sellingOn or taken + st.count <= spare[id] then
 				table.insert(sellCands, { id = id, count = st.count, bag = st.bag, slot = st.slot, st = st })
 				got[id] = taken + st.count
 			end
@@ -631,8 +644,16 @@ function ns.PlanWithdraw(prof)
 	-- spares come out only when Post my sell list or the vendor button really sells them (the same
 	-- check Clear out makes); anything else stays in the bank
 	local sellQty, vendorKeys = SaleTakes(sellCands, inBags)
+	local sellingSlots={}
+	if sellingOn then
+		for _,mail in ipairs(ns.PlanMail(sellCands)) do if mail.selling then
+			for _,it in ipairs(mail.items) do sellingSlots[it.bag .. ":" .. it.slot]=mail.to end
+		end end
+	end
 	for _, c in ipairs(sellCands) do
-		if vendorKeys[c.bag .. ":" .. c.slot] then
+		if sellingSlots[c.bag .. ":" .. c.slot] then
+			table.insert(moves,{from=c.st,id=c.id,count=c.count,why="mail",whyText="mail surplus to " .. sellingSlots[c.bag .. ":" .. c.slot]})
+		elseif vendorKeys[c.bag .. ":" .. c.slot] then
 			table.insert(moves, { from = c.st, id = c.id, count = c.count, why = "sell", whyText = "to vendor" })
 		elseif (sellQty[c.id] or 0) > 0 then
 			sellQty[c.id] = sellQty[c.id] - c.count
@@ -647,6 +668,7 @@ end
 -- Held items, tools and your drinks stay. Whole stacks only.
 function ns.PlanClearOut()
 	local a = ns.Analyze()
+	local selling = ns.SellingReserve(Stacks(ns.BankList()))
 	local me = ns.charKey
 	local keep = {}
 	local need = ns.BuildStockDemand and ns.BuildStockDemand() or a.need
@@ -741,7 +763,7 @@ function ns.PlanClearOut()
 			local v, to = ns.RecipeVerdict(id, st.bag, st.slot)
 			if v == "here" then table.insert(moves, { from = st, id = id, count = st.count, why = "learn" })
 			elseif v == "alt" or v == "friend" then table.insert(moves, { from = st, id = id, count = st.count, why = "mail", whyText = "mail to " .. tostring(to and to:match("^[^%-]+")) })
-			elseif v == "sell" then table.insert(moves, { from = st, id = id, count = st.count, why = "sell" }) end
+			elseif v == "sell" then table.insert(moves, { from = st, id = id, count = st.count, why = selling[id] and "mail" or "sell", whyText=selling[id] and ("mail surplus to " .. selling[id].to) or nil }) end
 		elseif lock and not (ns.MageScroll and ns.MageScroll(id)) and ns.LockboxVerdict then
 			local v, to = ns.LockboxVerdict(id, st.bag, st.slot)
 			if v == "here" then table.insert(moves, { from = st, id = id, count = st.count, why = "open" })
@@ -753,7 +775,7 @@ function ns.PlanClearOut()
 			if v == "alt" or v == "friend" then
 				table.insert(moves, { from = st, id = id, count = st.count, why = "mail", whyText = "mail to " .. tostring(to and to:match("^[^%-]+")) })
 			elseif v == "sell" then
-				table.insert(moves, { from = st, id = id, count = st.count, why = "sell", whyText = "to sell" })
+				table.insert(moves, { from = st, id = id, count = st.count, why = selling[id] and "mail" or "sell", whyText = selling[id] and ("mail surplus to " .. selling[id].to) or "to sell" })
 			end
 		elseif crateWhy[st.bag .. ":" .. st.slot] then
 			-- a stack moves as a whole: it comes out when any crate in it has somewhere to go

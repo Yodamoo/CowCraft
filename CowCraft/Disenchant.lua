@@ -64,8 +64,8 @@ function ns.CurrentEnchantNeeds(key)
 	local now = time()
 	if not sk or not cap or sk >= cap or not r or r.at ~= sk or not r.when or now-r.when > ns.DE_NEED_AGE then return nil end
 	local need = {}
-	for _, rec in pairs(r.list or {}) do
-		if not rec.unlearned and rec.diff and rec.diff >= 0 and rec.diff <= 2 then
+	for rid, rec in pairs(r.list or {}) do
+		if ns.RecipeReady(key, "Enchanting", rid, rec, r) and rec.diff and rec.diff >= 0 and rec.diff <= 2 then
 			for _, m in ipairs(rec.mats or {}) do
 				if not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[m[1]]) then need[m[1]] = math.max(need[m[1]] or 0, m[2]*math.min(3,cap-sk)) end
 			end

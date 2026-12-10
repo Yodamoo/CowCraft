@@ -96,8 +96,10 @@ assert(shared[B].total==60 and shared[C].total==80 and shared[D].total==10 and s
 assert(shared[F].total==12,"single available guide counted once")
 -- Chain stock deducted after max, not separately in each alternative route.
 ns.CHAINS={[A]={"Alchemy",1,{{900107,2}}}}
+c.recipes.Alchemy={at=1,when=time(),list={[900201]={name="Synthetic conversion",out=A,made=1,mats={{900107,2}},diff=3}}}
+other.recipes.Alchemy=c.recipes.Alchemy
 assert(ns.BuildSharedDemand()[900107].total==360,"220 max union minus 40 owned, times two")
-ns.CHAINS={}
+ns.CHAINS={} c.recipes={} other.recipes={}
 -- A route needing ten bolts (twenty cloth) versus one directly needing thirty
 -- cloth must request thirty cloth, not fifty. Shared intermediate stock cannot
 -- be reused by a second profession/character.
@@ -108,6 +110,8 @@ do
  ns.CRAFT_GUIDES.Alchemy=guide("tested",{{900108,10}})
  ns.EASIEST_GUIDES.Alchemy={Alliance=guide("easy",{{900109,30}})}
  ns.CHAINS={[900108]={"Alchemy",1,{{900109,2}}}}
+ c.recipes.Alchemy={at=1,when=time(),list={[900202]={name="Synthetic conversion",out=900108,made=1,mats={{900109,2}},diff=3}}}
+ other.recipes.Alchemy=c.recipes.Alchemy
  assert(ns.BuildSharedDemand()[900109].total==30,"intermediate/direct route max")
  c.bags[900108]=5
  other.profs={Alchemy={skill=1,max=75}}
@@ -115,7 +119,7 @@ do
  ns.EASIEST_GUIDES.Alchemy={Alliance=guide("easy",{{900108,10}})}
  assert(ns.BuildSharedDemand()[900109].total==30,"five owned bolts used once across two characters")
  c.bags[900108]=nil c.profs=savedProfs other.profs=savedOther
- ns.CRAFT_GUIDES.Alchemy=tested ns.EASIEST_GUIDES.Alchemy=easy ns.CHAINS={}
+ ns.CRAFT_GUIDES.Alchemy=tested ns.EASIEST_GUIDES.Alchemy=easy ns.CHAINS={} c.recipes={} other.recipes={}
 end
 -- Donated alternate-only material is reserve stock, never a selected current need.
 local stock=ns.BuildStockDemand()

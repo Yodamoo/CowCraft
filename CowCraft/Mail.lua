@@ -330,7 +330,7 @@ local function Broadcast(ask, force)
 	if ns.SendRequests then ns.SendRequests() end
 end
 
--- Explicit route edits should not wait for the ordinary ten-minute throttle.
+-- Explicit route edits and recipe capability changes bypass the ten-minute throttle.
 -- Coalesce rapid clicks; retain the shared transport's rate/offline safeguards.
 local routePending = false
 function ns.RouteNeedsChanged()

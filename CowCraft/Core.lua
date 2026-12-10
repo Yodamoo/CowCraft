@@ -608,6 +608,21 @@ local function CurrentTradeSkillName()
 	return canon, info
 end
 
+local function SameRecipes(old, skill, list)
+	if not old or old.unavailable or old.at ~= skill then return false end
+	local count = 0
+	for id, rec in pairs(list) do
+		count = count + 1
+		local prev = old.list and old.list[id]
+		if not prev or prev.unlearned ~= rec.unlearned or prev.out ~= rec.out or prev.made ~= rec.made or prev.diff ~= rec.diff or #(prev.mats or {}) ~= #rec.mats then return false end
+		for i, m in ipairs(rec.mats) do
+			if prev.mats[i][1] ~= m[1] or prev.mats[i][2] ~= m[2] then return false end
+		end
+	end
+	local before = 0 for _ in pairs(old.list or {}) do before = before + 1 end
+	return count == before
+end
+
 function ns.ScanRecipes()
 	local T = C_TradeSkillUI
 	if not T or not T.GetAllRecipeIDs then return end
@@ -657,8 +672,16 @@ function ns.ScanRecipes()
 		end
 	end
 	if n > 0 then
+		local changed = not SameRecipes(me.recipes[prof], skill, out)
 		me.recipes[prof] = { at = skill, when = time(), list = out }
 		ns.Changed()
+		if changed and ns.RouteNeedsChanged then ns.RouteNeedsChanged() end
+	elseif me.recipes[prof] and not me.recipes[prof].unavailable then
+		-- A ready window with no readable recipes cannot prove the old snapshot
+		-- still works. Keep its material data as reserve until a successful scan.
+		me.recipes[prof].unavailable = true
+		ns.Changed()
+		if ns.RouteNeedsChanged then ns.RouteNeedsChanged() end
 	end
 end
 

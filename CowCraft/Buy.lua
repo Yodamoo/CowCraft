@@ -18,24 +18,7 @@ local function Cur() return q and q.list[q.i] end
 -- or any recipe it has learned), compare buying it with buying its mats and making it, a few
 -- levels deep (ore -> bar -> bronze). Mats you already own count as free, once.
 local function Producers()
-	local c = ns.db.chars[ns.charKey]
-	local mine, prod = {}, {}
-	if not c then return prod end
-	for prof, pr in pairs(c.profs or {}) do mine[ns.CanonicalProf and ns.CanonicalProf(prof) or prof] = pr.skill or 0 end
-	for out, ch in pairs(ns.CHAINS or {}) do
-		if mine[ch[1]] and mine[ch[1]] >= (ch[4] or 0) then prod[out] = { made = ch[2], mats = ch[3], prof = ch[1] } end
-	end
-	for prof, r in pairs(c.recipes or {}) do
-		for _, rec in pairs(r.list or {}) do
-			if rec.out and not rec.unlearned and rec.mats and #rec.mats > 0 and not prod[rec.out] then
-				prod[rec.out] = { made = rec.made or 1, mats = rec.mats, prof = prof, name = rec.name }
-			end
-		end
-	end
-	for out, pr in pairs(ns.AutoProducers and ns.AutoProducers(ns.charKey) or {}) do
-		if not prod[out] then prod[out] = pr end
-	end
-	return prod
+	return ns.AutoProducers(ns.charKey)
 end
 
 local function UnitCost(id)
@@ -98,11 +81,10 @@ local function MakeVerb(prof) return prof == "Mining" and "smelt" or "make" end
 
 -- rewrites the buy list: each item either stays, or is replaced by the mats to make it
 -- (e.note says what to make and what it saves)
-function ns.CheapestRoutes(order)
+function ns.CheapestRoutes(order, reserved)
 	local prod = Producers()
-	if not next(prod) then return order end
 	local free = {}
-	setmetatable(free, { __index = function(t, k) local n = ns.Owned(k) or 0 rawset(t, k, n) return n end })
+	setmetatable(free, { __index = function(t, k) local n = math.max((ns.Owned(k) or 0) - (reserved and reserved[k] or 0), 0) rawset(t, k, n) return n end })
 	-- what the list itself still needs is not free to use for something else
 	for _, e in ipairs(order) do free[e.id] = 0 end
 	local out, by = {}, {}
@@ -153,6 +135,7 @@ function ns.CheapestRoutes(order)
 				add(e)
 			end
 		else
+			e.note = ns.ConversionHint(e.id, ns.charKey) or e.note
 			add(e)
 		end
 	end
@@ -193,7 +176,7 @@ end
 local MAX_STEPS = ns.MAX_STEPS or 10
 
 -- missing mats for every crafting profession of this character: this step, the next few, or the route to 300.
--- The same item for two professions counts once, at the larger amount (never buys too much).
+-- Distinct professions need distinct quantities; account stock/mail is deducted once.
 -- only: a profession, a set of them, false for all, nil for ns.BuyFocus(). Mats for what you're
 -- leveling (bank Withdraw buttons) come first.
 function ns.AHBuyList(all, only)
@@ -202,44 +185,56 @@ function ns.AHBuyList(all, only)
 	if type(only) == "string" then only = { [only] = true } end
 	local lead = ns.BankFocus and ns.BankFocus() or {}
 	local c = ns.db.chars[ns.charKey]
-	local by, order, have, haveSeen = {}, {}, {}, {}
+	local by, order = {}, {}
 	for prof in pairs(c and c.profs or {}) do
-		local p = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
+		local p = ns.CanonicalProf(prof) or prof
 		if ns.CRAFT_GUIDES[p] and (not only or only[p]) then
 			local pr = c.profs[prof]
 			local capped = pr.max and pr.max < 300 and pr.skill >= pr.max
 			if not capped then
 				local missing, covered = ns.BuyList(ns.charKey, p, all)
-				for _, it in ipairs(covered or {}) do
-					if not haveSeen[it.id] then haveSeen[it.id] = it table.insert(have, it)
-					else haveSeen[it.id].qty = math.max(haveSeen[it.id].qty, it.qty) end
-				end
-				for _, it in ipairs(missing) do
+				local function add(it, amount)
 					local e = by[it.id]
 					if not e then
-						e = { id = it.id, qty = 0, cap = it.cap, price = it.price, prof = p }
-						by[it.id] = e
-						table.insert(order, e)
+						e = { id=it.id, need=0, prof=p, cap=it.cap, price=it.price }
+						by[it.id] = e order[#order + 1] = e
 					end
-					if it.qty > e.qty then e.need, e.have, e.mail = it.need, it.have, it.mail end
-					e.qty = math.max(e.qty, it.qty)
+					e.need = e.need + amount
 					if lead[p] then e.lead = true end
 				end
+				for _, it in ipairs(missing) do add(it, it.need) end
+				for _, it in ipairs(covered or {}) do add(it, it.qty) end
 			end
 		end
 	end
+	local reserved, covered, missing = {}, {}, {}
+	-- Other selected current work owns its material allocation even if the AH
+	-- panel is focused on a different profession. Future reserve does not inflate buys.
+	for id, n in pairs(ns.BuildDemand()) do
+		for _, u in ipairs(n.uses) do
+			if u.soon and not u.via then reserved[id] = (reserved[id] or 0) + u.amount end
+		end
+	end
+	for _, e in ipairs(order) do
+		reserved[e.id] = math.max(reserved[e.id] or 0, e.need)
+		e.have, e.mail = ns.Owned(e.id), ns.InMailbox and ns.InMailbox(e.id) or 0
+		e.price = e.price or ns.Price(e.id)
+		e.cap = e.cap or (e.price and math.ceil(e.price * (ns.db.settings.capPct or 150) / 100))
+		e.qty = math.max(e.need - e.have - e.mail, 0)
+		if e.qty > 0 then missing[#missing + 1] = e
+		else covered[#covered + 1] = { id=e.id, qty=e.need, have=e.have, mail=e.mail } end
+	end
+	order = missing
+
 	-- leveling professions first, keeping each profession's own order
 	for i, e in ipairs(order) do e.n = i end
 	table.sort(order, function(x, y)
 		if (x.lead or false) ~= (y.lead or false) then return x.lead == true end
 		return x.n < y.n
 	end)
-	-- mats these steps need that you already have enough of (short of something else still missing
-	-- for another profession: then it isn't covered)
-	local covered = {}
-	for _, it in ipairs(have) do if not by[it.id] then table.insert(covered, it) end end
+
 	ns._routeCovered = nil
-	order = ns.CheapestRoutes(order)
+	order = ns.CheapestRoutes(order, reserved)
 	-- made entirely from mats you already own: shown with what you have
 	for _, it in ipairs(ns._routeCovered or {}) do table.insert(covered, { id = it.id, qty = it.qty, note = it.note }) end
 	ns._routeCovered = nil

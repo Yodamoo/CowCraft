@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.72
+
+- Fix conversion materials leaking from later guide steps into current bank withdrawals. Finished materials and intermediate stock now cover current/selected work before future reserves, with one allocation across characters, professions and recipes. Existing Thick Leather covers the current armor-kit step before Heavy is needed; enough Heavy prevents unnecessary Medium/Light withdrawal.
+- Conversion readiness now requires a learned recipe scanned on the actual crafting character, its profession/skill and a usable recipe snapshot. Trainer availability, static chains and another character's skill no longer prove local capability. Capable alts receive their own precursor demand. Unknown or unreadable conversions keep catalog/scanned materials protected as reserve, without ready withdrawals, raw-material donation requests or local make-it-yourself shopping claims.
+- Open the relevant profession window and use /cc scan to refresh learned recipes; train a conversion if it is missing. Guide/material/bank explanations show scan/train guidance or the capable alt. Actual recipe/capability changes refresh shared needs once through the existing throttled transport; unchanged scans do not repeatedly broadcast.
+- The bank's independent skill-up planner no longer requests a conversion a second time when it is already part of the selected guide chain. Other skill-up and profit crafts retain their existing behavior.
+- Shopping adds separate professions' requirements before subtracting owned/mail stock once, and protects material allocated to other selected work when comparing buy-versus-convert alternatives. Current skill-up/profit advice and current Enchanting needs use the same readiness check. Both-route donation/reserve behavior and the optional selling character's protections remain.
+
+Cross-checked: 20 Lua 5.1 mocked regression scripts and eight mutation checks. Includes the real Easiest Leatherworking guide, mixed/finished/intermediate stock, multiple selected steps and characters, learned/unlearned/missing/stale scans, source skill checks, capable alts, shared reserves, buy/mail/sale/bank/UI paths and all 24 shipped chain outputs (22 static entries plus Thick/Rugged upgrades). No new conversion data or full-game coverage claim. Whole-stack bank rounding and the four-link chain bound remain; no automatic crafting. No in-game testing. Updating from 1.0.71 needs /reload only: no runtime file or TOC load-list additions.
+
 ## 1.0.71
 
 - Add an optional own-account selling / bank character, unconfigured and disabled by default. Set it up on Sell / AH, mailbox Recipients, or `/cc selling`; choose a known own character by full identity and enable auction-sale and vendor-sale surplus separately. Clear disables both.

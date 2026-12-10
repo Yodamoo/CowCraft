@@ -118,6 +118,7 @@ local function SkillNeed(only)
 			local g = ns.GuideFor(prof)
 			local i = g and ns.StepIndex(g.steps, p.skill)
 			local stepName = i and g.steps[i].name
+			local conversions = ns.GuideConversions(ns.charKey, prof)
 			local points = (p.max or 300) - p.skill
 			for _, e in ipairs(live) do
 				if points <= 0 then break end
@@ -130,7 +131,7 @@ local function SkillNeed(only)
 					end
 				end
 				if can == math.huge then can = 0 end
-				if can > 0 and e.rec.name ~= stepName then
+				if can > 0 and e.rec.name ~= stepName and not conversions[e.rec.out] then
 					local per = (e.rec.diff == 0) and 1 or 2
 					local crafts = math.min(can, points * per)
 					for _, m in ipairs(e.rec.mats) do need[m[1]] = (need[m[1]] or 0) + m[2] * crafts why[m[1]] = why[m[1]] or e.rec.name end
@@ -444,6 +445,10 @@ function ns.BagReasons()
 		elseif skill[id] then why, tag = "for " .. (skillWhy[id] or "a skill-up recipe") .. ", a skill-up you can make now", "craft"
 		elseif craft[id] then why, tag = "craft it into something worth more (Sell tab tip)", "craft"
 		elseif gold[id] then why, tag = "for a 'Make gold' craft in the crafting panel", "craft"
+		elseif a.need[id] then
+			local reason
+			for _, u in ipairs(a.need[id].uses) do if u.reason then reason = u.reason break end end
+			why, tag = reason and ("conversion reserve: " .. reason) or "reserve for later guide steps or an alternative route", "keep"
 		elseif friend[id] and kind[id] and SELL_KINDS[kind[id].kind] then why, tag = "spare: a friend needs " .. friend[id] .. " for leveling, Mail mats sends it", "mail"
 		elseif soldBy[id] == "vendor" then why, tag = "spare: the vendor's 'sell spare' button sells it (the AH pays less)", "vendor"
 		elseif soldBy[id] == "ah" then why, tag = "spare: Post my sell list (AH) posts it", "sell"

@@ -511,6 +511,8 @@ local function MatRow(id, want, indent)
 	local tip = {}
 	if #where > 0 then table.insert(tip, "Where: " .. WhereText(where)) end
 	if p then table.insert(tip, "AH price: " .. ns.Money(p) .. " each") end
+	local conversion = not ok and ns.ConversionHint(id, state.char or ns.charKey)
+	if conversion then table.insert(tip, conversion) end
 	local from = ns.MatSourceText(id)
 	if from then table.insert(tip, "Where to get it: " .. from) end
 	local mail = (not ok and ns.InMailbox) and ns.InMailbox(id) or 0
@@ -520,6 +522,7 @@ local function MatRow(id, want, indent)
 		text = ("%s  %sneed %d|r, have %s%d|r"):format(ns.ItemLink(id), DIM, want, ok and GOOD or BAD, have),
 		sub = ok and WhereShort(where) or (BAD .. "missing " .. (want - have) .. "|r" .. (mail > 0 and ("|cffffd100  (" .. mail .. " bought, still in your mailbox)|r") or "") .. (p and (DIM .. "  ~" .. ns.Money(p * (want - have)) .. " on the AH|r") or "")),
 		tip = tip })
+	if conversion then L("    " .. NOTE .. conversion .. "|r") end
 end
 
 local function ViewCraftGuide(key, c, prof, pr, g, todo)
@@ -733,6 +736,7 @@ local function ViewMats()
 			if gr.now > 0 then anyNow = true end
 			table.insert(tip, ("%s %s %d: %d now, %d later (%s)"):format(gr.name, gr.prof, gr.skill, gr.now, gr.later, table.concat(gr.steps, ", ")))
 		end
+		for _, use in ipairs(u.need.uses) do if use.reason then table.insert(tip, "Reserved: " .. use.reason) break end end
 		table.insert(tip, "Where: " .. WhereText(u.where))
 		local from = ns.MatSourceText(u.id)
 		if from then table.insert(tip, "Where to get more: " .. from) end
@@ -969,6 +973,7 @@ local function ViewHelp()
 		L("/cc find <items>  ask friends' CowCraft who has spare of them (only spare after their leveling).  /cc found  list answers.  /cc want <n> <item>  request it.")
 		L("/cc item <link>  how CowCraft sees one item (recipe level, who learns it, bank or bags).")
 		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).  /cc metalfirst engineering|blacksmithing  who gets bars first.  /cc tiers on|off  keep only the current + next tier (on) or the whole route.  /cc route easiest|tested <profession> [character]  which Wowhead route that profession follows (default Easiest).")
+		L("Conversions use learned recipes scanned on the character that can craft them. Open that profession and /cc scan; train missing conversions. Unverified conversion materials stay reserved, without ready withdrawals or make-it-yourself shopping. Bank movements still take whole stacks.")
 		L("Material donations cover both available routes (overlapping quantities use the larger requirement). Alternative-route materials stay protected as reserve stock; guide shopping and current-step withdrawals follow the selected route.")
 		L("/cc selling  optional selling / bank character setup. Also on Sell / AH and mailbox Recipients. Choose an own known character, enable auction and/or vendor surplus independently. Off by default; Mail mats previews every selling mail. Clear disables both.")
 		L("/cc share  guildmates with CowCraft share their latest AH scans (on by default).  /cc share off  stop.  /cc share Name  send yours to a friend.")

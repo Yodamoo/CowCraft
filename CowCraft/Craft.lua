@@ -108,7 +108,8 @@ local function Collect()
 	local skillList, goldList = {}, {}
 	for _, id in ipairs(T.GetAllRecipeIDs() or {}) do
 		local ri = T.GetRecipeInfo(id)
-		if ri and ri.learned then
+		local src = ns.RSRC and ns.RSRC[id]
+		if ri and ri.learned and (not src or ((not src[4] or src[4] == prof) and (src[2] ~= "T" or skill >= (src[1] or 0)))) then
 			local ok, sch = pcall(T.GetRecipeSchematic, id, false)
 			-- Forever leaves numAvailable at 0, so count from the reagents in your bags ourselves
 			local can, withBank, noVendor, lacking, bankMat, bankN = CanMake(ok and sch)

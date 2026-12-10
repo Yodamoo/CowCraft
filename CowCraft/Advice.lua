@@ -452,7 +452,7 @@ function ns.GoldCrafts(key)
 	local out = {}
 	for prof, r in pairs(c and c.recipes or {}) do
 		for rid, rec in pairs(r.list or {}) do
-			if not rec.unlearned and rec.out and rec.mats and #rec.mats > 0 and not IsBoP(rec.out) then
+			if ns.RecipeReady(key or ns.charKey, prof, rid, rec, r) and rec.out and rec.mats and #rec.mats > 0 and not IsBoP(rec.out) then
 				local value = ns.NetSale(rec.out, ns.Price(rec.out))
 				local cost = ns.RecipeMatCost(rec.mats)
 				if value and cost then
@@ -745,7 +745,8 @@ ns.BuildDemand = function() return BuildDemand() end
 -- materials. Expand each profession's alternatives before taking their maximum.
 -- Reserve a shared stock budget once per profession so different characters or
 -- professions cannot each spend the same owned intermediate while expanding.
-function ns.BuildSharedDemand()
+function ns.BuildSharedDemand(protectUnknown)
+	local context = ns.ProductionContext()
 	local groups = {}
 	for _, route in ipairs({ "easiest", "tested" }) do
 		for id, n in pairs(BuildDemand(route, true)) do
@@ -769,16 +770,16 @@ function ns.BuildSharedDemand()
 		for _, p in ipairs(ns.PROF_ORDER) do
 			local group = groups[key] and groups[key][p]
 			if group then
-				local best = {}
+				local best, balances = {}, {}
 				for _, route in ipairs({ "easiest", "tested" }) do
 					local demand = group[route]
-					ns.ExpandChains(demand, stock)
+					balances[route] = ns.ExpandChains(demand, stock, context, protectUnknown == true)
 					for id, n in pairs(demand) do
 						if not best[id] or n.total > best[id].total then best[id] = n end
 					end
 				end
 				for id, n in pairs(best) do
-					remaining[id] = math.max(stock(id) - n.total, 0)
+					remaining[id] = math.min(balances.easiest[id] or stock(id), balances.tested[id] or stock(id))
 					need[id] = need[id] or { total = 0, uses = {} }
 					need[id].total = need[id].total + n.total
 					for _, u in ipairs(n.uses) do need[id].uses[#need[id].uses + 1] = u end
@@ -794,7 +795,7 @@ end
 -- alternative quantities are reserve stock, protected from sale and mail-away.
 function ns.BuildStockDemand()
 	local need = BuildDemand()
-	for id, shared in pairs(ns.BuildSharedDemand()) do
+	for id, shared in pairs(ns.BuildSharedDemand(true)) do
 		local have, per = {}, {}
 		for _, u in ipairs(need[id] and need[id].uses or {}) do
 			have[u.key] = have[u.key] or {}
@@ -824,35 +825,137 @@ function ns.BuildStockDemand()
 	return need
 end
 
--- Trainer-taught recipes (ns.ALL_RECIPES + ns.RSRC) a character almost surely knows: it has the
--- profession at or above the recipe's skill. out -> { prof, made, mats }. key = one character, or
--- nil for any of yours. Recipes from drops, vendors or quests (and transmutes) aren't assumed.
-function ns.AutoProducers(key)
-	local out = {}
-	if not (ns.ALL_RECIPES and ns.RSRC) then return out end
-	local skill = {}
-	for _, k in ipairs(key and { key } or ns.Chars()) do
-		local c = ns.db.chars[k]
-		for prof, p in pairs(c and c.profs or {}) do
-			local cp = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
-			skill[cp] = math.max(skill[cp] or 0, p.skill or 0)
+-- A stored learned recipe is evidence only for the character/profession scanned.
+-- A trainer source or another character's skill is never proof of learning it.
+function ns.RecipeReady(key, prof, rid, rec, snapshot)
+	local c = ns.db.chars[key]
+	prof = ns.CanonicalProf(prof) or prof
+	local skill
+	for p, pr in pairs(c and c.profs or {}) do
+		if (ns.CanonicalProf(p) or p) == prof then skill = pr.skill break end
+	end
+	if not skill or not snapshot or snapshot.unavailable or type(snapshot.at) ~= "number" or skill < snapshot.at or not rec or rec.unlearned then return false end
+	local src = ns.RSRC and ns.RSRC[rid]
+	if src and ((src[4] and src[4] ~= prof) or (src[2] == "T" and skill < (src[1] or 0))) then return false end
+	return true
+end
+
+function ns.ProductionContext(only)
+	local ctx = { ready = {}, chars = only and { only } or ns.Chars(), profs = {} }
+	for _, key in ipairs(ctx.chars) do
+		local c = ns.db.chars[key]
+		for p in pairs(c and c.profs or {}) do
+			local prof = ns.CanonicalProf(p) or p
+			ctx.profs[prof] = ctx.profs[prof] or {}
+			ctx.profs[prof][#ctx.profs[prof] + 1] = key
+		end
+		local per = {}
+		for p, snapshot in pairs(c and c.recipes or {}) do
+			local prof = ns.CanonicalProf(p) or p
+			for rid, rec in pairs(snapshot.list or {}) do
+				if rec.out and rec.made and rec.made > 0 and rec.mats and #rec.mats > 0 and ns.RecipeReady(key, prof, rid, rec, snapshot) then
+					local old = per[rec.out]
+					if not old or rid < old.rid then
+						per[rec.out] = { key=key, prof=prof, rid=rid, name=rec.name, made=rec.made, mats=rec.mats, ready=true }
+					end
+				end
+			end
+		end
+		for out, pr in pairs(per) do
+			ctx.ready[out] = ctx.ready[out] or {}
+			ctx.ready[out][#ctx.ready[out] + 1] = pr
 		end
 	end
-	for sid, r in pairs(ns.ALL_RECIPES) do
-		local src = ns.RSRC[sid]
-		local out1 = r[2]
-		if out1 and out1 > 0 and #r[4] > 0 and src and src[2] == "T" and skill[r[1]] and skill[r[1]] >= (src[1] or 999) then
-			local cur = out[out1]
-			if not cur or (src[1] or 0) < cur.skill then out[out1] = { prof = r[1], made = r[3] or 1, mats = r[4], skill = src[1] or 0 } end
+	return ctx
+end
+
+-- Catalog possibilities protect stock when scans/learning are missing. They are
+-- forecasts only: never current withdrawals, make/buy alternatives or donations.
+local function PossibleProducers(ctx)
+	local out = {}
+	for sid, r in pairs(ns.ALL_RECIPES or {}) do
+		if r[2] and r[2] > 0 and #r[4] > 0 and ctx.profs[r[1]] then
+			if not out[r[2]] or sid < out[r[2]].rid then
+				out[r[2]] = { prof=r[1], made=r[3] or 1, mats=r[4], rid=sid }
+			end
+		end
+	end
+	for id, ch in pairs(ns.CHAINS or {}) do
+		if not out[id] and ctx.profs[ch[1]] then out[id] = { prof=ch[1], made=ch[2], mats=ch[3] } end
+	end
+	-- Unknown-to-catalog client recipes can still protect their exact scanned mats.
+	for _, key in ipairs(ctx.chars) do
+		local c = ns.db.chars[key]
+		for p, snapshot in pairs(c and c.recipes or {}) do
+			local prof = ns.CanonicalProf(p) or p
+			if ctx.profs[prof] then for _, rec in pairs(snapshot.list or {}) do
+				if rec.out and rec.mats and #rec.mats > 0 and not out[rec.out] then
+					out[rec.out] = { prof=prof, made=rec.made or 1, mats=rec.mats }
+				end
+			end end
 		end
 	end
 	return out
 end
 
+function ns.ProducerFor(id, preferred, ctx, allowUnknown)
+	ctx = ctx or ns.ProductionContext()
+	local list = ctx.ready[id]
+	if list then
+		for _, pr in ipairs(list) do if pr.key == preferred then return pr end end
+		return list[1]
+	end
+	if not allowUnknown then return nil end
+	ctx.possible = ctx.possible or PossibleProducers(ctx)
+	local pr = ctx.possible[id]
+	if not pr then return nil end
+	local key = ctx.profs[pr.prof] and ctx.profs[pr.prof][1]
+	for _, k in ipairs(ctx.profs[pr.prof] or {}) do if k == preferred then key = k break end end
+	if not key then return nil end
+	return { key=key, prof=pr.prof, made=pr.made, mats=pr.mats, ready=false,
+		reason="Open " .. pr.prof .. " on " .. (ns.db.chars[key].name or "that character") .. " and /cc scan; train the conversion if missing." }
+end
+
+function ns.ConversionHint(id, key, ctx)
+	local pr = ns.ProducerFor(id, key or ns.charKey, ctx, true)
+	if not pr then return nil end
+	if not pr.ready then return "Conversion unverified. " .. pr.reason end
+	if pr.key ~= (key or ns.charKey) then return "Conversion is available on " .. (ns.db.chars[pr.key].name or "an alt") .. ", not this character." end
+	return "Learned conversion available on this character; craft it in the profession window."
+end
+
+-- Compatibility for callers: only actual learned, capable producers, never inferred.
+function ns.AutoProducers(key)
+	local ctx, out = ns.ProductionContext(key), {}
+	for id in pairs(ctx.ready) do out[id] = ns.ProducerFor(id, key or ns.charKey, ctx) end
+	return out
+end
+
+-- Conversion recipes behind the selected guide are already planned by its
+-- finished/intermediate allocation, not an additional independent skill-up job.
+function ns.GuideConversions(key, prof)
+	local c, outputs = ns.db.chars[key], {}
+	local g = ns.GuideFor(prof, key)
+	local pr = c and c.profs[prof]
+	local first = g and pr and ns.StepIndex(g.steps, pr.skill)
+	if not first then return outputs end
+	local context = ns.ProductionContext(key)
+	local function visit(id, depth)
+		if outputs[id] or depth >= 4 then return end
+		outputs[id] = true
+		local producer = ns.ProducerFor(id, key, context)
+		if producer then for _, m in ipairs(producer.mats) do visit(m[1], depth+1) end end
+	end
+	local keeps = ns.KeepFilter(prof, g.steps, first, pr.skill)
+	local last = math.min(#g.steps, first + ns.StepsAhead(key, prof) - 1)
+	for i=first,last do for _, m in ipairs(g.steps[i].mats) do if keeps(g.steps[i],m[1]) then visit(m[1],0) end end end
+	return outputs
+end
+
 -- Material chains: what a needed material is made from (ore -> bar -> bronze, cloth -> bolt,
 -- hide -> cured hide, light -> medium -> heavy leather). Used only when one of your characters
--- has the profession that makes it; recipes your characters have recorded are added too. The last
--- number is the skill it takes (shopping only offers what the character can make now).
+-- has the profession that makes it. These catalog entries protect unknown
+-- reserve stock; readiness always comes from that character's learned recipe scan.
 ns.CHAINS = {
 	[2840] = { "Mining", 1, { { 2770, 1 } }, 1 },             -- Copper Bar <- Copper Ore
 	[3576] = { "Mining", 1, { { 2771, 1 } }, 65 },             -- Tin Bar <- Tin Ore
@@ -880,75 +983,77 @@ ns.CHAINS = {
 
 -- need[id].uses gain the raw mats behind each needed material you don't have enough of, carrying the
 -- same character, profession, step and "now" flag (so withdraw, keep and sell all follow the chain).
-function ns.ExpandChains(need, stock)
+function ns.ExpandChains(need, stock, ctx, protectUnknown)
 	stock = stock or ns.Owned
-	local function canon(p) return ns.CanonicalProf and ns.CanonicalProf(p) or p end
-	local profChars, producers = {}, {}
-	for _, key in ipairs(ns.Chars()) do
-		local c = ns.db.chars[key]
-		for prof in pairs(c.profs or {}) do
-			local cp = canon(prof)
-			profChars[cp] = profChars[cp] or {}
-			if key == ns.charKey then table.insert(profChars[cp], 1, key) else table.insert(profChars[cp], key) end
+	ctx = ctx or ns.ProductionContext()
+	if protectUnknown == nil then protectUnknown = true end
+	local free, roots, deferred, unknownSurplus = {}, {}, {}, {}
+	local function owned(id)
+		if free[id] == nil then free[id] = stock(id) or 0 end
+		return free[id]
+	end
+	local function copy(u)
+		local v = {} for k, x in pairs(u) do v[k] = x end return v
+	end
+	for id, n in pairs(need) do
+		for _, u in ipairs(n.uses) do roots[#roots + 1] = { id=id, use=u } end
+	end
+	local function priority(u) return u.blocked and 4 or (u.now and 1 or (u.soon and 2 or 3)) end
+	table.sort(roots, function(a, b)
+		local x, y = a.use, b.use
+		if priority(x) ~= priority(y) then return priority(x) < priority(y) end
+		if x.key ~= y.key then
+			if x.key == ns.charKey then return true end
+			if y.key == ns.charKey then return false end
+			return x.key < y.key
 		end
-		for prof, r in pairs(c.recipes or {}) do
-			for _, rec in pairs(r.list or {}) do
-				if rec.out and not rec.unlearned and rec.mats and #rec.mats > 0 and not producers[rec.out] then
-					producers[rec.out] = { prof = canon(prof), made = rec.made or 1, mats = rec.mats }
-				end
+		if (x.step.from or 0) ~= (y.step.from or 0) then return (x.step.from or 0) < (y.step.from or 0) end
+		if x.prof ~= y.prof then return x.prof < y.prof end
+		return a.id < b.id
+	end)
+	local visit
+	local function ingredients(id, missing, u, pr, depth, path)
+		local crafts = math.ceil(missing / pr.made)
+		-- Surplus output from a batch can satisfy the next use without crafting twice.
+		local extra = crafts * pr.made - missing
+		free[id] = owned(id) + extra
+		if not pr.ready or u.blocked then unknownSurplus[id] = (unknownSurplus[id] or 0) + extra end
+		for _, m in ipairs(pr.mats) do
+			if m[1] ~= id and m[2] > 0 then
+				local v = copy(u)
+				v.amount, v.via = crafts * m[2], id
+				v.key, v.name, v.prof = pr.key, ns.db.chars[pr.key].name, pr.prof
+				for p, skill in pairs(ns.db.chars[pr.key].profs or {}) do if (ns.CanonicalProf(p) or p) == pr.prof then v.skill = skill.skill break end end
+				if pr.key ~= u.key or not pr.ready or u.blocked then v.now, v.soon = false, false end
+				v.blocked = u.blocked or not pr.ready
+				v.reason = u.reason or pr.reason
+				local n = need[m[1]] or { total=0, uses={} }
+				n.total = n.total + v.amount n.uses[#n.uses + 1] = v need[m[1]] = n
+				visit(m[1], v, depth + 1, path)
 			end
 		end
 	end
-	for out, ch in pairs(ns.CHAINS) do
-		if profChars[ch[1]] then producers[out] = { prof = ch[1], made = ch[2], mats = ch[3] } end
+	visit = function(id, u, depth, path)
+		local take = math.min(owned(id), u.amount)
+		free[id] = owned(id) - take
+		local missing = u.amount - take
+		if missing <= 0 or depth >= 4 or path[id] then return end
+		local pr = ns.ProducerFor(id, u.key, ctx, protectUnknown)
+		if not pr then return end
+		path[id] = true
+		if not pr.ready and not u.blocked then
+			-- Unverified forecasts may not spend stock ahead of any ready/current work.
+			local trail = {} for k,v in pairs(path) do trail[k]=v end
+			deferred[#deferred + 1] = {id=id, missing=missing, use=u, pr=pr, depth=depth, path=trail}
+		else ingredients(id, missing, u, pr, depth, path) end
+		path[id] = nil
 	end
-	for out, pr in pairs(ns.AutoProducers()) do if not producers[out] then producers[out] = pr end end
-	local function has(key, prof)
-		for _, k in ipairs(profChars[prof] or {}) do if k == key then return true end end
-		return false
-	end
-	local queue, seen = {}, {}
-	for id in pairs(need) do table.insert(queue, { id = id, depth = 0 }) end
-	local qi = 0
-	while qi < #queue do
-		qi = qi + 1
-		local q = queue[qi]
-		local e, pr = need[q.id], producers[q.id]
-		-- uses added after an item was expanded (Iron Bar for Steel Bar) are expanded on a later visit
-		if e and pr and q.depth < 4 and #e.uses > (seen[q.id] or 0) then
-			local from = (seen[q.id] or 0) + 1
-			seen[q.id] = #e.uses
-			local deficit = e.total - (stock(q.id) or 0)
-			if deficit > 0 then
-				local frac = deficit / e.total
-				local uses = {}
-				for i = from, #e.uses do table.insert(uses, e.uses[i]) end
-				for _, u in ipairs(uses) do
-					local crafts = math.ceil(u.amount * frac / (pr.made or 1))
-					if crafts > 0 then
-						-- the character who would make it: the one using it if they have the profession,
-						-- else (you or) an alt who does (it's not "for now" then)
-						local key, name, prof, now, soon = u.key, u.name, u.prof, u.now, u.soon
-						if not has(u.key, pr.prof) then
-							key = profChars[pr.prof][1]
-							local c = ns.db.chars[key]
-							name, prof, now, soon = c and c.name or key, pr.prof, false, false
-						end
-						for _, m in ipairs(pr.mats) do
-							if m[1] ~= q.id then
-								local amt = crafts * m[2]
-								local f = need[m[1]] or { total = 0, uses = {} }
-								f.total = f.total + amt
-								table.insert(f.uses, { key = key, name = name, prof = prof, skill = u.skill, step = u.step, amount = amt, now = now, soon = soon, via = q.id })
-								need[m[1]] = f
-								table.insert(queue, { id = m[1], depth = q.depth + 1 })
-							end
-						end
-					end
-				end
-			end
-		end
-	end
+	for _, r in ipairs(roots) do visit(r.id, r.use, 0, {}) end
+	for _, r in ipairs(deferred) do ingredients(r.id, r.missing, r.use, r.pr, r.depth, r.path) end
+	-- A possible-but-unverified batch cannot lend phantom output to another
+	-- profession's ready work. Known batch leftovers can be reused across groups.
+	for id, extra in pairs(unknownSurplus) do free[id] = math.max((free[id] or 0) - extra, 0) end
+	return free
 end
 
 -- Material ids: everything in a guide, in a scanned recipe, or a Trade Goods item anyone owns
@@ -967,7 +1072,7 @@ local function BuildRecipeUses()
 			for rid, rec in pairs(r.list or {}) do
 				for _, m in ipairs(rec.mats or {}) do
 					uses[m[1]] = uses[m[1]] or {}
-					table.insert(uses[m[1]], { key = key, name = c.name, prof = prof, rid = rid, rec = rec, qty = m[2] })
+					table.insert(uses[m[1]], { key = key, name = c.name, prof = prof, rid = rid, rec = rec, qty = m[2], ready = ns.RecipeReady(key, prof, rid, rec, r) })
 				end
 			end
 		end
@@ -1029,15 +1134,15 @@ local function SellAdvice(id, count, recipeUses, ctx)
 				-- does the product actually sell? skip slow sellers, and don't make more than a few days of sales
 				local d = ns.Demand(rec.out)
 				local made = rec.made or 1
-				if not unknown and d and not rec.unlearned and d.cap then
+				if not unknown and d and not (not u.ready) and d.cap then
 					maxCrafts = math.min(maxCrafts, math.max(math.floor(d.cap / made), 0))
 				end
-				if not unknown and d and (d.slow or (d.cap and d.cap <= 0 and not rec.unlearned)) then
+				if not unknown and d and (d.slow or (d.cap and d.cap <= 0 and not (not u.ready))) then
 					local perUnit = (outValue * made - cost) / u.qty
 					if perUnit > 0 and (not slowBest or perUnit > slowBest.perUnit) then slowBest = { perUnit = perUnit, use = u, demand = d } end
 				elseif not unknown then
 					local perUnit = (outValue * made - cost) / u.qty
-					if rec.unlearned then
+					if (not u.ready) then
 						if not future or perUnit > future.perUnit then
 							future = { perUnit = perUnit, use = u }
 						end
@@ -1217,7 +1322,7 @@ function ns.LiveRecipes(key, prof)
 	if not r then return nil end
 	local list = {}
 	for rid, rec in pairs(r.list) do
-		if not rec.unlearned and rec.diff and rec.diff <= 1 and rec.mats and #rec.mats > 0 then
+		if ns.RecipeReady(key, prof, rid, rec, r) and rec.diff and rec.diff <= 1 and rec.mats and #rec.mats > 0 then
 			local can = math.huge
 			for _, m in ipairs(rec.mats) do
 				local have = ns.Owned(m[1])

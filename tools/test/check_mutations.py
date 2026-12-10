@@ -27,6 +27,13 @@ mutations = [
      'if not reserve[id] or reserve[id].n<n then',
      'if false then'),
 ]
+mutations += [
+    ('future conversions spend current stock first', 'CowCraft/Advice.lua',
+     'return priority(x) < priority(y)', 'return priority(x) > priority(y)'),
+    ('unlearned conversion treated as ready', 'CowCraft/Advice.lua',
+     'or not rec or rec.unlearned then return false end',
+     'or not rec then return false end'),
+]
 for label, filename, before, after in mutations:
     with tempfile.TemporaryDirectory(prefix='cowcraft-regression-') as folder:
         root = Path(folder).resolve()
@@ -49,6 +56,8 @@ for label, filename, before, after in mutations:
                     'withdraw/sell mismatch': 't77.py',
                     'own mail stock double reserved': 't86.py',
                     'source AH ignores selling reserve': 't86.py',
-                    'prepared selling mail ignores changed needs': 't86.py'}[label]
+                    'prepared selling mail ignores changed needs': 't86.py',
+                    'future conversions spend current stock first': 't87.py',
+                    'unlearned conversion treated as ready': 't87.py'}[label]
         assert 'FAIL ' + expected in result.stdout, result.stdout + result.stderr
         print(f'DETECTED {label} ({expected}; runner exited nonzero)')

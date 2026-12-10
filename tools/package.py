@@ -3,8 +3,10 @@ import hashlib,json,re,sys,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def validate():
-    files={p.name:p.read_bytes() for p in (ROOT/'CowCraft').iterdir() if p.is_file()}
-    assert all(n.endswith('.lua') or n in ('CowCraft.toc','README.md') for n in files),'Unexpected runtime/private file'
+    paths=list((ROOT/'CowCraft').iterdir())
+    assert all(p.is_file() and not p.is_symlink() and (p.name.endswith('.lua') or p.name in ('CowCraft.toc','README.md')) for p in paths),'Unexpected runtime/private file or directory'
+    assert len({p.name.lower() for p in paths})==len(paths),'Runtime name collision'
+    files={p.name:p.read_bytes() for p in paths}
     toc=files['CowCraft.toc'].decode('utf-8');version=re.search(r'^## Version: (\d+\.\d+\.\d+)\r?$',toc,re.M).group(1)
     assert re.search(r'^ns.VERSION = "([^"]+)"',files['Version.lua'].decode(),re.M).group(1)==version
     assert f'## {version}' in (ROOT/'CHANGELOG.md').read_text(encoding='utf-8').splitlines()

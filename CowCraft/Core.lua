@@ -6,6 +6,117 @@ local ADDON, ns = ...
 local CC = CreateFrame("Frame")
 ns.CC = CC
 
+-- Shared addon transport. A successful API call only queues a packet; delivery can
+-- still fail later through CHAT_MSG_SYSTEM. Never filter that user-visible event.
+-- Keep recipient state in memory only; saved friend/price/need data is untouched.
+local commOut, commBlocked, commRecent, commSeen, commReset = {}, {}, {}, {}, {}
+local commSending = false
+function ns.CommName(name)
+	if type(name) ~= "string" or name == "" then return nil end
+	-- CommTidy understands Forever surnames and its optional internal realm tag.
+	-- Never expand a bare first name: that could cancel a different same-first peer.
+	if ns.CommTidy then name = ns.CommTidy(name) end
+	return name:lower()
+end
+function ns.CommOnReset(fn) commReset[#commReset + 1] = fn end
+local function CommPurge(key)
+	for i = #commOut, 1, -1 do
+		if commOut[i].key == key then table.remove(commOut, i) end
+	end
+end
+local function CommOffline(key)
+	commBlocked[key] = GetTime() + 60
+	commSeen[key] = nil
+	CommPurge(key)
+end
+-- Only a new handshake from the actual peer lifts a failed-recipient cooldown.
+-- No retry timer, replay of partial packets, or saved last-seen connectivity guess.
+function ns.CommPeerSeen(sender)
+	local key = ns.CommName(sender)
+	if not key then return end
+	commSeen[key] = GetTime()
+	if commBlocked[key] then
+		commBlocked[key] = nil
+		commRecent[key] = nil
+		for _, fn in ipairs(commReset) do fn(key) end
+	end
+end
+local function CommRosterOffline(key, refreshed)
+	-- Incoming handshakes can precede refreshed roster data at login. Unknown or
+	-- missing APIs are not evidence of connectivity (nor a reason to drop data).
+	-- Do not re-read an indefinitely stale offline snapshot after a proven login.
+	-- A later roster event may supersede it; send failures always supersede it.
+	if commSeen[key] and (not refreshed or GetTime() - commSeen[key] < 5) then return false end
+	if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+		local ok, n = pcall(C_FriendList.GetNumFriends)
+		if ok and type(n) == "number" then for i = 1, n do
+			local good, info = pcall(C_FriendList.GetFriendInfoByIndex, i)
+			if good and type(info) == "table" and ns.CommName(info.name) == key and info.connected == false then return true end
+		end end
+	end
+	if GetNumGuildMembers and GetGuildRosterInfo then
+		local ok, n = pcall(GetNumGuildMembers)
+		if ok and type(n) == "number" then for i = 1, n do
+			local good, name, _, _, _, _, _, _, _, online = pcall(GetGuildRosterInfo, i)
+			if good and ns.CommName(name) == key and online == false then return true end
+		end end
+	end
+	return false
+end
+local function CommPump()
+	if commSending then return end
+	local m = table.remove(commOut, 1)
+	while m and m.key and ((commBlocked[m.key] and GetTime() < commBlocked[m.key]) or CommRosterOffline(m.key)) do
+		CommOffline(m.key)
+		m = table.remove(commOut, 1)
+	end
+	if not m then return end
+	commSending = true
+	if C_ChatInfo and C_ChatInfo.SendAddonMessage then
+		if m.key then commRecent[m.key] = GetTime() end
+		local ok = pcall(C_ChatInfo.SendAddonMessage, m.prefix, m.msg, m.channel, m.target)
+		if not ok and m.key then CommOffline(m.key) end
+	end
+	C_Timer.After(1, function() commSending = false CommPump() end)
+end
+function ns.CommQueue(prefix, msg, channel, target)
+	local key = channel == "WHISPER" and ns.CommName(target) or nil
+	if channel == "WHISPER" and not key then return false end
+	if key and commBlocked[key] and GetTime() < commBlocked[key] then return false end
+	if #commOut >= 520 then return false end
+	commOut[#commOut + 1] = {prefix=prefix, msg=msg, channel=channel, target=target, key=key}
+	CommPump()
+	return true
+end
+local function CommSystem(text)
+	if type(text) ~= "string" then return end
+	local fmt = ERR_CHAT_PLAYER_NOT_FOUND_S
+	if type(fmt) ~= "string" then return end
+	-- Escape all Lua pattern characters, then replace exactly one localized %s.
+	local start, stop = fmt:find("%s", 1, true)
+	if not start then start, stop = fmt:find("%1$s", 1, true) end
+	if not start then return end
+	local before, after = fmt:sub(1, start - 1), fmt:sub(stop + 1)
+	if before:find("%%") or after:find("%%") then return end
+	local function esc(s) return (s:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")) end
+	local name = text:match("^" .. esc(before) .. "(.+)" .. esc(after) .. "$")
+	local key = ns.CommName(name)
+	-- Correlate only exact names recently whispered by CowCraft. Manual failures
+	-- without CowCraft traffic do nothing; the original error always remains visible.
+	if key and commRecent[key] and GetTime() - commRecent[key] <= 10 then CommOffline(key) end
+end
+local commEv = CreateFrame("Frame")
+commEv:RegisterEvent("CHAT_MSG_SYSTEM")
+commEv:RegisterEvent("FRIENDLIST_UPDATE")
+commEv:RegisterEvent("GUILD_ROSTER_UPDATE")
+commEv:SetScript("OnEvent", function(_, event, text)
+	if event == "CHAT_MSG_SYSTEM" then CommSystem(text) else
+		local peers = {}
+		for _, m in ipairs(commOut) do if m.key then peers[m.key] = true end end
+		for key in pairs(peers) do if CommRosterOffline(key, true) then CommOffline(key) end end
+	end
+end)
+
 ns.DEFAULT_PRICE = "first(dbmarket, dbminbuyout, dbregionmarketavg)"
 
 local function say(msg) print("|cff66ccffCowCraft:|r " .. msg) end

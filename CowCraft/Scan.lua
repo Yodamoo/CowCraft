@@ -714,7 +714,7 @@ ns._AtrEvent = function(event, data) atrListener:ReceiveEvent(event, data) end
 local SPREFIX = "CowCraftAH"
 local SHARE_FRESH = 48 * 3600     -- shared prices older than this are ignored
 local MAX_SEND, MAX_KEEP = 400, 3000
-local sh = { out = {}, sending = false, offered = {}, asked = {}, served = {}, incoming = {} }
+local sh = { offered = {}, asked = {}, served = {}, incoming = {} }
 
 local function ShareOn() return not (ns.db and ns.db.settings and ns.db.settings.sharePrices == false) end
 local function Faction() return (UnitFactionGroup and UnitFactionGroup("player")) or "?" end
@@ -752,20 +752,17 @@ local function MinePrice(id)
 	if m then return m, age, p and p.q or 0 end
 end
 
--- one message a second (well under the addon-message limits)
-local function Pump()
-	if sh.sending then return end
-	local m = table.remove(sh.out, 1)
-	if not m then return end
-	sh.sending = true
-	if C_ChatInfo and C_ChatInfo.SendAddonMessage then pcall(C_ChatInfo.SendAddonMessage, SPREFIX, m[1], m[2], m[3]) end
-	C_Timer.After(1, function() sh.sending = false Pump() end)
-end
+-- All CowCraft prefixes share the rate limit and failed-recipient cancellation.
 local function Queue(msg, channel, target)
-	if #sh.out > 200 then return end
-	table.insert(sh.out, { msg, channel, target })
-	Pump()
+	return ns.CommQueue(SPREFIX, msg, channel, target)
 end
+ns.CommOnReset(function(key)
+	if ns.CommName(sh.lastAskPeer) == key then sh.lastAsk, sh.lastAskPeer = nil, nil end
+	for name in pairs(sh.served) do if ns.CommName(name) == key then sh.served[name] = nil end end
+	for name in pairs(sh.offered) do
+		if name:sub(1,7) == "WHISPER" and ns.CommName(name:sub(8)) == key then sh.offered[name] = nil end
+	end
+end)
 
 -- tell others how fresh your prices are: "O:<realm>:<faction>:<minutes ago>:<count>"
 local function Offer(channel, target)
@@ -849,6 +846,7 @@ local function OnShare(text, channel, sender)
 		local realm, faction, age = rest:match("^([^:]+):([^:]+):(%d+)")
 		age = tonumber(age)
 		if realm ~= RealmKey() or faction ~= Faction() or not age then return end
+		ns.CommPeerSeen(sender)
 		local lg = ShareLog(who)
 		lg.offerT, lg.offerAge, lg.offerN = time(), age, tonumber(rest:match("^[^:]+:[^:]+:%d+:(%d+)"))
 		local mine = NewestAge()
@@ -856,9 +854,11 @@ local function OnShare(text, channel, sender)
 		if mine and mine - age < 30 then return end
 		if sh.lastAsk and GetTime() - sh.lastAsk < 600 then return end
 		sh.lastAsk = GetTime()
+		sh.lastAskPeer = sender
 		sh.incoming[who] = { got = 0, kept = 0 }
 		Queue("R:" .. (mine or 0), "WHISPER", sender)
 	elseif kind == "R" then
+		ns.CommPeerSeen(sender)
 		local since = tonumber(rest)
 		Serve(sender, since and since > 0 and since or nil)
 	elseif kind == "S" then

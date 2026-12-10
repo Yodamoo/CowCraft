@@ -6,7 +6,7 @@
 -- No popups. Turn it off with /cc versioncheck.
 local ADDON, ns = ...
 
-ns.VERSION = "1.0.68"   -- tools/release.sh keeps this in step with CowCraft.toc
+ns.VERSION = "1.0.69"   -- tools/release.sh keeps this in step with CowCraft.toc
 
 -- every file in CowCraft.toc and something it defines: a missing one wasn't loaded
 -- (add new files here; Version.lua itself is loaded last)
@@ -70,10 +70,13 @@ end
 
 -- other players' versions, over the guild and group addon channels
 local told, replied, lastHello = {}, {}, {}
+ns.CommOnReset(function(key)
+	for name in pairs(replied) do if ns.CommName(name) == key then replied[name] = nil end end
+end)
 
 local function Send(kind, channel, target)
 	if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
-	pcall(C_ChatInfo.SendAddonMessage, PREFIX, kind .. ":" .. ns.VERSION .. ":" .. MY_FILES, channel, target)
+	ns.CommQueue(PREFIX, kind .. ":" .. ns.VERSION .. ":" .. MY_FILES, channel, target)
 end
 
 local function Hello(channel)
@@ -95,6 +98,7 @@ local function OnMessage(text, channel, sender)
 	if who == me then return end
 	local kind, ver, files = text:match("^(%u+):([%d%.]+):(%x*)$")
 	if not kind then return end
+	if kind == "HI" then ns.CommPeerSeen(sender) end
 	local cmp = Compare(ver, ns.VERSION)
 	if cmp > 0 and not told[ver] then
 		told[ver] = true
@@ -102,8 +106,8 @@ local function OnMessage(text, channel, sender)
 		Say(("a newer CowCraft (%s) is out, %s has it. Update it, %s."):format(ver, who, after))
 	elseif cmp < 0 and kind == "HI" then
 		-- they have an older one: tell them (once per player per session)
-		if not replied[who] then
-			replied[who] = true
+		if not replied[sender] then
+			replied[sender] = true
 			Send("V", "WHISPER", sender)
 		end
 	end

@@ -111,6 +111,7 @@ local function FullName(name)
 	return full
 end
 ns.MailFullName = FullName
+ns.CommTidy = function(name) return IsForever() and Tidy(name) or name end
 
 -- one of your characters, as mail needs it
 function ns.CharMailName(key)
@@ -163,19 +164,8 @@ end
 --   "W:<char>:<prof>:<i>/<n>:id,qty;"  what it needs (base 36), in parts
 --   "Q"                                 please send yours
 -- ---------------------------------------------------------------------------
-local out, sending = {}, false
-local function Pump()
-	if sending then return end
-	local m = table.remove(out, 1)
-	if not m then return end
-	sending = true
-	if C_ChatInfo and C_ChatInfo.SendAddonMessage then pcall(C_ChatInfo.SendAddonMessage, NPREFIX, m[1], m[2], m[3]) end
-	C_Timer.After(1, function() sending = false Pump() end)
-end
 local function Queue(msg, channel, target)
-	if #out > 300 then return end
-	table.insert(out, { msg, channel, target })
-	Pump()
+	return ns.CommQueue(NPREFIX, msg, channel, target)
 end
 local function B36(n) n = math.floor(n) local s, d = "", "0123456789abcdefghijklmnopqrstuvwxyz" repeat local r = n % 36 s = d:sub(r + 1, r + 1) .. s n = (n - r) / 36 until n == 0 return s end
 
@@ -221,6 +211,11 @@ local function NetWants()
 end
 
 local lastSent = {}
+ns.CommOnReset(function(key)
+	for k in pairs(lastSent) do
+		if k:sub(1,7) == "WHISPER" and ns.CommName(k:sub(8)) == key then lastSent[k] = nil end
+	end
+end)
 local function Friends()
 	ns.db.friends = ns.db.friends or {}
 	return ns.db.friends
@@ -353,6 +348,7 @@ local function OnNeeds(text, channel, sender)
 	if from == UnitName("player") then return end
 	Learn(sender)   -- a Forever sender is "First Surname" (maybe with a realm tag)
 	if text == "Q" then
+		ns.CommPeerSeen(sender)
 		local key = channel == "WHISPER" and "WHISPER" .. sender or channel
 		if channel == "WHISPER" then SendNeeds("WHISPER", sender)
 		elseif not SendNeeds(channel) then SendNeeds("WHISPER", sender) end   -- channel sent < 10 min ago: tell just them
@@ -1758,6 +1754,9 @@ end
 -- (their login "Q"), whispered to them only, at most once per 5 minutes per friend
 ns.REQUEST_RESEND = 900
 local replied = {}
+ns.CommOnReset(function(key)
+	for name in pairs(replied) do if ns.CommName(name) == key then replied[name] = nil end end
+end)
 function ns.ReplyRequests(sender)
 	if not sender or not next(Requests()) then return end
 	if replied[sender] and GetTime() - replied[sender] < 300 then return end

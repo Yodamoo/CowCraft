@@ -9,6 +9,7 @@ local function obj()
   return setmetatable(o, {__index=function(t,k)
     if k:sub(1,1):match("%l") then return nil end
     if k=="SetEnabled" then return function(self,v) self._enabled=v end end
+    if k=="RegisterEvent" then return function(self,e) self._events=rawget(self,"_events") or {}; self._events[e]=true end end
     if k=="Enable" then return function(self) self._enabled=true end end
     if k=="Disable" then return function(self) self._enabled=false end end
     if k=="GetWidth" then return function() return 610 end end

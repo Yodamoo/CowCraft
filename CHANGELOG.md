@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.69
+
+- Stop queued addon whispers to a player after an exact-name offline error or confirmed offline roster state. Needs, recipe/request replies, AH prices and version replies share recipient cancellation and a one-second send limit; other players and broadcasts continue. The original system error remains visible.
+- A fresh login/request handshake can restart sharing without deleting saved friend data or replaying an abandoned packet tail. Missing roster APIs and stale login rosters are handled conservatively; failed peers have a one-minute cooldown with no automatic retries.
+
+Cross-checked: 17 Lua 5.1 mocked regression scripts. The previous version produced 71 failed sends over 71 simulated seconds in a controlled login/logout exchange; the fixed version produced one. Tests cover reconnection, full Forever names, localization, roster races, multi-prefix cancellation, price transfer, current Enchanting needs, in-transit requests and existing bank/mail/AH/vendor/advice protections. No in-game testing. Updating from 1.0.68 needs /reload only: existing Lua files changed; no TOC load-list changes.
+
 ## 1.0.68
 
 - Mail mats now offers eligible unbound/BoE gear to your own capable enchanter, regardless of price, material tier or previous auction failures. If you are the enchanter it stays for disenchanting here; if your own enchanter cannot do it yet, it waits safely.

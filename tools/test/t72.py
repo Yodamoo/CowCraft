@@ -8,7 +8,7 @@ local k="Mr Smythe-Forever"
 local g=ns.GuideFor("Leatherworking",k); local i=ns.StepIndex(g.steps,148)
 local a=g.source.." step "..g.steps[i].name
 ns.db.chars[k].faction="Alliance"
-ns.SetRoute(k,"easiest")
+ns.SetRoute(k,"Leatherworking","easiest")
 g=ns.GuideFor("Leatherworking",k); i=ns.StepIndex(g.steps,148)
 local b=g.source.." step "..g.steps[i].name.." "..g.steps[i].from.."-"..g.steps[i].to
 ns.db.chars[k].faction="Horde"
@@ -29,7 +29,7 @@ lua.execute('''
 local ns = NS
 local key = "Mr Smythe-Forever"
 assert(ns.GuideFor("Leatherworking", key).source:find("Tried & Tested", 1, true))
-ns.SetRoute(key, "easiest")
+ns.SetRoute(key,"Leatherworking","easiest")
 assert(ns.GuideFor("Leatherworking", key).source:find("Easiest", 1, true))
 assert(ns.GuideFor("Alchemy").source:find("Tried & Tested", 1, true))
 ''')

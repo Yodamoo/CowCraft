@@ -952,7 +952,8 @@ local function ViewHelp()
 		L("/cc mailto  who gets each profession's mats (/cc mailto leatherworking Bertha, or clear).  /cc mailconfirm  list before mailing on/off.  /cc mailfriends  friends included automatically on/off.  /cc needs  friends' needs (off|on to stop sharing yours).")
 		L("/cc find <items>  ask friends' CowCraft who has spare of them (only spare after their leveling).  /cc found  list answers.  /cc want <n> <item>  request it.")
 		L("/cc item <link>  how CowCraft sees one item (recipe level, who learns it, bank or bags).")
-		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).  /cc metalfirst engineering|blacksmithing  who gets bars first.  /cc tiers on|off  keep only the current + next tier (on) or the whole route.  /cc route easiest|tested [character]  which Wowhead leveling route a character follows.")
+		L("/cc request  ask friends' CowCraft for the mats you're missing for one recipe (also the Ask friends button at the mailbox).  /cc metalfirst engineering|blacksmithing  who gets bars first.  /cc tiers on|off  keep only the current + next tier (on) or the whole route.  /cc route easiest|tested <profession> [character]  which Wowhead route that profession follows (default Easiest).")
+		L("Material donations cover both available routes (overlapping quantities use the larger requirement). Alternative-route materials stay protected as reserve stock; guide shopping and current-step withdrawals follow the selected route.")
 		L("/cc share  guildmates with CowCraft share their latest AH scans (on by default).  /cc share off  stop.  /cc share Name  send yours to a friend.")
 		L("/cc transmute  transmute cooldown alarm.  /cc scan  rescan.  /cc tooltip  item tooltip lines on/off.")
 	end
@@ -1029,25 +1030,25 @@ local function BuildToolbar()
 		frame.buyAll = mk("Shop: next tiers", "Makes an Auctionator shopping list of everything still missing for your leveling stock (this tier + next; /cc tiers off = all the way to 300), with a price cap per item. You see the list and total first.", true)
 		frame.buyStep = mk("Shop: my steps", "Makes an Auctionator shopping list of the mats still missing for the steps you picked for this profession (the arrows in the AH and bank panels: current step up to the next 10), with a price cap per item. You see the list and total first.", false)
 	end
-	-- which Wowhead route this character follows (all its professions)
+	-- which Wowhead route this character follows for the selected profession
 	if not frame.routeButton then
 		local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
 		b:SetSize(150, 22)
 		b:SetScript("OnClick", function()
-			ns.SetRoute(state.char, ns.RouteOf(state.char) == "easiest" and "tested" or "easiest")
+			ns.SetRoute(state.char, state.prof, ns.RouteOf(state.char, state.prof) == "easiest" and "tested" or "easiest")
 		end)
 		b:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:SetText("Leveling route")
 			GameTooltip:AddLine("Tried & Tested: the route Wowhead's writers played in Forever.", 1, 1, 1, true)
 			GameTooltip:AddLine("Easiest: Wowhead's calculated planner (experimental): fewer crafts, but it doesn't know prices and some recipes need reputation.", 1, 1, 1, true)
-			GameTooltip:AddLine("Click to switch. It's per character, for all its professions; bank, mail, shopping and advice follow it.", 0.6, 0.6, 0.6, true)
+			GameTooltip:AddLine("Click to switch for this profession on this character. Easiest is the default. Guide and shopping follow this choice; shared donations cover both available routes.", 0.6, 0.6, 0.6, true)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		frame.routeButton = b
 	end
-	frame.routeButton:SetText(ns.RouteOf(state.char) == "easiest" and "Route: Easiest" or "Route: Tried & Tested")
+	frame.routeButton:SetText(ns.RouteOf(state.char, state.prof) == "easiest" and "Route: Easiest" or "Route: Tried & Tested")
 	local canShop = state.prof and ns.CRAFT_GUIDES[state.prof] and true or false
 	local canRoute = state.prof and ns.EASIEST_GUIDES and ns.EASIEST_GUIDES[state.prof] and true or false
 	frame.buyStep:SetShown(canShop)
@@ -1645,9 +1646,17 @@ SlashCmdList.COWCRAFT = function(msg)
 	elseif cmd == "holds" then
 		ns.HoldReminder(true)
 	elseif cmd == "route" then
-		-- /cc route [easiest|tested] [character name]
+		-- /cc route [easiest|tested] [profession] [character name]
 		local a, who = (rest or ""):match("^%s*(%S*)%s*(.-)%s*$")
 		a = (a or ""):lower()
+		local prof
+		for _, p in ipairs(ns.PROF_ORDER) do
+			local prefix = who:sub(1, #p):lower()
+			if prefix == p:lower() and (who:sub(#p + 1, #p + 1) == " " or #who == #p) then
+				prof, who = p, who:sub(#p + 1):match("^%s*(.-)%s*$")
+				break
+			end
+		end
 		local key = ns.charKey
 		if who and who ~= "" then
 			key = nil
@@ -1656,13 +1665,28 @@ SlashCmdList.COWCRAFT = function(msg)
 			end
 			if not key then print("|cff66ccffCowCraft:|r no character called " .. who .. ".") return end
 		end
-		if a == "easiest" or a == "tested" then ns.SetRoute(key, a)
+		if a == "easiest" or a == "tested" then
+			local c = ns.db.chars[key]
+			if not prof and state.tab == "guide" and state.char == key then prof = state.prof end
+			if not prof then
+				local choices = {}
+				for p in pairs(c.profs or {}) do if ns.EASIEST_GUIDES[p] then choices[#choices + 1] = p end end
+				if #choices == 1 then prof = choices[1] end
+			end
+			if not prof or not c.profs[prof] then
+				print("|cff66ccffCowCraft:|r choose a profession: /cc route " .. a .. " <profession> [character], or use the Route button on its Guide tab.")
+				return
+			end
+			ns.SetRoute(key, prof, a)
 		else
 			for _, k in ipairs(ns.Chars()) do
 				local c = ns.db.chars[k]
-				print("|cff66ccffCowCraft:|r " .. (c.name or k) .. ": " .. ns.RouteName(ns.RouteOf(c)))
+				for _, p in ipairs(ProfList(c)) do
+					local g = ns.GuideFor(p, c)
+					if g then print("|cff66ccffCowCraft:|r " .. (c.name or k) .. " / " .. p .. ": " .. ns.RouteName(g.easiest and "easiest" or "tested")) end
+				end
 			end
-			print("|cff66ccffCowCraft:|r /cc route easiest|tested [character]  (or the Route button on the Guide tab)")
+			print("|cff66ccffCowCraft:|r /cc route easiest|tested <profession> [character]  (or the Route button on the Guide tab). Default: Easiest where available.")
 		end
 	elseif cmd == "tiers" then
 		local a = (rest or ""):lower()

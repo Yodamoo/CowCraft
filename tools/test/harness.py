@@ -92,6 +92,12 @@ local ns = NS
 ns.CC._OnEvent(ns.CC, "ADDON_LOADED", "CowCraft")
 -- fake a second char
 CowCraftDB.chars["Mr Smythe-Forever"] = { name="Mr Smythe", class="ROGUE", level=38, profs={Leatherworking={skill=148,max=150}, Skinning={skill=150,max=225}}, bags={[2319]=60,[765]=10}, bank={[4234]=12}, recipes={} }
+-- Historical planner fixtures deliberately use Tested. Default/migration tests
+-- clear these explicit profession choices in t85, rather than changing old expectations.
+for _, c in pairs(ns.db.chars) do
+ c.routes = {}
+ for _, prof in ipairs(ns.PROF_ORDER) do c.routes[prof] = "tested" end
+end
 ns.CC._OnEvent(ns.CC, "PLAYER_LOGIN")
 ns.CC._OnEvent(ns.CC, "TRADE_SKILL_SHOW")
 local n=0; while #PENDING>0 and n<50 do local f=table.remove(PENDING,1); f(); n=n+1 end

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.70
+
+- Save the Guide route independently for every profession on every character. Easiest is now the default for every unset choice, including existing characters; the former character-wide choice is retired. Tried & Tested remains an optional saved profession choice, and professions without an Easiest guide use their available guide.
+- Friends' material wish lists now cover both available routes. Shared materials use the larger requirement for the two alternatives, rather than adding both routes together; different characters/professions still have separate needs. Owned stock and mail in transit are counted once. Intermediate crafts are resolved before comparing alternative material requirements.
+- Keep donated alternative-route materials as reserve stock on the receiving account, including bank clear-out and mail/sell protections. Guide shopping and current-step withdrawals still follow that character/profession's chosen route. Route edits refresh shared needs promptly, and empty lists clear obsolete needs.
+- The Route button and /cc route easiest|tested <profession> [character] now select one profession. Friend BoE gear routing still requires the separate fresh current Enchanting skill-up needs and trusted outputs; broad guide wishes do not qualify.
+
+Cross-checked: 18 Lua 5.1 mocked regression scripts, including UI clicks, all supported profession preferences, migration/defaults, reload persistence, target-character shopping/planning, both-route wire messages, alternative/intermediate quantities, owned/in-transit accounting, friend mail, reserve protection, bank/AH/vendor paths and existing Enchanting/offline safeguards. No in-game testing. Updating from 1.0.69 needs /reload only: existing Lua files changed; no runtime files or TOC load-list changes.
+
 ## 1.0.69
 
 - Stop queued addon whispers to a player after an exact-name offline error or confirmed offline roster state. Needs, recipe/request replies, AH prices and version replies share recipient cancellation and a one-second send limit; other players and broadcasts continue. The original system error remains visible.

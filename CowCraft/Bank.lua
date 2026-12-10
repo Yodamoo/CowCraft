@@ -649,7 +649,7 @@ function ns.PlanClearOut()
 	local a = ns.Analyze()
 	local me = ns.charKey
 	local keep = {}
-	local need = ns.BuildDemand and ns.BuildDemand() or a.need
+	local need = ns.BuildStockDemand and ns.BuildStockDemand() or a.need
 	for id, n in pairs(need) do
 		for _, u in ipairs(n.uses) do if u.key == me then keep[id] = (keep[id] or 0) + u.amount end end
 	end

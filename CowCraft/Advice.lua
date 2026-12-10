@@ -524,30 +524,41 @@ end
 -- Guides
 -- ---------------------------------------------------------------------------
 
--- The leveling route a character follows for a profession. Each character picks one (/cc route, or
--- the Route button on the Guide tab): "tested" = Wowhead's Tried & Tested guide (default),
--- "easiest" = Wowhead's calculated Easiest planner (per faction). who = char key or char record.
--- Professions without an Easiest route (Mining's smelting) always use Tried & Tested.
-function ns.RouteOf(who)
+-- Saved per character AND canonical profession. Unset choices use Easiest.
+-- Retire the old character-wide choice rather than seeding implicit Tested defaults.
+-- Reads may migrate storage, but must never notify/refresh while a panel is rendering.
+function ns.RouteOf(who, prof)
 	local c = type(who) == "table" and who or (ns.db and ns.db.chars[who or ns.charKey])
-	return c and c.route == "easiest" and "easiest" or "tested"
+	prof = ns.CanonicalProf(prof) or prof
+	if c then c.route = nil end
+	return c and c.routes and c.routes[prof] == "tested" and "tested" or "easiest"
 end
-function ns.GuideFor(prof, who)
+function ns.GuideFor(prof, who, route)
 	local c = type(who) == "table" and who or (ns.db and ns.db.chars[who or ns.charKey])
-	if c and c.route == "easiest" then
+	prof = ns.CanonicalProf(prof) or prof
+	if (route or ns.RouteOf(c or who, prof)) == "easiest" then
 		local e = ns.EASIEST_GUIDES and ns.EASIEST_GUIDES[prof]
-		if e then return e[c.faction == "Horde" and "Horde" or "Alliance"] or e.Alliance end
+		local g = e and (e[c and c.faction == "Horde" and "Horde" or "Alliance"] or e.Alliance)
+		if g then return g end
 	end
 	return ns.CRAFT_GUIDES[prof]
 end
 function ns.RouteName(route) return route == "easiest" and "Easiest (Wowhead's calculated planner)" or "Tried & Tested" end
-function ns.SetRoute(key, route)
+function ns.SetRoute(key, prof, route)
 	local c = ns.db.chars[key or ns.charKey]
-	if not c then return end
-	c.route = route == "easiest" and "easiest" or nil
+	prof = ns.CanonicalProf(prof)
+	if not c or not prof or (route ~= "tested" and route ~= "easiest") then return end
+	c.route = nil
+	c.routes = c.routes or {}
+	if c.routes[prof] == route then return end
+	c.routes[prof] = route
 	ns.cache = nil
 	ns.Changed()
-	print("|cff66ccffCowCraft:|r " .. (c.name or "this character") .. " now follows the " .. ns.RouteName(ns.RouteOf(c)) .. " route. Bank, mail, shopping and advice use it too.")
+	if ns.StepsChanged then ns.StepsChanged() end
+	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+	if ns.RefreshCraftPanel then ns.RefreshCraftPanel() end
+	if ns.RouteNeedsChanged then ns.RouteNeedsChanged() end
+	print("|cff66ccffCowCraft:|r " .. (c.name or "this character") .. " now follows the " .. ns.RouteName(ns.RouteOf(c, prof)) .. " route for " .. prof .. ". Guide, shopping and planning use this choice. Shared donations cover both available routes.")
 end
 
 -- step that covers this skill, or the next one if skill is in a gap
@@ -688,12 +699,12 @@ function ns.StepsLabel(n)
 	return (n or 1) <= 1 and "current step" or ("next " .. n .. " steps")
 end
 
-local function BuildDemand()
+local function BuildDemand(route, skipChains)
 	local need = {}
 	for _, key in ipairs(ns.Chars()) do
 		local c = ns.db.chars[key]
 		for prof, p in pairs(c.profs or {}) do
-			local g = ns.GuideFor(prof, c)
+			local g = ns.GuideFor(prof, c, route)
 			if g and p.skill and p.skill < 300 then
 				local first = ns.StepIndex(g.steps, p.skill)
 				if first then
@@ -724,11 +735,94 @@ local function BuildDemand()
 			end
 		end
 	end
-	ns.ExpandChains(need)
+	if not skipChains then ns.ExpandChains(need) end
 	return need
 end
 
 ns.BuildDemand = function() return BuildDemand() end
+
+-- Donations support either guide, including alternative intermediate/direct
+-- materials. Expand each profession's alternatives before taking their maximum.
+-- Reserve a shared stock budget once per profession so different characters or
+-- professions cannot each spend the same owned intermediate while expanding.
+function ns.BuildSharedDemand()
+	local groups = {}
+	for _, route in ipairs({ "easiest", "tested" }) do
+		for id, n in pairs(BuildDemand(route, true)) do
+			for _, u in ipairs(n.uses) do
+				local p = ns.CanonicalProf(u.prof) or u.prof
+				groups[u.key] = groups[u.key] or {}
+				groups[u.key][p] = groups[u.key][p] or { easiest = {}, tested = {} }
+				local r = groups[u.key][p][route]
+				r[id] = r[id] or { total = 0, uses = {} }
+				r[id].total = r[id].total + u.amount
+				r[id].uses[#r[id].uses + 1] = u
+			end
+		end
+	end
+	local remaining, need = {}, {}
+	local function stock(id)
+		if remaining[id] == nil then remaining[id] = ns.Owned(id) or 0 end
+		return remaining[id]
+	end
+	for _, key in ipairs(ns.Chars()) do
+		for _, p in ipairs(ns.PROF_ORDER) do
+			local group = groups[key] and groups[key][p]
+			if group then
+				local best = {}
+				for _, route in ipairs({ "easiest", "tested" }) do
+					local demand = group[route]
+					ns.ExpandChains(demand, stock)
+					for id, n in pairs(demand) do
+						if not best[id] or n.total > best[id].total then best[id] = n end
+					end
+				end
+				for id, n in pairs(best) do
+					remaining[id] = math.max(stock(id) - n.total, 0)
+					need[id] = need[id] or { total = 0, uses = {} }
+					need[id].total = need[id].total + n.total
+					for _, u in ipairs(n.uses) do need[id].uses[#need[id].uses + 1] = u end
+				end
+			end
+		end
+	end
+	return need
+end
+
+-- Keep donated alternative-route materials useful on this account. Only the
+-- selected guide's quantities are current/soon (withdraw/vendor planning);
+-- alternative quantities are reserve stock, protected from sale and mail-away.
+function ns.BuildStockDemand()
+	local need = BuildDemand()
+	for id, shared in pairs(ns.BuildSharedDemand()) do
+		local have, per = {}, {}
+		for _, u in ipairs(need[id] and need[id].uses or {}) do
+			have[u.key] = have[u.key] or {}
+			have[u.key][u.prof] = (have[u.key][u.prof] or 0) + u.amount
+		end
+		for _, u in ipairs(shared.uses) do
+			per[u.key] = per[u.key] or {}
+			local e = per[u.key][u.prof]
+			if not e then
+				e = {}
+				for k, v in pairs(u) do e[k] = v end
+				e.amount = 0
+				per[u.key][u.prof] = e
+			end
+			e.amount = e.amount + u.amount
+		end
+		for key, profs in pairs(per) do for prof, u in pairs(profs) do
+			local extra = u.amount - (have[key] and have[key][prof] or 0)
+			if extra > 0 then
+				u.amount, u.now, u.soon = extra, false, false
+				need[id] = need[id] or { total=0, uses={} }
+				need[id].total = need[id].total + extra
+				need[id].uses[#need[id].uses+1] = u
+			end
+		end end
+	end
+	return need
+end
 
 -- Trainer-taught recipes (ns.ALL_RECIPES + ns.RSRC) a character almost surely knows: it has the
 -- profession at or above the recipe's skill. out -> { prof, made, mats }. key = one character, or
@@ -786,7 +880,8 @@ ns.CHAINS = {
 
 -- need[id].uses gain the raw mats behind each needed material you don't have enough of, carrying the
 -- same character, profession, step and "now" flag (so withdraw, keep and sell all follow the chain).
-function ns.ExpandChains(need)
+function ns.ExpandChains(need, stock)
+	stock = stock or ns.Owned
 	local function canon(p) return ns.CanonicalProf and ns.CanonicalProf(p) or p end
 	local profChars, producers = {}, {}
 	for _, key in ipairs(ns.Chars()) do
@@ -823,7 +918,7 @@ function ns.ExpandChains(need)
 		if e and pr and q.depth < 4 and #e.uses > (seen[q.id] or 0) then
 			local from = (seen[q.id] or 0) + 1
 			seen[q.id] = #e.uses
-			local deficit = e.total - (ns.Owned(q.id) or 0)
+			local deficit = e.total - (stock(q.id) or 0)
 			if deficit > 0 then
 				local frac = deficit / e.total
 				local uses = {}
@@ -1003,7 +1098,7 @@ end
 function ns.Analyze()
 	if ns.cache then return ns.cache end
 	ns.ClearPrices()
-	local need = BuildDemand()
+	local need = ns.BuildStockDemand()
 	local recipeUses = BuildRecipeUses()
 
 	-- filter: only this character's professions (you mail other mats to the right alts)

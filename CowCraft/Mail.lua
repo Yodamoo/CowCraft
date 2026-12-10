@@ -129,8 +129,8 @@ end
 -- { [key] = { [prof] = { [id] = qty } } }, counting only what that character holds itself
 -- (mats sitting on another character still need mailing).
 -- ---------------------------------------------------------------------------
-function ns.AccountWants()
-	local need = ns.BuildDemand()
+function ns.AccountWants(demand)
+	local need = demand or ns.BuildStockDemand()
 	local want = {}
 	for id, n in pairs(need) do
 		local per = {}
@@ -184,7 +184,7 @@ ns.RecipeNameHash = NameHash
 
 -- what this account still needs, net of everything it owns (so friends only fill real gaps)
 local function NetWants()
-	local need = ns.BuildDemand()
+	local need = ns.BuildSharedDemand()
 	local want = {}
 	for id, n in pairs(need) do
 		local left = (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and 0 or (n.total - (ns.Owned(id) or 0))
@@ -231,10 +231,10 @@ local function SendKnown(name, prof, t, owner, list, channel, target)
 	if #chunks > 12 then return end
 	for i, ch in ipairs(chunks) do Queue(head .. i .. "/" .. #chunks .. ":" .. ch, channel, target) end
 end
-local function SendNeeds(channel, target)
+local function SendNeeds(channel, target, force)
 	if not SyncOn() then return end
 	local key = channel .. (target or "")
-	if lastSent[key] and GetTime() - lastSent[key] < 600 then return false end
+	if not force and lastSent[key] and GetTime() - lastSent[key] < 600 then return false end
 	lastSent[key] = GetTime()
 	for _, k in ipairs(ns.Chars()) do
 		local c = ns.db.chars[k]
@@ -291,7 +291,20 @@ local function SendNeeds(channel, target)
 			relayed = relayed + 1
 		end
 	end
-	for name, profs in pairs(NetWants()) do
+	local wants = NetWants()
+	-- Send empty lists too: switching routes can remove the last material for a
+	-- profession (or finish its route). Omitting it leaves stale needs on friends.
+	for _, k in ipairs(ns.Chars()) do
+		local name, c = ns.CharMailName(k), ns.db.chars[k]
+		if name then
+			wants[name] = wants[name] or {}
+			for prof in pairs(c.profs or {}) do
+				local p = Canon(prof)
+				wants[name][p] = wants[name][p] or {}
+			end
+		end
+	end
+	for name, profs in pairs(wants) do
 		for prof, items in pairs(profs) do
 			local chunks, buf = {}, ""
 			local head = "W:" .. name .. ":" .. prof .. ":"
@@ -300,7 +313,7 @@ local function SendNeeds(channel, target)
 				if #head + 8 + #buf + #e > 250 then table.insert(chunks, buf) buf = "" end
 				buf = buf .. e
 			end
-			if buf ~= "" then table.insert(chunks, buf) end
+			table.insert(chunks, buf)
 			for i, ch in ipairs(chunks) do Queue(head .. i .. "/" .. #chunks .. ":" .. ch, channel, target) end
 		end
 	end
@@ -309,12 +322,29 @@ end
 ns.SendNeeds = SendNeeds
 ns._Queue, ns._B36, ns._SyncOn = Queue, B36, SyncOn
 
-local function Broadcast(ask)
+local function Broadcast(ask, force)
 	if not SyncOn() then return end
-	if IsInGuild and IsInGuild() then if ask then Queue("Q", "GUILD") end SendNeeds("GUILD") end
+	if IsInGuild and IsInGuild() then if ask then Queue("Q", "GUILD") end SendNeeds("GUILD", nil, force) end
 	local g = (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
-	if g then if ask then Queue("Q", g) end SendNeeds(g) end
+	if g then if ask then Queue("Q", g) end SendNeeds(g, nil, force) end
 	if ns.SendRequests then ns.SendRequests() end
+end
+
+-- Explicit route edits should not wait for the ordinary ten-minute throttle.
+-- Coalesce rapid clicks; retain the shared transport's rate/offline safeguards.
+local routePending = false
+function ns.RouteNeedsChanged()
+	if routePending then return end
+	routePending = true
+	C_Timer.After(1, function()
+		routePending = false
+		local peers = {}
+		for key, at in pairs(lastSent) do
+			if key:sub(1, 7) == "WHISPER" and GetTime() - at < 600 then peers[#peers + 1] = key:sub(8) end
+		end
+		Broadcast(false, true)
+		for _, peer in ipairs(peers) do SendNeeds("WHISPER", peer, true) end
+	end)
 end
 
 -- ask friends' CowCraft who needs the recipes in your bags that none of your characters needs
@@ -507,12 +537,23 @@ function ns.OwnCharByName(name)
 	end
 end
 
--- a friend's remaining need for an item (minus what you've mailed since their list), per profession
-local function FriendWant(f, prof, id)
-	local w = f.want and f.want[prof] and f.want[prof][id]
-	if not w then return 0 end
-	local sent = f.mailed and f.mailed[id] and f.mailed[id].n or 0
-	return math.max(w - sent, 0)
+-- Combine eligible professions before deducting the per-item in-transit ledger.
+-- One shipment must not be subtracted again for every profession using the item.
+local function FriendWants(name, f, typedFor)
+	local want, labels = {}, {}
+	for prof, items in pairs(f.want or {}) do
+		if ns.FriendGetsProf(name, prof, typedFor) then
+			for id, n in pairs(items) do
+				want[id] = (want[id] or 0) + n
+				labels[id] = labels[id] and (labels[id] .. "/" .. prof) or prof
+			end
+		end
+	end
+	for id, n in pairs(want) do
+		local sent = f.mailed and f.mailed[id] and f.mailed[id].n or 0
+		want[id] = math.max(n - sent, 0)
+	end
+	return want, labels
 end
 
 -- ---------------------------------------------------------------------------
@@ -692,7 +733,7 @@ function ns.PlanMail(extra)
 		end
 	end
 	if not next(avail) then return ns.PlanDisenchantMail(gear) end
-	local need = ns.BuildDemand()
+	local need = ns.BuildStockDemand()
 	-- professions you typed a recipient for: that person gets them, even when this character levels
 	-- the same profession (typing your own character here keeps them)
 	local typedFor = {}   -- prof -> typed recipient
@@ -768,7 +809,7 @@ function ns.PlanMail(extra)
 			end
 		end
 	end
-	local wants = ns.AccountWants()
+	local wants = ns.AccountWants(need)
 	for key, profs in pairs(wants) do
 		if key ~= me then
 			for prof, items in pairs(profs) do
@@ -886,15 +927,9 @@ function ns.PlanMail(extra)
 			f = { want = {} }
 		end
 		friendKey = name
-		for prof, items in pairs(f.want or {}) do
-			-- a profession with a typed recipient only mails to that person; with "friends too" off,
-			-- only friends you typed in get anything (ns.FriendGetsProf, shared with ns.FriendNeed)
-			if ns.FriendGetsProf(name, prof, typedFor) then
-				for id in pairs(items) do
-					local w = FriendWant(f, prof, id)
-					if w > 0 then give(full, nil, id, w, prof .. " leveling (" .. name .. "'s CowCraft)") end
-				end
-			end
+		local wants, profs = FriendWants(name, f, typedFor)
+		for id, w in pairs(wants) do
+			if w > 0 then give(full, nil, id, w, profs[id] .. " leveling (" .. name .. "'s CowCraft)") end
 		end
 	end
 	friendKey = nil
@@ -2021,7 +2056,7 @@ function ns.SpareForFriends(id)
 	local hold = (Settings().hold or {})[id]
 	if hold == 0 then return 0 end
 	local total, where = ns.Owned(id)
-	local need = ns.BuildDemand()[id]
+	local need = ns.BuildStockDemand()[id]
 	local spare = total - (need and need.total or 0) - (hold or 0)
 	local holder, most = nil, 0
 	for _, w in ipairs(where or {}) do
@@ -2189,9 +2224,7 @@ function ns.FriendNeed(id)
 	for p, n in pairs(MailTo()) do if n ~= "" then typedFor[p] = n end end
 	for name, f in pairs(Friends()) do
 		if ns.FriendMailable(name, f, now) then
-			for prof in pairs(f.want or {}) do
-				if ns.FriendGetsProf(name, prof, typedFor) then total = total + FriendWant(f, prof, id) end
-			end
+			total = total + (FriendWants(name, f, typedFor)[id] or 0)
 		end
 	end
 	return total

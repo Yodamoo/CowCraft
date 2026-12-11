@@ -967,7 +967,7 @@ local function ViewHelp()
 		Row({ icon = "Interface\\Icons\\Trade_Alchemy", text = HEAD .. "Profession window|r", sub = "A CowCraft panel with craft buttons for leveling and for gold, and 'Buy vendor reagents'." })
 		Row({ icon = "Interface\\Icons\\INV_Misc_Bag_10", text = HEAD .. "Bank|r", sub = "Deposit spare mats, or withdraw what you need now. You always see the list first." })
 		Row({ icon = "Interface\\Icons\\INV_Misc_Coin_01", text = HEAD .. "Vendor|r", sub = "'CowCraft: reagents' buys vials, thread and so on, only as many as your mats can use." })
-		Row({ icon = "Interface\\Icons\\INV_Misc_Coin_03", text = HEAD .. "Auction house|r", sub = "A CowCraft panel next to the AH: scan prices for this character's crafts, buy missing mats, and post your sell list. One click per buy or post (Blizzard's rule). TSM and Auctionator are optional." })
+		Row({ icon = "Interface\\Icons\\INV_Misc_Coin_03", text = HEAD .. "Auction house|r", sub = "A CowCraft panel next to the AH: scan prices for this character's crafts, buy missing mats, and post your sell list. Review and click each buy or post. TSM and Auctionator are optional." })
 		Row({ icon = "Interface\\Icons\\INV_Misc_Note_01", text = HEAD .. "Shop buttons|r", sub = "Guide: native shopping preview and live buying at the AH; optional exports in Settings." })
 		Row({ icon = "Interface\\Icons\\INV_Misc_Coin_02", text = HEAD .. "Send sell list to TSM|r", sub = "On the Sell / AH tab: TSM posts your spare mats with its own undercut and price floor." })
 	end

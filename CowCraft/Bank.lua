@@ -337,14 +337,15 @@ function ns.PlanDeposit()
 	local skip = NoDeposit()
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
+		local de=ns.DisenchantVerdict(id,st.bag,st.slot)
 		if skip[id] then
 			-- you chose to keep it in your bags
 		elseif CratesWait(crateWhy, st)
-			or (ns.DisenchantVerdict(id, st.bag, st.slot) and ns.DisenchantVerdict(id, st.bag, st.slot).action == "wait")
+			or (de and de.bank == true)
 			or ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later")
 			or (ns.LockboxVerdict and not ns.MageScroll(id) and ns.LockboxVerdict(id, st.bag, st.slot) == "later") then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
-		elseif not TOOLS[id] and not ns.KeepDrink(id) and not spare[id] and not ns.CRATES[id] and ns.IsMaterialItem(id) and a.relevant(id) then
+		elseif not de and not TOOLS[id] and not ns.KeepDrink(id) and not spare[id] and not ns.CRATES[id] and ns.IsMaterialItem(id) and a.relevant(id) then
 			local want = need[id] or 0
 			if (kept[id] or 0) < want then
 				kept[id] = (kept[id] or 0) + st.count
@@ -364,8 +365,9 @@ function ns.PlanDepositAll()
 	for _, st in ipairs(Stacks(ns.BagList())) do
 		local id = st.id
 		local info = C_Container.GetContainerItemInfo(st.bag, st.slot)
-		if not NoDeposit()[id] and (ns.DE_ITEMS[id] or CratesWait(crateWhy, st) or ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later")
-			or (ns.LockboxVerdict and not ns.MageScroll(id) and ns.LockboxVerdict(id, st.bag, st.slot) == "later") or (not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not ns.CRATES[id] and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
+		local de=ns.DisenchantVerdict(id,st.bag,st.slot)
+		if not NoDeposit()[id] and ((de and (de.bank or de.action=="mail" or de.action=="here")) or CratesWait(crateWhy, st) or ns.RecipeForLater(id, st.bag, st.slot) or (ns.ScrollVerdict and ns.ScrollVerdict(id, st.bag, st.slot) == "later")
+			or (ns.LockboxVerdict and not ns.MageScroll(id) and ns.LockboxVerdict(id, st.bag, st.slot) == "later") or (not de and not TOOLS[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not ns.CRATES[id] and ns.IsMaterialItem(id))) and not (info and info.isLocked) then
 			table.insert(moves, { from = st, id = id, count = st.count, toBank = true })
 		end
 	end
@@ -409,6 +411,7 @@ function ns.BagReasons()
 		elseif gearReasons[id] then
 			local reasons={} for text in pairs(gearReasons[id]) do reasons[#reasons+1]=text end table.sort(reasons)
 			why,tag=table.concat(reasons,"; "),"keep"
+			if deposit[id] and deposit[id]>=n then why,tag="Deposit: bank verified gear for future disenchanting; "..why,"bank" end
 		elseif selling[id] then why, tag = "surplus reserved for your selling character: " .. selling[id].to .. " (Mail mats)", "mail"
 		elseif not ns.IsMaterialItem(id) then why = nil
 		elseif hold[id] then why, tag = "on your hold list (/cc unhold or right-click it on the Sell tab)", "hold"

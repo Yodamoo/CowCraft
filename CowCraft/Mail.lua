@@ -1022,7 +1022,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Sending: one click starts it, each mail goes after the last one succeeded
 -- ---------------------------------------------------------------------------
-local run
+local run,mailNotice
 local inClick = false   -- true while a click of yours is being handled (SendMail may need one)
 local function Say(msg) ns.say(msg) end
 local function Clicked(fn) inClick = true local ok, err = pcall(fn) inClick = false if not ok then geterrorhandler()(err) end end
@@ -1030,7 +1030,7 @@ local function Clicked(fn) inClick = true local ok, err = pcall(fn) inClick = fa
 local function MailOpen() return SendMailFrame and SendMailFrame:IsShown() or (MailFrame and MailFrame:IsShown()) end
 
 local function Stop(msg)
-	if run then Say(msg .. " Sent " .. run.sent .. " mail" .. (run.sent == 1 and "" or "s") .. ".") end
+	if run then if msg~="mailing stopped." then mailNotice=msg end;Say(msg .. " Sent " .. run.sent .. " mail" .. (run.sent == 1 and "" or "s") .. ".") end
 	run = nil
 	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
 end
@@ -1247,6 +1247,7 @@ end
 
 local function Start(mails)
 	if run then return end
+	mailNotice=nil
 	run = { mails = mails, i = 0, sent = 0, delivered = {} }
 	SendNext()
 	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
@@ -1589,9 +1590,40 @@ end
 -- Panel next to the mailbox
 -- ---------------------------------------------------------------------------
 local panel
+local function Presentation(mails)
+    local rows,recipients,stacks,qty={}, {},0,0
+    for _,m in ipairs(mails) do
+        recipients[m.to]=true
+        for _,it in ipairs(m.items) do
+            stacks=stacks+1;qty=qty+it.count
+            rows[#rows+1]={id=it.id,cells={"Ready: "..ns.ItemName(it.id),"x"..it.count,m.to,it.why or ""}}
+        end
+    end
+    local people=0;for _ in pairs(recipients) do people=people+1 end
+    local friends,requests,missing,kept=0,0,0,0
+    for name,f in pairs(Friends()) do
+        if f.t and time()-f.t<FRIEND_MAX_AGE then friends=friends+1;rows[#rows+1]={cells={"Friend needs",ns.AgeText(time()-f.t),name,"Recent profession snapshot"}} end
+        for _,r in pairs(f.requests or {}) do requests=requests+1;rows[#rows+1]={cells={"Persistent request",ns.ItemName(r.out or 0).." x"..(r.qty or 1),name,"Until fulfilled or canceled; refreshed "..ns.AgeText(time()-(r.t or time()))}} end
+    end
+    for name,from in pairs(ns.mailNoSurname or {}) do missing=missing+1;rows[#rows+1]={cells={"Full name needed",name,from,"Not mailed; set a full name in Recipients or refresh the peer"}} end
+    for id,why in pairs(ns.mailBoxesStuck or {}) do rows[#rows+1]={id=id,cells={ns.ItemName(id),"Kept","Lockbox",why}} end
+    for id,k in pairs(ns.mailKept or {}) do kept=kept+k.n;rows[#rows+1]={id=id,cells={ns.ItemName(id),"x"..k.n,"Staying here",k.why}} end
+    local info=#mails>0 and (#mails.." mail(s) / "..stacks.." stacks / "..qty.." items / "..people.." recipient(s)\n") or ""
+    info=info.."Friend needs: "..friends.." recent / "..requests.." request(s)"
+    if missing>0 then info=info.."\nNeeds attention: "..missing.." full name(s). See Details." end
+    return info,rows,kept
+end
+function ns.ShowMailDetails()
+    local ok,mails=true,run and run.mails
+    if not mails then ok,mails=ns.TryPlan("Mail plan",ns.PlanMail) end
+    if not ok then return ns.say(ns.PlannerErrorText("Mail plan")) end
+    local _,rows=Presentation(mails)
+    ns.Dialog({title="Mail details",sub="Full recipients, requests and keep reasons. This view does not send or change exclusions.",cols={{"Item / status",190},{"Amount / age",110},{"Recipient / scope",185},{"Reason",280}},rows=rows,accept="Close",info=true,
+        note="Mail mats opens the usual preview, including each eligible gear copy and its veto. Hover a row for full text."})
+end
 local function BuildPanel()
 	panel = CreateFrame("Frame", "CowCraftMailPanel", UIParent, "BackdropTemplate")
-	panel:SetSize(260, 132)
+	panel:SetSize(300, 226)
 	panel:SetPoint("CENTER")
 	panel:SetFrameStrata("HIGH")
 	panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
@@ -1611,12 +1643,14 @@ local function BuildPanel()
 	title:SetPoint("TOPLEFT", 10, -8)
 	title:SetText("CowCraft mail |cffa0a0a0" .. (ns.VERSION or "") .. "|r")
 	panel.info = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	panel.info:SetPoint("TOPLEFT", 10, -26)
-	panel.info:SetWidth(240)
+	panel.status=panel:CreateFontString(nil,"OVERLAY","GameFontNormal")
+	panel.status:SetPoint("TOPLEFT",10,-28);panel.status:SetWidth(280);panel.status:SetJustifyH("LEFT")
+	panel.info:SetPoint("TOPLEFT", 10, -50)
+	panel.info:SetWidth(280)
 	panel.info:SetJustifyH("LEFT")
 	panel.send = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-	panel.send:SetSize(240, 24)
-	panel.send:SetPoint("BOTTOMLEFT", 10, 54)
+	panel.send:SetSize(280, 26)
+	panel.send:SetPoint("BOTTOMLEFT", 10, 84)
 	panel.send:SetScript("OnClick", function()
 		if run and run.state == "ready" then Clicked(ns.SendPrepared)
 		elseif run then Stop("mailing stopped.")
@@ -1624,11 +1658,14 @@ local function BuildPanel()
 	end)
 	panel.stop = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 	panel.stop:SetSize(60, 20)
-	panel.stop:SetPoint("TOPRIGHT", -100, -5)
+	panel.stop:SetPoint("BOTTOMRIGHT", -10, 58)
 	panel.stop:SetText("Stop")
 	panel.stop:SetScript("OnClick", function() Stop("mailing stopped.") end)
 	panel.stop:Hide()
-	panel.send:SetScript("OnEnter", function(self)
+    panel.details=CreateFrame("Button",nil,panel,"UIPanelButtonTemplate")
+    panel.details:SetSize(280,22);panel.details:SetPoint("BOTTOMLEFT",10,58);panel.details:SetText("Details...")
+    panel.details:SetScript("OnClick",ns.ShowMailDetails)
+    panel.send:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText("Mail mats")
 		GameTooltip:AddLine("Sends materials through your existing recipients and crafting priorities. If configured, final sellable surplus goes to your own selling / bank character. Selling surplus always previews first; you can exclude items or recipients. Nothing sends until you start Mail mats.", 1, 1, 1, true)
@@ -1641,11 +1678,11 @@ local function BuildPanel()
 	end)
 	panel.send:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	panel.rcp = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-	panel.rcp:SetSize(140, 22)
-	panel.rcp:SetPoint("BOTTOMLEFT", 10, 30)
+	panel.rcp:SetSize(138, 22)
+	panel.rcp:SetPoint("BOTTOMLEFT", 10, 32)
 	panel.rcp:SetText("Recipients...")
 	panel.ask = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-	panel.ask:SetSize(100, 22)
+	panel.ask:SetSize(138, 22)
 	panel.ask:SetPoint("LEFT", panel.rcp, "RIGHT", 4, 0)
 	panel.ask:SetText("Ask friends...")
 	panel.ask:SetScript("OnClick", function() ns.ShowRequests() end)
@@ -1666,7 +1703,7 @@ local function BuildPanel()
 	cl:SetText("Show the list first")
 	panel.friends = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
 	panel.friends:SetSize(22, 22)
-	panel.friends:SetPoint("BOTTOMLEFT", 130, 6)
+	panel.friends:SetPoint("BOTTOMLEFT", 164, 6)
 	panel.friends:SetScript("OnClick", function(self) Settings().mailFriends = self:GetChecked() and true or false if ns.UpdateMailPanel then ns.UpdateMailPanel() end end)
 	panel.friends:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -1685,59 +1722,29 @@ local function UpdatePanel()
 	panel.confirm:SetChecked(ConfirmOn())
 	panel.friends:SetChecked(Settings().mailFriends ~= false)
 	if run then
-		panel.stop:Show()
+		panel.stop:Show();panel.details:SetWidth(208)
+		panel.status:SetText("Mail in progress")
 		local m = run.mails[run.i]
 		if run.state == "ready" then
-			panel.send:SetText(("Send to %s (%d/%d)"):format(m and m.to or "?", run.i, #run.mails))
-			panel.info:SetText(HEAD .. "Mail " .. run.i .. " of " .. #run.mails .. " is ready: click Send.|r")
+			panel.send:SetText(("Send mail %d / %d"):format(run.i,#run.mails))
+			panel.info:SetText("To: "..(m and m.to or "?").."\n"..HEAD.."Ready: click Send to continue.|r")
 		else
 			panel.send:SetText("Sending " .. run.i .. "/" .. #run.mails .. "...")
 			panel.info:SetText(HEAD .. "Sending mail " .. run.i .. " of " .. #run.mails .. (m and (" to " .. m.to) or "") .. "...|r")
 		end
+		panel:SetHeight(math.max(222,50+panel.info:GetStringHeight()+122))
 		return
 	end
-	panel.stop:Hide()
+	panel.stop:Hide();panel.details:SetWidth(280)
 	local ok, mails = ns.TryPlan("Mail plan", ns.PlanMail)
 	panel.send:SetEnabled(ok)
-	if not ok then panel.info:SetText(ns.PlannerErrorText("Mail plan")) return end
-	local n, items, to = 0, 0, {}
-	if ok then for _, m in ipairs(mails) do n = n + 1 items = items + #m.items to[m.to] = true end end
-	local names = {}
-	for k in pairs(to) do table.insert(names, k) end
-	table.sort(names)
-	local friends = {}
-	for name, f in pairs(Friends()) do if f.t and time() - f.t < FRIEND_MAX_AGE then table.insert(friends, name) end end
-	table.sort(friends)
-	panel.send:SetText(n > 0 and ("Mail mats (" .. n .. " mail" .. (n == 1 and "" or "s") .. ")") or "Mail mats")
-	local txt = (n > 0 and (GOOD .. items .. " stack" .. (items == 1 and "" or "s") .. " for " .. table.concat(names, ", ") .. "|r") or (DIM .. "Nothing in your bags is needed by anyone else.|r"))
-	txt = txt .. "\n" .. DIM .. (#friends > 0 and ("Friends' needs from: " .. table.concat(friends, ", ")) or "No friends' needs yet (they need CowCraft 1.0.16+).") .. "|r"
-	-- friends' characters without a known surname: not mailed, and why
-	local by = {}
-	for name, from in pairs(ns.mailNoSurname or {}) do by[from] = by[from] or {} table.insert(by[from], name) end
-	local miss = {}
-	for from, list in pairs(by) do table.sort(list) table.insert(miss, table.concat(list, ", ") .. " (" .. from .. ")") end
-	if #miss > 0 then
-		table.sort(miss)
-		txt = txt .. "\n|cffffd100Not mailed, surname unknown: " .. table.concat(miss, "; ")
-			.. ". They need CowCraft 1.0.29 or newer, or type the full name under Recipients.|r"
-	end
-	local reqs = {}
-	for name, f in pairs(Friends()) do
-		for _, r in pairs(f.requests or {}) do table.insert(reqs, name .. " (" .. ns.ItemName(r.out or 0) .. " x" .. (r.qty or 1) .. ")") end
-	end
-	if #reqs > 0 then
-		table.sort(reqs)
-		txt = txt .. "\n" .. HEAD .. "Friends ask for: " .. table.concat(reqs, ", ") .. "|r"
-	end
-	local stuck = {}
-	for id, why in pairs(ns.mailBoxesStuck or {}) do table.insert(stuck, ns.ItemName(id) .. ": " .. why) end
-	for id, k in pairs(ns.mailKept or {}) do table.insert(stuck, ns.ItemName(id) .. " x" .. k.n .. ": " .. k.why) end
-	if #stuck > 0 then
-		table.sort(stuck)
-		txt = txt .. "\n" .. DIM .. "Staying with you: " .. table.concat(stuck, "; ") .. "|r"
-	end
-	panel.info:SetText(txt)
-	panel:SetHeight(math.floor(26 + panel.info:GetStringHeight() + 8 + 24 + 4 + 22 + 4 + 26 + 0.5))
+    if not ok then panel.status:SetText(BAD.."Mail plan unavailable|r");panel.info:SetText(ns.PlannerErrorText("Mail plan"));panel:SetHeight(math.max(222,50+panel.info:GetStringHeight()+122));return end
+    panel.status:SetText(#mails>0 and (GOOD.."Ready to mail|r") or "Nothing ready to send")
+    local info,_,kept=Presentation(mails)
+    panel.info:SetText(info..(mailNotice and ("\n"..BAD..mailNotice.."|r") or ""))
+    panel.details:SetText(kept>0 and ("Details / "..kept.." kept") or "Details...")
+    panel.send:SetText(#mails>0 and ("Mail mats ("..#mails..")") or "Mail mats")
+    panel:SetHeight(math.max(222,50+panel.info:GetStringHeight()+122))
 end
 ns.UpdateMailPanel = UpdatePanel
 

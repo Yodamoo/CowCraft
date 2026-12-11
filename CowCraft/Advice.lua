@@ -1068,8 +1068,10 @@ end
 
 -- Material ids: everything in a guide, in a scanned recipe, or a Trade Goods item anyone owns
 local function IsMaterial(id, recipeMats)
-	if ns.ITEM_NAMES[id] or recipeMats[id] or (ns.REAGENTS and ns.REAGENTS[id]) then return true end
 	local classID = select(6, ns.GetItemInfoInstant(id))
+	if classID==nil then return false end -- unknown type is not permission to bank/sell
+	if classID==2 or classID==4 then return recipeMats[id] or (ns.REAGENTS and ns.REAGENTS[id]) or false end
+	if ns.ITEM_NAMES[id] or recipeMats[id] or (ns.REAGENTS and ns.REAGENTS[id]) then return true end
 	return classID == 7 -- Tradeskill / Trade Goods
 end
 

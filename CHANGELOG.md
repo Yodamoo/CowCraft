@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.74
+
+- Make the mailbox panel compact: ready/empty state, mail/stack/item/recipient totals and a brief friends status. Full recipients, persistent requests and every keep/protection reason remain in Details; routing, preview, per-copy gear vetoes and final exact-send checks are unchanged. Keep the main controls together and important failures visible.
+- Stop banking bound gear as profession materials on non-enchanters. Keeping a gear copy safe is no longer a banking instruction; Deposit all checks the actual copy and current character instead of accepting every disenchant-table entry. Verified bound gear can be local disenchant stock only on a capable current enchanter. Holds, exclusions, unknowns and equipment stay protected; otherwise review gear manually at a vendor rather than automatically declaring it unwanted. Unbound own-enchanter routing is preserved.
+- Review runtime/action queues, sharing, updater and distribution against Blizzard's published addon rules. No confirmed prohibited layer manipulation, external input automation, unlocker or restriction bypass found. Document the actual player-initiated batching, sharing defaults, source-access limits and absence of Blizzard certification in POLICY-REVIEW.md. Remove an unsupported blanket-rule label from AH help; behavior is unchanged.
+
+Cross-checked: 25 mocked Lua 5.1 regression scripts and eight mutation checks, including summary-to-details/full-name access, preserved preview entry, visible planner failures, bound/unbound copies, current vs alt Enchanting capability and both deposit modes. Mocked tests and source/disk checks are not in-game validation or a ban guarantee. Updating from 1.0.73 needs /reload: filenames and ordered TOC load list are unchanged.
+
 ## 1.0.73
 
 - Protect every character's and friend's reserved materials independently of the profession being viewed. AH, vendor, mail, bank advice, safe profit work and conservative optional exports share the surplus budget. Ordinary mail now stops when an exact split is impossible and rechecks the actual attachments, recipient, needs and holds before sending.

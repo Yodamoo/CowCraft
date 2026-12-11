@@ -47,7 +47,7 @@ assert(CowCraftMailPanel.info._text:find('Mail plan failed', 1, true))
 assert(CowCraftMailPanel.send._enabled == false)
 ns.PlanMail = function() return {} end
 ns.UpdateMailPanel()
-assert(CowCraftMailPanel.info._text:find('Nothing in your bags', 1, true))
+assert(CowCraftMailPanel.status._text:find('Nothing ready to send', 1, true))
 assert(CowCraftMailPanel.send._enabled == true)
 ''')
 print('Post/Mail UI failure, action-disable and empty recovery assertions passed')

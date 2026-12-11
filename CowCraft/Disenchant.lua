@@ -87,18 +87,29 @@ function ns.DisenchantVerdict(id, bag, slot, ctx, count)
 	if (class ~= 2 and class ~= 4) and not ns.DE_ITEMS[id] then return nil end
 	if not q then return {action="wait",why="item metadata not loaded: keep safe"} end
 	if q < 2 then return nil end
-	local function keep(why) return {action="wait", why=why} end
+	local bankable=false
+	local function keep(why) return {action="wait", why=why, bank=bankable} end
 	if (ns.db.settings.hold or {})[id] ~= nil then return keep("on your hold list") end
 	if ns.ToolKeep(id) or ns.KeepDrink(id) then return keep("protected profession item") end
-	if bind ~= 0 and bind ~= 2 then return keep("not unbound/BoE gear: keep safe") end
-	if bag ~= nil then
-		local info = C_Container.GetContainerItemInfo(bag, slot)
-		if not info or info.itemID ~= id or info.isBound or info.isLocked then return keep("bound, locked or unavailable: keep this copy") end
-		if (ns.db.settings.gearVeto or {})[ns.GearCopyKey(id,bag,slot)] then return keep("unticked in the gear preview: keep this copy") end
-	end
+    local bound=bind==1
+    if bag ~= nil then
+        local info=C_Container.GetContainerItemInfo(bag,slot)
+        if not info or info.itemID~=id or info.isLocked then return keep("copy unavailable or locked: keep safe") end
+        if (ns.db.settings.gearVeto or {})[ns.GearCopyKey(id,bag,slot)] then return keep("unticked in the gear preview: keep this copy") end
+        if info.isBound==nil then return keep("binding unknown: keep safe") end
+        bound=info.isBound
+    end
+    if bound or (bind~=0 and bind~=2) then
+        local d=ns.DE_ITEMS[id];local sk=Skill(ns.db.chars[ns.charKey])
+        if bound and d and d[1]==class and d[2]==q and d[3]==lv and sk and sk>=d[4] then
+            return {action="here",key=ns.charKey,why="bound copy: disenchant here on this enchanter, never mail"}
+        end
+        return keep("bound or non-mailable gear: not profession banking stock here; keep for equipment or review manually at a vendor")
+    end
 	local d = ns.DE_ITEMS[id]
 	if not d then return keep("disenchant eligibility unverified in the Forever snapshot: keep safe") end
 	if d[1] ~= class or d[2] ~= q or d[3] ~= lv then return keep("item changed since the eligibility snapshot: keep safe") end
+	bankable=true -- only verified mailable waiting gear is eligible for profession banking
 	local key, hasOwn = ns.OwnEnchanter(id)
 	local materials = ns.DisenchantMaterialText(id)
 	if key then

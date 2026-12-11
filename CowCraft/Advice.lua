@@ -1417,7 +1417,7 @@ function ns.SetPin(n)
 		pcall(TomTom.AddWaypoint, TomTom, map, p.x / 100, p.y / 100, { title = p.name or "CowCraft", from = "CowCraft" })
 		done = true
 	end
-	if C_Map.SetUserWaypoint and UiMapPoint and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(map)) then
+	if C_Map and C_Map.SetUserWaypoint and UiMapPoint and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(map)) then
 		local ok = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(map, p.x / 100, p.y / 100))
 		if ok then
 			if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end

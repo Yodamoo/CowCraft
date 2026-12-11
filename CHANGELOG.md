@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.78
+
+- Click guide/Mats materials or use `/cc farm <item ID or item link>` for character-aware farming and other acquisition options. Choose a known own farming character, compare a compact shortlist, inspect full requirements/age/source Details and set native map pins. Native shopping previews also expose sources; integrations remain optional.
+- Weigh character combat level separately from gathering skill. The level42/Skinning281 Thick Leather case prefers documented Dustwallow Firemanes over high-level Un'Goro raptors; higher-level farmers can get a different ordering. Missing/old/alt skill scans, unknown requirements/danger, friendly NPCs, elites, access and inherited source leads stay explicit. Level/skill changes refresh advice without changing stock, routes, crafting readiness or mail/sale decisions.
+- Research all five ordinary leather/hide tiers, scraps and special skins, plus cloth/node/pool and other material sources. The shared system inventories all544 current catalog reagent IDs;247 have mapped candidates, including inherited unverified leads. The rest retain recorded vendor/processing/disenchant/quest hints or an honest no-source/no-pin message. This is not full-game coverage or a measured universally fastest route. No invented yields/hour or live crowding claims.
+- Add reproducible pinned inputs, source/coverage/licensing notes and required generation checks. Exclude instance/battleground/phase-only/unknown-map points, keep actual recorded points separate from route/access promises, and use a labeled approximate nearby-enemy model for nodes/pools. Missing native map APIs fall back to readable coordinates.
+
+Checked:29 mocked Lua5.1 regression scripts; ten injected mutation checks; source/output reproduction, package/version/TOC checks and bounded rendering benchmarks without repeated profession scans. Not live WoW testing. **Full game restart required from1.0.77**: FarmData.lua and Farm.lua are new TOC entries.
+
 ## 1.0.77
 
 - Mailbox Details now identifies all recognized profession tools as kept out of Mail mats, including picks and hammers also sold by reagent vendors. It no longer recommends vendoring them from their purchase-source classification. Counts include every copy once, even replacement tools and missing profession snapshots. Existing deliberate AH spare-copy policy and all execution guards are unchanged.

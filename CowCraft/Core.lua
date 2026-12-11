@@ -522,6 +522,7 @@ local function Init()
 	me.class = select(2, UnitClass("player"))
 	me.faction = UnitFactionGroup("player")
 	me.level = UnitLevel("player")
+	me.levelSeen = time()
 	me.profs = me.profs or {}
 	me.bags = me.bags or {}
 	me.bank = me.bank or {}
@@ -903,6 +904,8 @@ CC:SetScript("OnEvent", function(self, event, arg1)
 		C_Timer.After(0.5, ns.ScanProfessions)
 	elseif event == "PLAYER_LEVEL_UP" then
 		me.level = arg1
+		me.levelSeen = time()
+		ns.Changed()
 	elseif event == "BAG_UPDATE_DELAYED" or event == "MAIL_CLOSED" or event == "MAIL_SEND_SUCCESS"
 		or event == "AUCTION_HOUSE_CLOSED" or event == "MERCHANT_CLOSED" then
 		QueueBags()

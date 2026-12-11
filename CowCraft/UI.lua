@@ -158,7 +158,8 @@ local MOB_RANGE = {
 	[2589] = { "Drops from humanoids", 5, 20 }, [2592] = { "Drops from humanoids", 15, 30 }, [4306] = { "Drops from humanoids", 25, 40 },
 	[4338] = { "Drops from humanoids", 35, 50 }, [14047] = { "Drops from humanoids", 45, 60 },
 }
-function ns.MatSourceText(id)
+function ns.MatSourceText(id, key)
+	if ns.FarmText then return ns.FarmText(id,key) end
 	local out = {}
 	local r = MOB_RANGE[id]
 	if r then table.insert(out, ("%s level %d-%d."):format(r[1], r[2], r[3])) end
@@ -524,7 +525,7 @@ local function MatRow(id, want, indent)
 	end
 	local conversion = not ok and ns.ConversionHint(id, state.char or ns.charKey)
 	if conversion then table.insert(tip, conversion) end
-	local from = ns.MatSourceText(id)
+	local from = ns.MatSourceText(id, state.char or ns.charKey)
 	if from then table.insert(tip, "Where to get it: " .. from) end
 	local mail = (not ok and ns.InMailbox) and ns.InMailbox(id) or 0
 	if mail > 0 then table.insert(tip, mail .. " bought on the AH and still in your mailbox: the AH buy button counts them as yours") end
@@ -532,7 +533,7 @@ local function MatRow(id, want, indent)
 	Row({ icon = ItemIcon(id), item = id, indent = indent, tag = ok and "have" or "missing",
 		text = ("%s  %sneed %d|r, have %s%d|r"):format(ns.ItemLink(id), DIM, want, ok and GOOD or BAD, have),
 		sub = ok and WhereShort(where) or (BAD .. "missing " .. (want - have) .. "|r" .. (mail > 0 and ("|cffffd100  (" .. mail .. " bought, still in your mailbox)|r") or "") .. (p and (DIM .. "  ~" .. ns.Money(p * (want - have)) .. " on the AH|r") or "")),
-		tip = tip })
+		tip = tip, onClick = function() ns.ShowFarm(id,state.char or ns.charKey) end })
 	if conversion then L("    " .. NOTE .. conversion .. "|r") end
 end
 
@@ -664,6 +665,7 @@ local function ViewGatherGuide(prof, pr, gg, todo)
 end
 
 local function ViewGuide()
+	L(DIM .. "Click a material row for character-aware farms, coordinates and acquisition sources.|r")
 	if not state.char or not ns.db.chars[state.char] then state.char = ns.charKey end
 	local c = ns.db.chars[state.char]
 	local profs = ProfList(c)
@@ -707,6 +709,7 @@ local function FilterLine()
 end
 
 local function ViewMats()
+	L(DIM .. "Click a material for farms / sources. Choose the farming character there; stock and mail plans stay unchanged.|r")
 	local a = ns.Analyze()
 	-- missing for the steps each character works on (current step, or more with the step arrows)
 	local missing, missCost = {}, 0
@@ -749,7 +752,7 @@ local function ViewMats()
 		end
 		for _, use in ipairs(u.need.uses) do if use.reason then table.insert(tip, "Reserved: " .. use.reason) break end end
 		table.insert(tip, "Where: " .. WhereText(u.where))
-		local from = ns.MatSourceText(u.id)
+		local from = ns.MatSourceText(u.id, state.char or ns.charKey)
 		if from then table.insert(tip, "Where to get more: " .. from) end
 		local gr = groups[order[1]]
 		local sub = gr and ("%s %s: %s%d now|r, %d later"):format(gr.name, gr.prof, gr.now > 0 and GOOD or DIM, gr.now, gr.later) or ""
@@ -760,7 +763,7 @@ local function ViewMats()
 		if anyNow then nowCount = nowCount + 1 end
 		table.insert(rows, { icon = ItemIcon(u.id), item = u.id, tag = mailTo and "mail" or (anyNow and "usenow" or "keep"),
 			text = ("%s  %shave %d|r"):format(ns.ItemLink(u.id), u.have >= u.need.total and GOOD or YELLOW, u.have),
-			sub = sub, tip = tip })
+			sub = sub, tip = tip, onClick = function() ns.ShowFarm(u.id,state.char or ns.charKey) end })
 	end
 
 	local todo = {}
@@ -780,11 +783,11 @@ local function ViewMats()
 	if #missing > 0 and Section("missing", "Missing for the steps you're working on", #missing, false, "Buy or farm these to finish the steps you picked (current step, or more with the arrows in the bank and AH panels).") then
 		for _, m in ipairs(missing) do
 			local p = ns.Price(m.id)
-			local from = ns.MatSourceText(m.id)
+			local from = ns.MatSourceText(m.id, state.char or ns.charKey)
 			Row({ icon = ItemIcon(m.id), item = m.id, tag = "missing",
 				text = ("%s  %sneed %d more|r"):format(ns.ItemLink(m.id), BAD, m.miss),
 				sub = p and (DIM .. "about " .. ns.Money(p * m.miss) .. " on the AH|r") or (DIM .. "no AH price yet|r"),
-				tip = { p and ("AH price: " .. ns.Money(p) .. " each") or "No AH price yet.", from and ("Where to get it: " .. from) or nil } })
+				tip = { p and ("AH price: " .. ns.Money(p) .. " each") or "No AH price yet.", from and ("Where to get it: " .. from) or nil }, onClick = function() ns.ShowFarm(m.id,state.char or ns.charKey) end })
 		end
 	end
 	skipping = false
@@ -1647,6 +1650,7 @@ SlashCmdList.COWCRAFT = function(msg)
 	elseif cmd == "sell" or cmd == "ah" then ns.Toggle("sell")
 	elseif cmd == "help" or cmd == "?" then ns.Toggle("help")
 	elseif cmd == "settings" or cmd == "recovery" then ns.ShowSettings()
+	elseif cmd == "farm" or cmd == "sources" then ns.ShowFarm(tonumber(rest:match("item:(%d+)") or rest),state.char or ns.charKey)
 	elseif cmd == "fastscan" then ns.StartPriceScan("mine")
 	elseif cmd == "scan" then
 		ns.ScanProfessions() ns.ScanBags() ns.ScanRecipes()

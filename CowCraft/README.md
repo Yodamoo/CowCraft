@@ -2,6 +2,16 @@
 
 Profession helper for WoW: Forever. Type `/cc` in game; the window opens with a "How to use" page.
 
+1.0.78: FULL RESTART from1.0.77 (new FarmData.lua and Farm.lua load-list entries).
+Click Guide/Mats materials, a shopping Sources button, or use /cc farm <item ID or item link>.
+Choose your farming character; Pin sets a recorded source point, Details shows alternatives,
+requirements, scan ages and provenance. /cc scan refreshes the logged-in character's stats.
+Character level and gathering skill are separate. Old alt data and unknown access/requirements
+stay provisional. No movement, combat or gathering automation; no guaranteed fastest/hourly yield.
+544 catalog materials inventoried,247 with mapped candidates including inherited unverified leads.
+Others show acquisition alternatives or honest gaps. Source/provenance/coverage/licensing:
+https://github.com/Yodamoo/CowCraft/blob/main/tools/gen/FARM-SOURCES.md
+
 Updates: run CowCraftUpdater.exe, or download the latest zip from https://github.com/Yodamoo/CowCraft/releases
 
 Credits: leveling routes from Wowhead's WoW: Forever profession guides; rank level requirements from Icy Veins;

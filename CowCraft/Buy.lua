@@ -660,7 +660,7 @@ function ns.StartBuying(all, only)
 					.. (sw.cost and (": about " .. ns.Coins(sw.cost, 10)) or " (no price for it)")
 					.. (sw.mine and (" vs " .. ns.Coins(sw.mine, 10) .. " for the mats") or "") .. "."),
 			fn = function(r) ns.makePick[r.swap.id] = r.swap.to ns.StartBuying(all,only) end,
-		} or nil, cells = {
+		} or {text="Sources",tip="Character-aware farms and other acquisition options; buying remains manual",fn=function() ns.ShowFarm(it.id,ns.charKey) end}, cells = {
 			Quality(it.id) .. ns.ItemName(it.id) .. "|r",
 			BAD .. it.qty .. "|r",
 			WhyText(it),

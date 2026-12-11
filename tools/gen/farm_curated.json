@@ -1,0 +1,1203 @@
+{
+  "candidates": [
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2318,
+        783
+      ],
+      "kind": "skin",
+      "note": "Raptor camp alternative; guide reports quick respawns. Hides are uncommon.",
+      "prefer": "H",
+      "source": "https://www.wow-professions.com/forever/light-leather-farming",
+      "targets": [
+        "Sunscale Scytheclaw",
+        "Zhevra Charger",
+        "Ornery Plainstrider"
+      ],
+      "zone": "The Barrens"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2318,
+        783
+      ],
+      "kind": "skin",
+      "note": "Southern loop; switch areas when crowded.",
+      "prefer": "A",
+      "source": "https://www.wow-professions.com/forever/light-leather-farming",
+      "targets": [
+        "Moonstalker Matriarch",
+        "Giant Foreststrider",
+        "Grizzled Thistle Bear"
+      ],
+      "zone": "Darkshore"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2318,
+        783
+      ],
+      "kind": "skin",
+      "note": "Compact low-level alternative.",
+      "prefer": "A",
+      "source": "https://www.wow-professions.com/forever/light-leather-farming",
+      "targets": [
+        "Elder Mountain Boar",
+        "Black Bear Patriarch"
+      ],
+      "zone": "Loch Modan"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2318,
+        2934
+      ],
+      "kind": "skin",
+      "note": "Lower-level cave; more scraps, less leather.",
+      "source": "https://www.wow-professions.com/forever/light-leather-farming",
+      "targets": [
+        "Moonrage Darksoul",
+        "Moonrage Glutton"
+      ],
+      "zone": "Silverpine Forest"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2319,
+        4232
+      ],
+      "kind": "skin",
+      "note": "Lower-level alternative.",
+      "source": "https://www.wow-professions.com/forever/medium-leather-farming",
+      "targets": [
+        "Pridewing Wyvern",
+        "Pridewing Consort",
+        "Pridewing Skyhunter"
+      ],
+      "zone": "Stonetalon Mountains"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2319,
+        4232
+      ],
+      "kind": "skin",
+      "note": "Whelgar excavation raptors; lower-level option.",
+      "source": "https://www.wow-professions.com/forever/medium-leather-farming",
+      "targets": [
+        "Mottled Scytheclaw",
+        "Mottled Razormaw"
+      ],
+      "zone": "Wetlands"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2319,
+        4232
+      ],
+      "kind": "skin",
+      "note": "Orchard/cave circuit.",
+      "prefer": "A",
+      "source": "https://www.wow-professions.com/forever/medium-leather-farming",
+      "targets": [
+        "Nightbane Worgen",
+        "Nightbane Dark Runner",
+        "Nightbane Shadow Weaver"
+      ],
+      "zone": "Duskwood"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2319,
+        4232
+      ],
+      "kind": "skin",
+      "note": "Compact cave; faster clearing can exhaust spawns.",
+      "source": "https://www.wow-professions.com/forever/medium-leather-farming",
+      "targets": [
+        "Cave Yeti",
+        "Ferocious Yeti"
+      ],
+      "zone": "Hillsbrad Foothills"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4234,
+        4235
+      ],
+      "kind": "skin",
+      "note": "Lower-level alternative; may need respawn breaks.",
+      "source": "https://www.wow-professions.com/forever/heavy-leather-farming",
+      "targets": [
+        "Mountain Yeti",
+        "Giant Yeti"
+      ],
+      "zone": "Alterac Mountains"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4234,
+        4235
+      ],
+      "kind": "skin",
+      "note": "Guide favors these for mainly Heavy rather than mixed Heavy/Thick.",
+      "source": "https://www.wow-professions.com/forever/heavy-leather-farming",
+      "targets": [
+        "Young Jungle Stalker",
+        "Jungle Stalker"
+      ],
+      "zone": "Stranglethorn Vale"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4304,
+        4234
+      ],
+      "kind": "skin",
+      "note": "Den of Flame / Stonemaul area. Mixed Heavy/Thick; guide reports occasional multi-leather skins.",
+      "priority": 1,
+      "source": "https://www.wow-professions.com/forever/thick-leather-farming",
+      "targets": [
+        "Firemane Scalebane",
+        "Firemane Flamecaller",
+        "Firemane Ash Tail"
+      ],
+      "zone": "Dustwallow Marsh"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4304,
+        8169,
+        4234
+      ],
+      "kind": "skin",
+      "note": "Cave density is useful; contest and respawn can change the best choice.",
+      "source": "https://www.wow-professions.com/forever/heavy-leather-farming",
+      "targets": [
+        "Feral Scar Yeti",
+        "Enraged Feral Scar",
+        "Hulking Feral Scar"
+      ],
+      "zone": "Feralas"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4304,
+        8169
+      ],
+      "kind": "skin",
+      "note": "Outdoor alternative when the yeti cave is crowded.",
+      "source": "https://www.wow-professions.com/forever/heavy-leather-farming",
+      "targets": [
+        "Frayfeather Hippogryph",
+        "Frayfeather Stagwing"
+      ],
+      "zone": "Feralas"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4304,
+        8169
+      ],
+      "kind": "skin",
+      "note": "Guide favors the raptor area at higher combat levels; travel and kill time still matter.",
+      "priority": 2,
+      "source": "https://www.wow-professions.com/forever/thick-leather-farming",
+      "targets": [
+        "Ravasaur",
+        "Ravasaur Runner",
+        "Ravasaur Hunter",
+        "Venomhide Ravasaur"
+      ],
+      "zone": "Un'Goro Crater"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4304,
+        8169
+      ],
+      "kind": "skin",
+      "note": "Coastal alternative with Turtle Scale potential.",
+      "source": "https://www.method.gg/wow-forever/leather-farming-routes-in-wow-forever-best-farming-routes",
+      "targets": [
+        "Saltwater Snapjaw"
+      ],
+      "zone": "The Hinterlands"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        8170,
+        8171
+      ],
+      "kind": "skin",
+      "note": "Lower-level option; some Thick Leather mixed in.",
+      "source": "https://www.wow-professions.com/forever/rugged-leather-farming",
+      "targets": [
+        "Felpaw Wolf",
+        "Angerclaw Bear",
+        "Angerclaw Mauler"
+      ],
+      "zone": "Felwood"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        8170,
+        8171
+      ],
+      "kind": "skin",
+      "note": "Western area; compare travel/competition with higher-level yetis.",
+      "source": "https://www.wow-professions.com/forever/rugged-leather-farming",
+      "targets": [
+        "Frenzied Pterrordax",
+        "Elder Diemetradon"
+      ],
+      "zone": "Un'Goro Crater"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        8170,
+        8171
+      ],
+      "kind": "skin",
+      "note": "Southern targets are lower level than northern ones.",
+      "source": "https://www.wow-professions.com/forever/rugged-leather-farming",
+      "targets": [
+        "Plaguebat",
+        "Plaguehound Runt",
+        "Monstrous Plaguebat",
+        "Frenzied Plaguehound"
+      ],
+      "zone": "Eastern Plaguelands"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        8170,
+        8171
+      ],
+      "kind": "skin",
+      "note": "Dense cave/outdoor area south of Everlook; popular, potentially contested.",
+      "source": "https://www.wow-professions.com/forever/rugged-leather-farming",
+      "targets": [
+        "Ice Thistle Yeti",
+        "Ice Thistle Matriarch",
+        "Ice Thistle Patriarch"
+      ],
+      "zone": "Winterspring"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        7286
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Black_Whelp_Scale/",
+      "targets": [
+        "Black Dragon Whelp"
+      ],
+      "zone": "Redridge Mountains"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        7287
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Red_Whelp_Scale/",
+      "targets": [
+        "Red Whelp",
+        "Lost Whelp",
+        "Flamesnorting Whelp"
+      ],
+      "zone": "Wetlands"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        7392
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Green_Whelp_Scale/",
+      "targets": [
+        "Adolescent Whelp",
+        "Dreaming Whelp"
+      ],
+      "zone": "Swamp of Sorrows"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        8154
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Scorpid_Scale/",
+      "targets": [
+        "Scorpid Tail Lasher",
+        "Scorpid Dunestalker"
+      ],
+      "zone": "Tanaris"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        15408
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Heavy_Scorpid_Scale/",
+      "targets": [
+        "Stonelash Scorpid",
+        "Stonelash Flayer"
+      ],
+      "zone": "Silithus"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        8167
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Turtle_Scale/",
+      "targets": [
+        "Mudrock Spikeshell"
+      ],
+      "zone": "Dustwallow Marsh"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        8167
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Turtle_Scale/",
+      "targets": [
+        "Saltwater Snapjaw"
+      ],
+      "zone": "The Hinterlands"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        15422
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Frostsaber_Leather/",
+      "targets": [
+        "Frostsaber Cub",
+        "Frostsaber",
+        "Frostsaber Huntress",
+        "Frostsaber Stalker"
+      ],
+      "zone": "Winterspring"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        15423
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Chimera_Leather/",
+      "targets": [
+        "Mistwing Rogue",
+        "Mistwing Ravager"
+      ],
+      "zone": "Azshara"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        15423
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Chimera_Leather/",
+      "targets": [
+        "Fledgling Chillwind",
+        "Chillwind Chimaera",
+        "Chillwind Ravager"
+      ],
+      "zone": "Winterspring"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        15415
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Blue_Dragonscale/",
+      "targets": [
+        "Cobalt Scalebane",
+        "Cobalt Mageweaver"
+      ],
+      "zone": "Winterspring"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        15414
+      ],
+      "kind": "skin",
+      "note": "Inherited skinning relation; verify actual yields. Elites require a separate combat/group assessment.",
+      "source": "https://www.foreverwiki.net/w/Red_Dragonscale/",
+      "targets": [
+        "Red Dragonspawn",
+        "Red Wyrmkin"
+      ],
+      "zone": "Wetlands"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        15419
+      ],
+      "kind": "skin",
+      "note": "Bears can provide special leather; no verified per-hour comparison.",
+      "source": "https://www.method.gg/wow-forever/leather-farming-routes-in-wow-forever-best-farming-routes",
+      "targets": [
+        "Shardtooth Bear",
+        "Shardtooth Mauler",
+        "Rabid Shardtooth"
+      ],
+      "zone": "Winterspring"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        248824,
+        248825,
+        8170,
+        8171
+      ],
+      "kind": "skin",
+      "note": "New-zone skinning leads; rare Fel materials, not guaranteed per skin.",
+      "source": "https://www.method.gg/wow-forever/leather-farming-routes-in-wow-forever-best-farming-routes",
+      "targets": [
+        "Hyjal Stag",
+        "Predatory Hyjal Stag",
+        "Child of Tortolla"
+      ],
+      "zone": "Mount Hyjal"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        7428
+      ],
+      "kind": "skin",
+      "note": "Stealthed cats; inherited skinning source, no measured speed.",
+      "source": "https://www.wowhead.com/forever/npc=684/shadowmaw-panther",
+      "targets": [
+        "Shadowmaw Panther",
+        "Elder Shadowmaw Panther"
+      ],
+      "zone": "Stranglethorn Vale"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2589
+      ],
+      "kind": "drop",
+      "note": "Jangolode mine; compare travel with nearby alternatives.",
+      "prefer": "A",
+      "source": "https://www.method.gg/wow-forever/best-cloth-farming-routes-in-wow-forever-best-silk-mageweave-and-runecloth-farming-spots",
+      "targets": [
+        "Kobold Digger",
+        "Kobold Tunneler"
+      ],
+      "zone": "Westfall"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2589
+      ],
+      "kind": "drop",
+      "note": "Oasis-area lead; source points may span several camps.",
+      "prefer": "H",
+      "source": "https://www.method.gg/wow-forever/best-cloth-farming-routes-in-wow-forever-best-silk-mageweave-and-runecloth-farming-spots",
+      "targets": [
+        "Kolkar Wrangler",
+        "Kolkar Stormer"
+      ],
+      "zone": "The Barrens"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2592
+      ],
+      "kind": "drop",
+      "note": "Lower-level grouped gnolls.",
+      "prefer": "A",
+      "source": "https://www.method.gg/wow-forever/best-cloth-farming-routes-in-wow-forever-best-silk-mageweave-and-runecloth-farming-spots",
+      "targets": [
+        "Mosshide Gnoll",
+        "Mosshide Mongrel"
+      ],
+      "zone": "Wetlands"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        2592
+      ],
+      "kind": "drop",
+      "note": "Cannot farm friendly same-faction NPCs.",
+      "prefer": "H",
+      "source": "https://www.method.gg/wow-forever/best-cloth-farming-routes-in-wow-forever-best-silk-mageweave-and-runecloth-farming-spots",
+      "targets": [
+        "Hillsbrad Farmer",
+        "Hillsbrad Farmhand"
+      ],
+      "zone": "Hillsbrad Foothills"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4306
+      ],
+      "kind": "drop",
+      "note": "Lower-level alternative; Sling Mud can slow kills.",
+      "source": "https://www.wow-professions.com/forever/silk-cloth-farming",
+      "targets": [
+        "Mudsnout Gnoll",
+        "Mudsnout Shaman"
+      ],
+      "zone": "Hillsbrad Foothills"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4306
+      ],
+      "kind": "drop",
+      "note": "Outdoor pulls; compare travel and respawns.",
+      "source": "https://www.wow-professions.com/forever/silk-cloth-farming",
+      "targets": [
+        "Crushridge Ogre",
+        "Crushridge Brute"
+      ],
+      "zone": "Alterac Mountains"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4306
+      ],
+      "kind": "drop",
+      "note": "Ruins; many questers may contest the area.",
+      "source": "https://www.wow-professions.com/forever/silk-cloth-farming",
+      "targets": [
+        "Bloodscalp Scout",
+        "Bloodscalp Mystic"
+      ],
+      "zone": "Stranglethorn Vale"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4306
+      ],
+      "kind": "drop",
+      "note": "Western gnoll camp; source points may span multiple camps.",
+      "source": "https://www.wow-professions.com/forever/silk-cloth-farming",
+      "targets": [
+        "Redridge Scout",
+        "Redridge Mystic",
+        "Redridge Trapper"
+      ],
+      "zone": "Riverglades"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4338
+      ],
+      "kind": "drop",
+      "note": "Compound; grouped enemies, compare downtime and travel.",
+      "source": "https://www.method.gg/wow-forever/best-cloth-farming-routes-in-wow-forever-best-silk-mageweave-and-runecloth-farming-spots",
+      "targets": [
+        "Dunemaul Ogre",
+        "Dunemaul Brute"
+      ],
+      "zone": "Tanaris"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        4338
+      ],
+      "kind": "drop",
+      "note": "High Wilderness alternative; quest traffic.",
+      "source": "https://www.method.gg/wow-forever/best-cloth-farming-routes-in-wow-forever-best-silk-mageweave-and-runecloth-farming-spots",
+      "targets": [
+        "Gordunni Mauler",
+        "Gordunni Warlock"
+      ],
+      "zone": "Feralas"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        14047
+      ],
+      "kind": "drop",
+      "note": "Longer trip to vendors/mailbox.",
+      "source": "https://www.method.gg/wow-forever/best-cloth-farming-routes-in-wow-forever-best-silk-mageweave-and-runecloth-farming-spots",
+      "targets": [
+        "Blood Elf Surveyor"
+      ],
+      "zone": "Azshara"
+    },
+    {
+      "confidence": "Forever editorial; inherited mapped spawns",
+      "editorial": true,
+      "items": [
+        14047
+      ],
+      "kind": "drop",
+      "note": "Corin's Crossing lead; packs/casters can slow or endanger pulls.",
+      "source": "https://www.method.gg/wow-forever/best-cloth-farming-routes-in-wow-forever-best-silk-mageweave-and-runecloth-farming-spots",
+      "targets": [
+        "Gibbering Ghoul",
+        "Hate Shrieker",
+        "Unseen Servant"
+      ],
+      "zone": "Eastern Plaguelands"
+    },
+    {
+      "confidence": "Classic pool lead / converted map; skill unverified",
+      "editorial": false,
+      "items": [
+        6358
+      ],
+      "kind": "fish",
+      "note": "Recorded pool point, not a persistent pool. Minimum effective fishing skill not verified; check pole, lure and current water.",
+      "source": "https://www.foreverwiki.net/professions/fishing/",
+      "targetKind": "Object",
+      "targets": [
+        "Oily Blackmouth School"
+      ]
+    },
+    {
+      "confidence": "Classic pool lead / converted map; skill unverified",
+      "editorial": false,
+      "items": [
+        6359
+      ],
+      "kind": "fish",
+      "note": "Recorded pool point, not a persistent pool. Minimum effective fishing skill not verified; check pole, lure and current water.",
+      "source": "https://www.foreverwiki.net/professions/fishing/",
+      "targetKind": "Object",
+      "targets": [
+        "Firefin Snapper School"
+      ]
+    },
+    {
+      "confidence": "Classic pool lead / converted map; skill unverified",
+      "editorial": false,
+      "items": [
+        21071
+      ],
+      "kind": "fish",
+      "note": "Recorded pool point, not a persistent pool. Minimum effective fishing skill not verified; check pole, lure and current water.",
+      "source": "https://www.foreverwiki.net/professions/fishing/",
+      "targetKind": "Object",
+      "targets": [
+        "Sagefish School"
+      ]
+    },
+    {
+      "confidence": "Classic pool lead / converted map; skill unverified",
+      "editorial": false,
+      "items": [
+        21153
+      ],
+      "kind": "fish",
+      "note": "Recorded pool point, not a persistent pool. Minimum effective fishing skill not verified; check pole, lure and current water.",
+      "source": "https://www.foreverwiki.net/professions/fishing/",
+      "targetKind": "Object",
+      "targets": [
+        "Greater Sagefish School"
+      ]
+    },
+    {
+      "confidence": "Classic pool lead / converted map; skill unverified",
+      "editorial": false,
+      "items": [
+        6522
+      ],
+      "kind": "fish",
+      "note": "Recorded pool point, not a persistent pool. Minimum effective fishing skill not verified; check pole, lure and current water.",
+      "source": "https://www.foreverwiki.net/professions/fishing/",
+      "targetKind": "Object",
+      "targets": [
+        "School of Deviate Fish"
+      ]
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        15417
+      ],
+      "kind": "skin",
+      "note": "Verify current skinning yield and any special/group requirements; not measured speed.",
+      "source": "https://www.foreverwiki.net/w/Devilsaur_Leather/",
+      "targets": [
+        "Devilsaur",
+        "Ironhide Devilsaur",
+        "Tyrant Devilsaur"
+      ],
+      "zone": "Un'Goro Crater"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        8368
+      ],
+      "kind": "skin",
+      "note": "Verify current skinning yield and any special/group requirements; not measured speed.",
+      "source": "https://www.foreverwiki.net/w/Thick_Wolfhide/",
+      "targets": [
+        "Rabid Crag Coyote"
+      ],
+      "zone": "Badlands"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        8368
+      ],
+      "kind": "skin",
+      "note": "Verify current skinning yield and any special/group requirements; not measured speed.",
+      "source": "https://www.foreverwiki.net/w/Thick_Wolfhide/",
+      "targets": [
+        "Diseased Wolf"
+      ],
+      "zone": "Western Plaguelands"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        8165
+      ],
+      "kind": "skin",
+      "note": "Verify current skinning yield and any special/group requirements; not measured speed.",
+      "source": "https://www.foreverwiki.net/w/Worn_Dragonscale/",
+      "targets": [
+        "Firemane Scalebane"
+      ],
+      "zone": "Dustwallow Marsh"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        15416
+      ],
+      "kind": "skin",
+      "note": "Verify current skinning yield and any special/group requirements; not measured speed.",
+      "source": "https://www.foreverwiki.net/w/Black_Dragonscale/",
+      "targets": [
+        "Black Dragonspawn",
+        "Black Wyrmkin"
+      ],
+      "zone": "Burning Steppes"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        2318
+      ],
+      "kind": "skin",
+      "note": "Starter-level alternative, lower yields or scraps likely. Verify current yields; not measured speed.",
+      "source": "https://www.foreverwiki.net/w/Light_Leather/",
+      "targets": [
+        "Mangy Duskbat"
+      ],
+      "zone": "Tirisfal Glades"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        2934
+      ],
+      "kind": "skin",
+      "note": "Starter-level alternative, lower yields or scraps likely. Verify current yields; not measured speed.",
+      "source": "https://www.foreverwiki.net/w/Ruined_Leather_Scraps/",
+      "targets": [
+        "Mottled Boar"
+      ],
+      "zone": "Durotar"
+    },
+    {
+      "confidence": "Classic skinning lead; not measured in Forever",
+      "editorial": false,
+      "items": [
+        2934
+      ],
+      "kind": "skin",
+      "note": "Starter-level alternative, lower yields or scraps likely. Verify current yields; not measured speed.",
+      "source": "https://www.foreverwiki.net/w/Ruined_Leather_Scraps/",
+      "targets": [
+        "Young Wolf"
+      ],
+      "zone": "Elwynn Forest"
+    }
+  ],
+  "nodes": {
+    "Arthas' Tears": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 220,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Black Lotus": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 300,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Blindweed": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 235,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Briarthorn": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 70,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Bruiseweed": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 100,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Copper Vein": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "mine",
+      "skill": 1,
+      "source": "https://www.wowhead.com/forever/guide/professions/mining/overview-leveling"
+    },
+    "Dark Iron Deposit": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "mine",
+      "skill": 230,
+      "source": "https://www.wowhead.com/forever/guide/professions/mining/overview-leveling"
+    },
+    "Dreamfoil": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 270,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Earthroot": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 15,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Fadeleaf": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 160,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Firebloom": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 205,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Ghost Mushroom": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 245,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Gold Vein": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "mine",
+      "skill": 155,
+      "source": "https://www.wowhead.com/forever/guide/professions/mining/overview-leveling"
+    },
+    "Golden Sansam": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 260,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Goldthorn": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 170,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Grave Moss": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 120,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Gromsblood": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 250,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Icecap": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 290,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Iron Deposit": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "mine",
+      "skill": 125,
+      "source": "https://www.wowhead.com/forever/guide/professions/mining/overview-leveling"
+    },
+    "Khadgar's Whisker": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 185,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Kingsblood": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 125,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Liferoot": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 150,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Mageroyal": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 50,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Mithril Deposit": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "mine",
+      "skill": 175,
+      "source": "https://www.wowhead.com/forever/guide/professions/mining/overview-leveling"
+    },
+    "Mountain Silversage": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 280,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Peacebloom": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 1,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Plaguebloom": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 285,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Purple Lotus": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 210,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Rich Thorium Vein": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "mine",
+      "skill": 275,
+      "source": "https://www.wowhead.com/forever/guide/professions/mining/overview-leveling"
+    },
+    "Silver Vein": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "mine",
+      "skill": 75,
+      "source": "https://www.wowhead.com/forever/guide/professions/mining/overview-leveling"
+    },
+    "Silverleaf": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 1,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Small Thorium Vein": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "mine",
+      "skill": 245,
+      "source": "https://www.wowhead.com/forever/guide/professions/mining/overview-leveling"
+    },
+    "Stranglekelp": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 85,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Sungrass": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 230,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Tin Vein": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "mine",
+      "skill": 65,
+      "source": "https://www.wowhead.com/forever/guide/professions/mining/overview-leveling"
+    },
+    "Truesilver Deposit": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "mine",
+      "skill": 230,
+      "source": "https://www.wowhead.com/forever/guide/professions/mining/overview-leveling"
+    },
+    "Wild Steelbloom": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 115,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    },
+    "Wintersbite": {
+      "confidence": "Recorded guide / inherited Classic requirement; verify live bonuses and eligibility",
+      "kind": "herb",
+      "skill": 195,
+      "source": "https://www.wowhead.com/forever/guide/professions/herbalism/overview-leveling"
+    }
+  },
+  "notes": {
+    "10938": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "10939": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "10940": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "10978": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "10998": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11082": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11083": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11084": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11134": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11135": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11137": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11138": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11139": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11174": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11175": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11176": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11177": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "11178": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "12731": "Pristine Hide of the Beast: inherited dungeon boss skinning source; no safe outdoor farm pin or solo recommendation.",
+    "14343": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "14344": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "15410": "Scale of Onyxia: boss skinning source; raid/access and special skill requirements must be verified. No safe outdoor farm pin.",
+    "15412": "Green Dragonscale: inherited green dragonkin/dungeon sources; no verified ordinary solo farm in this snapshot.",
+    "15417": "Devilsaur Leather: Un'Goro elite devilsaur skinning. Group/gear and special skinning requirements need checking; not a routine solo farm.",
+    "16202": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "16203": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "16204": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "17012": "Core Leather: inherited Molten Core raid skinning source; current raid access/availability unverified. Not an ordinary solo farm.",
+    "20498": "Silithid Chitin: inherited Silithus sources. Do not assume all silithids can be skinned; current availability unverified.",
+    "20500": "Light Silithid Carapace: inherited Silithus/raid skinning relation. Current availability and special access unverified.",
+    "20501": "Heavy Silithid Carapace: inherited Silithus/raid skinning relation. Current availability and special access unverified.",
+    "20725": "Enchanting material: disenchant or a recorded essence/other conversion where applicable. Specific gear yields are not verified here; do not destroy protected gear. Buy/trade is an alternative.",
+    "249427": "New Forever scarce skinning material. Current source tables can mix normal-loot and skinning windows; no verified fastest or guaranteed yield. Compare recorded source leads and confirm actual skinning/loot locally.",
+    "249428": "New Forever scarce skinning material. Current source tables can mix normal-loot and skinning windows; no verified fastest or guaranteed yield. Compare recorded source leads and confirm actual skinning/loot locally.",
+    "249429": "New Forever scarce skinning material. Current source tables can mix normal-loot and skinning windows; no verified fastest or guaranteed yield. Compare recorded source leads and confirm actual skinning/loot locally.",
+    "4461": "Raptor Hide: raptor source lead; verify current normal-loot versus skinning behavior.",
+    "5784": "Slimy Murloc Scale: murloc normal-loot source, not a universal skinning material.",
+    "5785": "Thick Murloc Scale: murloc normal-loot source, not a universal skinning material.",
+    "6470": "Deviate Scale: Wailing Caverns creatures; both loot and skinning sources recorded. Dungeon access/route unverified.",
+    "6471": "Perfect Deviate Scale: Wailing Caverns loot/skinning lead, uncommon. No verified outdoor farm pin.",
+    "8165": "Worn Dragonscale: dragonkin skinning lead; exact eligible targets/yields unverified in this snapshot.",
+    "8368": "Thick Wolfhide: wolf skinning lead; exact yield/ranking unverified in Forever."
+  },
+  "reviewed": "2026-12-11",
+  "schema": 1
+}

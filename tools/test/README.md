@@ -89,3 +89,4 @@ t93 renders the real Tested/Easiest Darnassus guide paths and checks explicit re
 The mutation gate now first passes an isolated unmodified baseline with required generator inputs, then detects nine injected regressions, including replacing explicit trainer membership with a rank-cap guess.
 
 - `t95.py`: mailbox tool reasons, every known tool, missing/current/localized profession snapshots, exact copy counts and existing vendor/mail/bank/AH protection policy.
+- `t96.py`: shared farming/acquisition service for every catalog input,42/281 and higher-level rankings, missing/old/alt/unknown scans, piecewise skinning versus node/fishing requirements, combat/faction/unknown danger, real UI/slash/pin/choose-character/shopping paths, no inferred learning and deterministic source generation. Mutation gate also proves ignoring combat level fails.

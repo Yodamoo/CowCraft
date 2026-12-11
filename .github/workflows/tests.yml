@@ -19,6 +19,7 @@ jobs:
       - run: python tools/test/check_mutations.py
       - run: python tools/package.py
       - run: python tools/gen/legacy.py --check
+      - run: python tools/gen/farms.py --check
   installer:
     strategy:
       matrix:

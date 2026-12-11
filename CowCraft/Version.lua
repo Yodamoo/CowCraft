@@ -6,11 +6,12 @@
 -- No popups. Turn it off with /cc versioncheck.
 local ADDON, ns = ...
 
-ns.VERSION = "1.0.77"   -- tools/release.sh keeps this in step with CowCraft.toc
+ns.VERSION = "1.0.78"   -- tools/release.sh keeps this in step with CowCraft.toc
 
 -- every file in CowCraft.toc and something it defines: a missing one wasn't loaded
 -- (add new files here; Version.lua itself is loaded last)
 local FILES = {
+	FarmData = "FARM_DATA", Farm = "FarmPlan",
 	BulkScan = "StartBulkScan",
 	Settings = "ShowSettings",
 	DisenchantData = "DE_ITEMS", Disenchant = "DisenchantVerdict",

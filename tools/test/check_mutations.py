@@ -36,6 +36,8 @@ mutations += [
 ]
 mutations += [('trainer cap substitutes for recipe relation', 'CowCraft/Advice.lua',
                'recipeID and ids[t.id]', 'recipeID and t.cap >= (skill or 0)')]
+mutations += [('farming ignores combat level', 'CowCraft/Farm.lua',
+               'elseif danger>level+2 then block(', 'elseif false then block(')]
 for label, filename, before, after in [('isolated baseline',None,None,None)]+mutations:
     with tempfile.TemporaryDirectory(prefix='cowcraft-regression-') as folder:
         root = Path(folder).resolve()
@@ -66,6 +68,7 @@ for label, filename, before, after in [('isolated baseline',None,None,None)]+mut
                     'prepared selling mail ignores changed needs': 't86.py',
                     'future conversions spend current stock first': 't87.py',
                     'unlearned conversion treated as ready': 't87.py',
-                    'trainer cap substitutes for recipe relation': 't93.py'}[label]
+                    'trainer cap substitutes for recipe relation': 't93.py',
+                    'farming ignores combat level': 't96.py'}[label]
         assert 'FAIL ' + expected in result.stdout, result.stdout + result.stderr
         print(f'DETECTED {label} ({expected}; runner exited nonzero)')

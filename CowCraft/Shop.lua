@@ -12,7 +12,7 @@ function ns.ShowShopping(key,prof,all)
 	local ok,list,covered=ns.TryPlan("Shopping preview",ns.ShoppingPlan,key,all,prof)
 	if not ok then return end
 	local rows={}
-	for _,e in ipairs(list) do rows[#rows+1]={id=e.id,cells={ns.ItemName(e.id),tostring(e.qty),e.cap and ns.Money(e.cap) or "unknown cap",e.note or "buy missing quantity"}} end
+	for _,e in ipairs(list) do local id=e.id;rows[#rows+1]={id=id,cells={ns.ItemName(id),tostring(e.qty),e.cap and ns.Money(e.cap) or "unknown cap",e.note or "buy missing quantity"},action={text="Sources",tip="Farms and other acquisition options for the selected character",fn=function() ns.ShowFarm(id,key) end}} end
 	for _,e in ipairs(covered or {}) do rows[#rows+1]={id=e.id,cells={ns.ItemName(e.id),"0","covered",e.note or "owned / pending mail"}} end
 	ns.Dialog({title="Native shopping: "..(ns.CharMailName(key) or "?").." / "..prof,sub="Selected guide and learned buy-or-make strategy; nothing purchased here.",cols={{"Item",190},{"Buy",45},{"Max each",100},{"Why",250}},rows=rows,
 		note=key==ns.charKey and "Open the auction house and use CowCraft Buy missing mats. It rechecks live listings, quantities and caps. No other addon is required." or "Viewing an alt: log in that character to buy/craft its plan. Stock is counted once; learned conversions belong to this selected character.",accept="Close",info=true})

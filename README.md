@@ -2,6 +2,10 @@
 
 A profession helper for **WoW: Forever**. It guides your profession leveling, keeps track of the mats on all your characters, and tells you what to craft, keep and sell. Type `/cc` in game.
 
+Click a material in Guide or Mats for **farms / acquisition sources**, or use `/cc farm <item ID or item link>`. Choose the farming character, compare the shortlist and use **Pin** or **Details**. Advice weighs recorded character level and gathering skill separately; old alt scans, unknown requirements and source leads stay labeled. Native shopping previews also offer Sources. No other addon is required, and CowCraft never travels, fights or gathers for you.
+
+The source inventory covers544 current catalog material IDs;247 have mapped candidates, including inherited unverified leads. Others show recorded vendor, processing, disenchant or quest options, or an explicit gap. Leather research spans ordinary tiers/hides and special skins. These are best-supported character fits, not a measured globally fastest farm or guaranteed yield. [Farming sources and limits](tools/gen/FARM-SOURCES.md), [exact coverage/gaps](tools/gen/FARM-COVERAGE.md). **Fully restart WoW when updating from1.0.77 to1.0.78**, because FarmData.lua and Farm.lua are new loaded files.
+
 ## Install (the easy way)
 
 1. Download **[CowCraftUpdater.exe](https://github.com/Yodamoo/CowCraft/releases/latest/download/CowCraftUpdater.exe)** (this link always gives the newest one).

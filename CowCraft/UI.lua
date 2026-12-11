@@ -312,8 +312,8 @@ local function SourceText(key, prof, s, long)
 	if s.learn == "Trainer" then
 		if special then return special end
 		if s.spell and ns.RECIPE_QUESTS[s.spell] then return ns.RecipeSourceText(prof, s.spell, key, long) end
-		local t = ns.TrainerText(prof, s.from, c and c.faction, nil, long and 3 or 2)
-		return t and ("train it at " .. t) or ("train it at any " .. prof .. " trainer")
+		local t = ns.TrainerText(prof, s.from, c and c.faction, nil, long and 3 or 2, s.spell)
+		return t and ("train it at " .. t) or ("trainer source unverified for " .. prof)
 	end
 	local fac = c and c.faction == "Horde" and "H" or (c and c.faction == "Alliance" and "A") or nil
 	local item
@@ -360,16 +360,22 @@ local function NpcText(k)
 end
 function ns.RecipeSourceText(prof, rid, key, long)
 	local r = ns.RSRC and rid and ns.RSRC[rid]
-	if not r then return nil end
+	if not r then
+		if ns.TRAINER_TEACHES and ns.TRAINER_TEACHES[prof] and ns.TRAINER_TEACHES[prof][rid] then
+			local c=ns.db.chars[key or ns.charKey]
+			return "Source: "..ns.TrainerText(prof,nil,c and c.faction,nil,long and 3 or 2,rid).."; skill requirement not recorded here"
+		end
+		return nil
+	end
 	local skill, code, item = r[1], r[2], r[3]
 	local c = ns.db.chars[key or ns.charKey]
 	local faction = c and c.faction
 	local questTrainer = ns.QuestTrainerText(rid, faction, long)
 	if questTrainer then return questTrainer end
 	if code == "T" then
-		local t = ns.TrainerText(prof, skill, faction, nil, long and 3 or 2)
+		local t = ns.TrainerText(prof, skill, faction, nil, long and 3 or 2, rid)
 		local quest = ns.RecipeQuestText(rid, faction, long)
-		return "train it at " .. (t or ("any " .. prof .. " trainer")) .. " (needs " .. skill .. ")" .. (quest and ("; or " .. quest) or "")
+		return "train it at " .. (t or ("a " .. prof .. " trainer; exact teacher unverified")) .. " (needs " .. skill .. ")" .. (quest and ("; or " .. quest) or "")
 	end
 	local e = item ~= 0 and ns.RITEM[item]
 	local parts = {}

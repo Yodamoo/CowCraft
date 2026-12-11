@@ -29,3 +29,6 @@ a newly captured old snapshot “fresh” or invent absent NPC/quest/recipe data
 Keep QUEST-COVERAGE.md and DISENCHANT-SOURCES.md limits visible: unresolved quest
 relations/pins, Classic-derived gathering ranges, incomplete upstream provenance,
 and zero trusted production friend disenchant yield mappings remain unchanged.
+
+
+Since1.0.75, TrainerData is rebuilt from the newly pinned recipe-to-NPC/rank relations in trainer_sources.json via trainers.py after restoring the historical baseline. The historical TrainerData input remains for provenance but no longer controls the final trainer output. See TRAINER-SOURCES.md and generated TRAINER-COVERAGE.md; this targeted source recovery does not refresh the other legacy datasets. The legacy --check/--write pipeline includes that deterministic trainer rebuild.

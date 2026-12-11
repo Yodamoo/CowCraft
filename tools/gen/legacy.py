@@ -27,12 +27,13 @@ def main():
  with tempfile.TemporaryDirectory(prefix='cowcraft-data-') as td:
   target=Path(td);(target/'CowCraft').mkdir();(target/'tools/gen').mkdir(parents=True)
   for name in NAMES:shutil.copyfile(HERE/'legacy'/name,target/'CowCraft'/name)
-  for name in ['allrecipes.py','wh_recipes.txt','easiest.py','easiest.json']:shutil.copyfile(HERE/name,target/'tools/gen'/name)
+  for name in ['allrecipes.py','wh_recipes.txt','easiest.py','easiest.json','trainers.py','trainer_sources.json']:shutil.copyfile(HERE/name,target/'tools/gen'/name)
   subprocess.run([sys.executable,str(target/'tools/gen/allrecipes.py'),str(target/'tools/gen/wh_recipes.txt'),str(target/'CowCraft/RecipeSources.lua')],check=True)
   subprocess.run([sys.executable,str(target/'tools/gen/easiest.py')],check=True)
+  subprocess.run([sys.executable,str(target/'tools/gen/trainers.py'),'--write'],check=True)
   for name in NAMES:
    s=normalized(target/'CowCraft'/name)
    if args.write:(ROOT/'CowCraft'/name).write_text(s,encoding='utf-8')
    else:assert s==normalized(ROOT/'CowCraft'/name),f'Generated data differs: {name}'
- print('Six legacy outputs reproduced exactly after newline normalization; provenance remains explicitly legacy.')
+ print('Six outputs reproduced exactly: five legacy baselines plus pinned Forever trainer relations.')
 if __name__=='__main__':main()

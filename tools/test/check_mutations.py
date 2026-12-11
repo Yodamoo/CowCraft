@@ -34,22 +34,29 @@ mutations += [
      'or not rec or rec.unlearned then return false end',
      'or not rec then return false end'),
 ]
-for label, filename, before, after in mutations:
+mutations += [('trainer cap substitutes for recipe relation', 'CowCraft/Advice.lua',
+               'recipeID and ids[t.id]', 'recipeID and t.cap >= (skill or 0)')]
+for label, filename, before, after in [('isolated baseline',None,None,None)]+mutations:
     with tempfile.TemporaryDirectory(prefix='cowcraft-regression-') as folder:
         root = Path(folder).resolve()
         assert root.is_relative_to(Path(tempfile.gettempdir()).resolve())
-        for subdir in ('CowCraft', 'tools/test'):
+        for subdir in ('CowCraft', 'tools/test', 'tools/gen'):
             shutil.copytree(repo / subdir, root / subdir,
                             ignore=shutil.ignore_patterns('__pycache__', '*.out'))
-        target = root / filename
-        source = target.read_text(encoding='utf-8')
-        assert source.count(before) == 1, (label, 'mutation target changed')
-        target.write_text(source.replace(before, after), encoding='utf-8')
+        if filename:
+            target = root / filename
+            source = target.read_text(encoding='utf-8')
+            assert source.count(before) == 1, (label, 'mutation target changed')
+            target.write_text(source.replace(before, after), encoding='utf-8')
         result = subprocess.run(
             [sys.executable, str(root / 'tools/test/run.py')],
             capture_output=True, text=True, encoding='utf-8', timeout=60,
             env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
         )
+        if not filename:
+            assert result.returncode==0,result.stdout+result.stderr
+            print('PASS isolated unmodified baseline',flush=True)
+            continue
         assert result.returncode != 0, f'Gate missed: {label}'
         expected = {'empty account bank retained': 't79.py',
                     'mail failure treated as empty': 't78.py',
@@ -58,6 +65,7 @@ for label, filename, before, after in mutations:
                     'source AH ignores selling reserve': 't86.py',
                     'prepared selling mail ignores changed needs': 't86.py',
                     'future conversions spend current stock first': 't87.py',
-                    'unlearned conversion treated as ready': 't87.py'}[label]
+                    'unlearned conversion treated as ready': 't87.py',
+                    'trainer cap substitutes for recipe relation': 't93.py'}[label]
         assert 'FAIL ' + expected in result.stdout, result.stdout + result.stderr
         print(f'DETECTED {label} ({expected}; runner exited nonzero)')

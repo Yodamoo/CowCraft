@@ -627,7 +627,7 @@ function ns.RankHint(prof, skill, max, c)
 			how = (rank == "Expert") and "from a book in Booty Bay" or (rank == "Artisan" and "from a quest in Dustwallow Marsh" or how)
 		end
 		if how == "from your trainer" and ns.TRAINERS and ns.TRAINERS[prof] then
-			local t = ns.TrainerText(prof, max, ns.charFaction, max + 75)
+			local t = ns.TrainerText(prof, max, c and c.faction or ns.charFaction, max + 75)
 			if t then how = "from " .. t end
 		end
 		return ("You're %s your cap (%d). Learn %s %s%s."):format(skill >= max and "at" or "near", max, rank, how, need and need > 0 and (" (needs character level " .. need .. ")") or "")
@@ -1471,46 +1471,49 @@ function ns.TrainerZone(t)
 	return info and info.name or "?"
 end
 
--- trainers that can teach a recipe needing `skill` (Forever trainers stop at their tier), for a faction
-function ns.TrainersFor(prof, skill, faction, minCap)
-	local list = ns.TRAINERS and ns.TRAINERS[prof]
-	if not list then return nil end
-	local need = minCap
-	if not need then
-		need = 300
-		for _, cap in ipairs({ 75, 150, 225, 300 }) do
-			if skill < cap then need = cap break end
-		end
-	end
-	local fac = faction == "Horde" and "H" or (faction == "Alliance" and "A") or nil
-	local out = {}
-	for _, t in ipairs(list) do
-		if t.cap >= need and (not fac or t.faction == "both" or t.faction == fac) then table.insert(out, t) end
-	end
-	-- any of these can teach it: nearest first (lowest tier first when we can't tell where you are)
-	table.sort(out, function(a, b)
-		if a.cap ~= b.cap then return a.cap < b.cap end
-		if (a.faction == "both") ~= (b.faction == "both") then return b.faction == "both" end   -- your city's trainers before neutral ones
-		return a.name < b.name
-	end)
-	ns.SortNearest(out, function(t) return t.map or t.zone, t.x, t.y end)
-	return out, need
+-- Exact recipe relations and rank training are separate. Rank caps never prove
+-- that an NPC teaches an individual recipe, nor that the character learned it.
+function ns.TrainerDataSupported()
+    local toc=GetBuildInfo and select(4,GetBuildInfo())
+    return type(toc)~="number" or (toc>=16000 and toc<20000)
 end
-
-function ns.TrainerText(prof, skill, faction, minCap, max)
-	local list, need = ns.TrainersFor(prof, skill, faction, minCap)
-	if not list then return nil end
-	local tier = ({ [75] = "Apprentice", [150] = "Journeyman", [225] = "Expert", [300] = "Artisan" })[need]
-	if #list == 0 then
-		return ("an %s %s trainer (%s)"):format(tier, prof, ns.TRAINER_NOTES[prof] or "none listed for your faction")
-	end
-	local parts = {}
-	for i = 1, math.min(max or 2, #list) do
-		local t = list[i]
-		local zone = ns.TrainerZone(t)
-		table.insert(parts, t.name .. ", " .. zone .. (t.x and (" " .. ns.PinLink(t.name, zone, t.x, t.y, t.map)) or ""))
-	end
-	return ("%s %s-level %s trainer: %s"):format(tier == "Journeyman" and "a" or "an", tier, prof, table.concat(parts, " or "))
+function ns.TrainersFor(prof, skill, faction, minCap, recipeID)
+    local all=ns.TRAINERS and ns.TRAINERS[prof]
+    if not ns.TrainerDataSupported() then return {} end
+    if not all then return nil end
+    local allowed=recipeID and ns.TRAINER_TEACHES and ns.TRAINER_TEACHES[prof] and ns.TRAINER_TEACHES[prof][recipeID]
+    local ids={};for _,id in ipairs(allowed or {}) do ids[id]=true end
+    local fac=faction=="Alliance" and "A" or (faction=="Horde" and "H" or nil)
+    local out={}
+    for _,t in ipairs(all) do
+        local teaches=recipeID and ids[t.id] or (not recipeID and minCap and t.ranks and t.ranks[minCap])
+        if teaches and (not fac or t.faction=="both" or t.faction==fac) then out[#out+1]=t end
+    end
+    table.sort(out,function(a,b) return a.name<b.name end)
+    ns.SortNearest(out,function(t) return t.map or t.zone,t.x,t.y end)
+    return out,minCap
+end
+function ns.TrainerText(prof, skill, faction, minCap, max, recipeID)
+    local list=ns.TrainersFor(prof,skill,faction,minCap,recipeID)
+    if not ns.TrainerDataSupported() then return "a "..prof.." trainer (Forever teaching data is not verified for this client ruleset)" end
+    local what=recipeID and "this recipe" or (minCap and ("the rank up to "..minCap) or "this training")
+    if not list or #list==0 then
+        return "a "..prof.." trainer (exact teaching NPC for "..what.." not verified for "..(faction or "your faction").."; check the trainer's offers before traveling)"
+    end
+    local parts={}
+    -- Both groups have an exact recipe relation. Prefer ordinary rank-teaching
+    -- NPCs when extra sources have no recorded rank/access requirements.
+    if recipeID and (max or 2)<=2 then
+        local known={};for _,t in ipairs(list) do if t.cap>0 then known[#known+1]=t end end
+        if #known>0 then list=known end
+    end
+    for i=1,math.min(max or 2,#list) do
+        local t=list[i];local zone=ns.TrainerZone(t)
+        local unknown=recipeID and t.cap==0 and " [additional source; access unverified]" or ""
+        local side=(faction~="Alliance" and faction~="Horde") and (t.faction=="A" and " [Alliance]" or t.faction=="H" and " [Horde]" or " [both factions]") or ""
+        parts[#parts+1]=t.name..side..unknown..", "..zone..(t.map and t.x and (" "..ns.PinLink(t.name,zone,t.x,t.y,t.map)) or "")
+    end
+    return "a recorded Forever "..prof..(recipeID and " recipe trainer: " or " rank trainer: ")..table.concat(parts," or ").." (check level, rank and any specialization/quest requirements)"
 end
 
 -- ---------------------------------------------------------------------------

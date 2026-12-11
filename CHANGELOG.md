@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.75
+
+- Choose recipe teachers from recorded recipe-to-NPC links, not a trainer's highest rank or the guide step's skill. Nightscape Pants/Boots no longer send Alliance characters to Telonis in Darnassus; the current source records Drakk Stonehand, with Horde guidance for Hahrana Ironhide. Valid earlier Telonis recipes remain.
+- Apply the same shared logic to all12 supported professions. Rank-up instructions use separately recorded rank spells, faction filtering happens before nearest sorting, and missing relations return an explicit unverified-teacher hint. Additional sources with unrecorded access requirements are labeled; source data never counts as a learned recipe.
+- Restore and pin the Forever/Camelot source matrix with NPC IDs, positions, raw input hashes, MIT notice and reproducible generator/import pipeline. It covers all467 current trainer-tagged catalog entries (504 recipe/rank IDs and302 NPCs), not every possible game recipe or live trainer offer. Check level, rank, specialization, quests and trainer filters. Existing quest-unlock hints remain first.
+
+Cross-checked:26 mocked Lua5.1 scripts, including shipped Tested/Easiest Darnassus paths, exact relations across all professions, faction/nearest/rank boundaries, unknown fallbacks, viewed-character rank hints, generator reproduction and no phantom learned readiness. Existing stock/mail/DE/scanning/UI safety regressions retained; nine mutation checks detect injected regressions, including rank-cap inference. Not in-game testing. /reload from1.0.74: runtime filenames and ordered TOC load list unchanged.
+
 ## 1.0.74
 
 - Make the mailbox panel compact: ready/empty state, mail/stack/item/recipient totals and a brief friends status. Full recipients, persistent requests and every keep/protection reason remain in Details; routing, preview, per-copy gear vetoes and final exact-send checks are unchanged. Keep the main controls together and important failures visible.

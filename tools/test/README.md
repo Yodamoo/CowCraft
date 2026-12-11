@@ -81,3 +81,8 @@ Installer tests: `cd updater && go test -v ./...` executes the actual installer 
 
 
 t92 invokes the real mailbox controls with a large synthetic friend/gear roster, verifies compact summary and complete read-only details/full names, unchanged preview entry and visible failures, then exercises real bank/mail/sale planners for bound/unbound copies and current-vs-alt Enchanting capability. This is not live rendering or a policy certification.
+
+
+t93 renders the real Tested/Easiest Darnassus guide paths and checks explicit recipe/rank separation, all504 pinned relations across12 professions, faction filters, real nearest sorter, viewed-character rank hint, unknowns and no phantom learned readiness. It checks deterministic trainer generation. Community source relations and mock output are not live trainer offer validation.
+
+The mutation gate now first passes an isolated unmodified baseline with required generator inputs, then detects nine injected regressions, including replacing explicit trainer membership with a rank-cap guess.

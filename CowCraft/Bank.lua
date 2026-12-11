@@ -411,7 +411,7 @@ function ns.BagReasons()
 		elseif gearReasons[id] then
 			local reasons={} for text in pairs(gearReasons[id]) do reasons[#reasons+1]=text end table.sort(reasons)
 			why,tag=table.concat(reasons,"; "),"keep"
-			if deposit[id] and deposit[id]>=n then why,tag="Deposit: bank verified gear for future disenchanting; "..why,"bank" end
+			if deposit[id] and deposit[id]>=n then why,tag="Deposit: bank verified gear for later enchanter review; "..why,"bank" end
 		elseif selling[id] then why, tag = "surplus reserved for your selling character: " .. selling[id].to .. " (Mail mats)", "mail"
 		elseif not ns.IsMaterialItem(id) then why = nil
 		elseif hold[id] then why, tag = "on your hold list (/cc unhold or right-click it on the Sell tab)", "hold"

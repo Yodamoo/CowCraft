@@ -2,6 +2,8 @@
 
 A profession helper for **WoW: Forever**. It guides your profession leveling, keeps track of the mats on all your characters, and tells you what to craft, keep and sell. Type `/cc` in game.
 
+Confirmed eligible own BoEs go to your capable enchanter **to hold and review**, regardless of gold value or missing price data. Current learned leveling needs help choose among own alts; unknown outputs do not block the established own route or promise a material. A capable logged-in enchanter keeps gear locally. Choose whether to sell manually or disenchant later; CowCraft never disenchants it. Gear always previews with per-copy skips. Unknown eligibility remains protected and is distinct from an unknown price; friend safeguards are unchanged.1.0.79 permits `/reload` from1.0.78 (same loaded files); the earlier1.0.78 full restart remains necessary if it was never done.
+
 Click a material in Guide or Mats for **farms / acquisition sources**, or use `/cc farm <item ID or item link>`. Choose the farming character, compare the shortlist and use **Pin** or **Details**. Advice weighs recorded character level and gathering skill separately; old alt scans, unknown requirements and source leads stay labeled. Native shopping previews also offer Sources. No other addon is required, and CowCraft never travels, fights or gathers for you.
 
 The source inventory covers544 current catalog material IDs;247 have mapped candidates, including inherited unverified leads. Others show recorded vendor, processing, disenchant or quest options, or an explicit gap. Leather research spans ordinary tiers/hides and special skins. These are best-supported character fits, not a measured globally fastest farm or guaranteed yield. [Farming sources and limits](tools/gen/FARM-SOURCES.md), [exact coverage/gaps](tools/gen/FARM-COVERAGE.md). **Fully restart WoW when updating from1.0.77 to1.0.78**, because FarmData.lua and Farm.lua are new loaded files.
@@ -10,7 +12,7 @@ The source inventory covers544 current catalog material IDs;247 have mapped cand
 
 1. Download **[CowCraftUpdater.exe](https://github.com/Yodamoo/CowCraft/releases/latest/download/CowCraftUpdater.exe)** (this link always gives the newest one).
 2. Run it. A small CowCraft window opens, finds your WoW: Forever folder, and shows the installed and newest version. Click **Install** (or **Update**).
-   - If it can't find WoW, click **Change…** and pick your **World of Warcraft** folder. It remembers it.
+   - If it can't find WoW, click **Changeâ€¦** and pick your **World of Warcraft** folder. It remembers it.
    - Windows may say "Windows protected your PC" because the program isn't signed. Click **More info**, then **Run anyway**. You only see this the first time.
 3. Follow the updater activation message, then type `/cc`. Updating from 1.0.72 to 1.0.73 requires a full game restart for the new Lua files.
 
@@ -32,7 +34,7 @@ The updater also updates itself when a new version comes out.
 
 The updater is a small, unsigned program made by a guild member, so antivirus sometimes flags it by mistake ("false positive"). The full source code is in this repository and it only talks to GitHub and writes to `AddOns\CowCraft`, retained `_forever_\CowCraftBackups`, its settings file (`%APPDATA%\CowCraftUpdater`) and the Startup shortcut if you ask for one.
 
-- **To allow it:** open **Windows Security → Virus & threat protection → Protection history**, click the CowCraft Updater entry, then **Actions → Allow on device** (or **Restore**). Download it again if it was deleted.
+- **To allow it:** open **Windows Security â†’ Virus & threat protection â†’ Protection history**, click the CowCraft Updater entry, then **Actions â†’ Allow on device** (or **Restore**). Download it again if it was deleted.
 - **To help get it unflagged for everyone:** submit it to Microsoft as a false positive at [microsoft.com/wdsi/filesubmission](https://www.microsoft.com/en-us/wdsi/filesubmission): choose **Home customer**, upload `CowCraftUpdater.exe`, pick **Incorrectly detected as malware/malicious**, and enter the detection name shown in Protection history. Microsoft usually clears it within a few days.
 - **Or skip the updater:** install by hand with the zip (below).
 
@@ -68,7 +70,7 @@ Current/next needs and future or alternate-route reserves stay distinct. **Free 
 
 ### Optional selling / bank character
 
-Leave this unconfigured to keep the usual behavior. For an account that uses a selling alt, open **Sell / AH → Optional selling / bank character**, **mailbox → Recipients → Optional selling / bank character**, or `/cc selling`. Log in the desired character once first. Click **Choose next own character** until its full name and saved identity appear, then enable **Auction-sale items**, **Vendor-sale items**, or both. These switches are independent and start off. **Clear / disable both** removes the destination; switching off one category restores its normal local sale behavior.
+Leave this unconfigured to keep the usual behavior. For an account that uses a selling alt, open **Sell / AH â†’ Optional selling / bank character**, **mailbox â†’ Recipients â†’ Optional selling / bank character**, or `/cc selling`. Log in the desired character once first. Click **Choose next own character** until its full name and saved identity appear, then enable **Auction-sale items**, **Vendor-sale items**, or both. These switches are independent and start off. **Clear / disable both** removes the destination; switching off one category restores its normal local sale behavior.
 
 At the mailbox, click **Mail mats**. Selling mail always shows a preview, even if ordinary mail confirmation is off. Use **x** on an item to exclude that selling item, or on the selling-character row to exclude the recipient; **+** restores exclusions. Exclusions keep the reserved surplus safe from source-character automatic sales. Nothing sends outside this user-triggered workflow. A partial stack needs a free bag slot; otherwise mailing stops rather than sending reserved crafting materials.
 
@@ -96,15 +98,15 @@ Quest recipe sources show pickup pins, detailed turn-ins and prerequisite notes 
 
 Made by the Cow Tippers guild.
 
-## BoE gear for disenchanting (1.0.68)
+## BoE gear for own-enchanter review
 
-Mail mats offers eligible unbound gear to your own capable enchanter first, regardless of prices, auction failures or material tier. A capable current character keeps it for disenchanting here. An incapable own enchanter keeps priority over friends; the gear waits safely. Held, bound, locked, protected or uncertain items are never automatically sold or mailed through this path.
+Mail mats offers eligible unbound gear to your own capable enchanter first, regardless of prices, auction failures or material tier. A capable current character keeps it here for review and chooses manual sale or disenchant later. Fresh current learned leveling needs help choose among own alts; unknown outputs never become a new routing gate or a material promise, and the broader capable-own fallback remains. An incapable own enchanter keeps priority over friends; the gear waits safely. Held, bound, locked, protected or uncertain items are never automatically sold or mailed through this path.
 
 Gear always has a mailbox confirmation preview. Use **x** on a gear row to veto that copy, **+** to restore it; the choice persists across refreshes. Stable client item GUIDs track individual copies. If that API is unavailable, a veto conservatively protects every copy of that item instead. Hover the row for its full reason. The actual queue rechecks selection, copy identity and recipient before sending. Existing non-gear rows still let you untick an entire recipient.
 
 Friends additionally need a fresh, separate list of materials for their currently known Enchanting recipes that can give skill, and complete trustworthy possible-output data for the gear. Ordinary whole-route wish lists do not qualify. Every possible result must be needed, with maximum-output reservations against direct materials, earlier gear and known mail in transit. **There are zero trusted production output mappings in this release: actual friend gear shipments remain deferred.** Own routing does not need output data. The user explicitly approved keeping uncertain items safe while better Forever evidence becomes available.
 
-The generated client eligibility snapshot has 1,140 positive unbound/BoE records, not every item in the game. Missing or changed item metadata stays protected. See [disenchant sources and coverage](tools/gen/DISENCHANT-SOURCES.md). Restart WoW fully after installing 1.0.68 because two new Lua files were added; no local installation is performed by development tools.
+The generated client eligibility snapshot has 1,140 positive unbound/BoE records, not every item in the game. Missing or changed item metadata stays protected. See [disenchant sources and coverage](tools/gen/DISENCHANT-SOURCES.md). The earlier1.0.68 update needed a full restart for new files.1.0.79 permits /reload from1.0.78 (same runtime file list); older required restarts remain if never done. Authorized published artifacts are automatically installed after verification with retained rollback backups, without controlling WoW.
 
 ### Profession routes and material donations
 

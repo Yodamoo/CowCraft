@@ -2,6 +2,13 @@
 
 Profession helper for WoW: Forever. Type `/cc` in game; the window opens with a "How to use" page.
 
+1.0.79: /reload from1.0.78 (same filenames/load list).
+Confirmed eligible own BoEs go to your enchanter to hold/review regardless of price.
+Current learned leveling needs help choose among own alts; unknown yields remain honest.
+The capable current enchanter keeps it here. Choose manual sale or disenchant later;
+CowCraft never disenchants gear. Per-copy preview/veto and final send guards remain.
+Unknown eligibility is not missing price; strict friend trusted-output rules are unchanged.
+
 1.0.78: FULL RESTART from1.0.77 (new FarmData.lua and Farm.lua load-list entries).
 Click Guide/Mats materials, a shopping Sources button, or use /cc farm <item ID or item link>.
 Choose your farming character; Pin sets a recorded source point, Details shows alternatives,

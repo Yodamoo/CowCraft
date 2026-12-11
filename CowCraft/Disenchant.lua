@@ -11,18 +11,36 @@ local function Skill(c)
 end
 function ns.OwnEnchanter(id)
 	local need = ns.DE_ITEMS[id] and ns.DE_ITEMS[id][4] or 1
-	local best, bestSk, hasOwn
+	local best, bestSk, bestFit, bestReason, hasOwn
+	local outputs=ns.DisenchantOutputs(id)
 	for _, k in ipairs(ns.Chars()) do
 		local sk = Skill(ns.db.chars[k])
 		if sk ~= nil then
 			hasOwn = true
 			if sk >= need then
-				if k == ns.charKey then return k, true end
-				if not bestSk or sk > bestSk then best, bestSk = k, sk end
+				if k == ns.charKey then return k, true, "your own capable enchanter keeps it here" end
+				-- Own transfer is a holding decision, not a sale or automatic DE.
+				-- Prefer useful current learned leveling needs without making an
+				-- unknown output set a new restriction on the established own route.
+				local current=ns.CurrentEnchantNeeds(k,true)
+				local active, matches=false,false
+				for mat,n in pairs(current or {}) do
+					if n>0 then
+						active=true
+						for _,row in ipairs(outputs or {}) do if row[1]==mat then matches=true end end
+					end
+				end
+				local fit=matches and 2 or (active and not outputs and 1 or 0)
+				if not bestSk or fit>bestFit or (fit==bestFit and sk>bestSk) then
+					best,bestSk,bestFit=k,sk,fit
+					bestReason=matches and "possible materials match current learned Enchanting leveling needs"
+						or (fit==1 and "current Enchanting leveling needs; outputs unknown, holding for review")
+						or "your own capable enchanter holds eligible gear for review"
+				end
 			end
 		end
 	end
-	return best, hasOwn
+	return best, hasOwn, bestReason
 end
 function ns.GearCopyKey(id, bag, slot)
 	if bag == nil then return nil end
@@ -54,7 +72,7 @@ function ns.DisenchantMaterialText(id)
 end
 -- Current known skill-up recipes only. No future guide/whole-route wishes or price-dependent crafts.
 -- At most three crafts' worth per material, net of account stock and outbound reservations.
-function ns.CurrentEnchantNeeds(key)
+function ns.CurrentEnchantNeeds(key, ownReview)
 	local c = ns.db.chars[key]
 	local sk, cap = Skill(c)
 	local r
@@ -62,7 +80,7 @@ function ns.CurrentEnchantNeeds(key)
 		if (ns.CanonicalProf and ns.CanonicalProf(prof) or prof)=="Enchanting" then r=recipes break end
 	end
 	local now = time()
-	if not sk or not cap or sk >= cap or not r or r.at ~= sk or not r.when or now-r.when > ns.DE_NEED_AGE then return nil end
+	if not sk or not cap or sk >= cap or not r or r.at ~= sk or not r.when or r.when>now or now-r.when > ns.DE_NEED_AGE then return nil end
 	local need = {}
 	for rid, rec in pairs(r.list or {}) do
 		if ns.RecipeReady(key, "Enchanting", rid, rec, r) and rec.diff and rec.diff >= 0 and rec.diff <= 2 then
@@ -72,8 +90,13 @@ function ns.CurrentEnchantNeeds(key)
 		end
 	end
 	local potential = {}
-	for id in pairs(ns.AllOwnedIDs()) do
-		for _, row in ipairs(ns.DisenchantOutputs(id) or {}) do potential[row[1]] = (potential[row[1]] or 0)+(ns.Owned(id) or 0)*row[2] end
+	-- Sharing subtracts potential output in all owned gear, conservatively. Own
+	-- recipient selection must not assume the very gear being routed is already
+	-- disenchanted and thereby erase the current need before choosing its holder.
+	if not ownReview then
+		for id in pairs(ns.AllOwnedIDs()) do
+			for _, row in ipairs(ns.DisenchantOutputs(id) or {}) do potential[row[1]] = (potential[row[1]] or 0)+(ns.Owned(id) or 0)*row[2] end
+		end
 	end
 	for id, n in pairs(need) do
 		need[id] = math.max(n-(ns.Owned(id) or 0)-(potential[id] or 0),0)
@@ -102,21 +125,21 @@ function ns.DisenchantVerdict(id, bag, slot, ctx, count)
     if bound or (bind~=0 and bind~=2) then
         local d=ns.DE_ITEMS[id];local sk=Skill(ns.db.chars[ns.charKey])
         if bound and d and d[1]==class and d[2]==q and d[3]==lv and sk and sk>=d[4] then
-            return {action="here",key=ns.charKey,why="bound copy: disenchant here on this enchanter, never mail"}
+            return {action="here",key=ns.charKey,why="bound copy: keep here on your enchanter for review; choose equipment, manual sale or disenchant later, never mail"}
         end
         return keep("bound or non-mailable gear: not profession banking stock here; keep for equipment or review manually at a vendor")
     end
 	local d = ns.DE_ITEMS[id]
-	if not d then return keep("disenchant eligibility unverified in the Forever snapshot: keep safe") end
+	if not d then return keep("disenchant eligibility unverified in the Forever snapshot (not a price check): keep safe") end
 	if d[1] ~= class or d[2] ~= q or d[3] ~= lv then return keep("item changed since the eligibility snapshot: keep safe") end
 	bankable=true -- only verified mailable waiting gear is eligible for profession banking
-	local key, hasOwn = ns.OwnEnchanter(id)
+	local key, hasOwn, ownReason = ns.OwnEnchanter(id)
 	local materials = ns.DisenchantMaterialText(id)
 	if key then
-		if key == ns.charKey then return {action="here",key=key,why="disenchant here (your own enchanter); "..materials} end
+		if key == ns.charKey then return {action="here",key=key,why="keep here on your own enchanter for review; choose manual sale or disenchant later; "..materials} end
 		local to = ns.CharMailName(key)
 		if not to or ns.MailSkipped(to) then return keep("your own enchanter is unticked or has no mail name: keep for your own; "..materials) end
-		return {action="mail",key=key,to=to,why="disenchant on your own "..to.."; "..materials}
+		return {action="mail",key=key,to=to,why="hold on your own "..to.." for review; "..ownReason.."; choose manual sale or disenchant later; "..materials}
 	end
 	if hasOwn then return keep("your own enchanter cannot disenchant this yet: keep for your own") end
 	if ns.db.settings.mailFriends == false or ns.db.settings.shareNeeds == false then return keep("no own enchanter; friend sharing is off") end

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.79
+
+- Treat confirmed eligible own-account BoE transfers as **hold for review**. No item/DE price, missing quote, age, profitability or auction failures can block the own route. The receiving enchanter chooses manual sale or disenchant later; CowCraft never disenchants gear. The capable logged-in enchanter retains it locally, without mail loops.
+- Prefer an own alt whose fresh, skill-matched learned leveling recipes need a known possible material. When outputs are unknown, prefer an active own leveler's holding/review destination over a maxed alt, without claiming a current material match. Otherwise retain the established broad capable-own fallback: no new strict output/current-tier gate. Owned gear is not assumed already destroyed when selecting its own holder. Stale/future/mismatched/unlearned snapshots cannot establish current leveling priority.
+- Clarify mailbox and bank explanations, including the distinction between unknown eligibility and missing price. Keep per-copy review/veto, bound/tools/holds/metadata safety, final recipient/attachment checks, disposal protections and the unchanged strict friend trusted-output/current-need gate. Production trusted output mappings remain empty; no guessed yields or friend pricing policy added.
+
+Checked:30 mocked Lua5.1 regressions,11 detected mutations including reverting current-leveling priority, generation/package/version/TOC checks. Not in-game testing. /reload suffices from1.0.78: actual runtime filenames and ordered TOC entries unchanged.
+
 ## 1.0.78
 
 - Click guide/Mats materials or use `/cc farm <item ID or item link>` for character-aware farming and other acquisition options. Choose a known own farming character, compare a compact shortlist, inspect full requirements/age/source Details and set native map pins. Native shopping previews also expose sources; integrations remain optional.

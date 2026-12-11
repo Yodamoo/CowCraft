@@ -1359,7 +1359,7 @@ function ns.DoMail()
 		cols = { { "Item", 170 }, { "Amount", 55, "RIGHT" }, { "To", 100 }, { "Why", 170 } },
 		rows = Rows(mails, ns.DoMail),
 		info = #mails == 0 or nil,
-		note = "Gear and selling surplus always preview. x on gear unticks that copy; x on selling surplus excludes that item. The Selling character row excludes its recipient. Other rows untick their recipient. + restores exclusions. Own needs and disenchant protections come first. Hover for the full reason.",
+		note = "Eligible own BoEs go to your enchanter to hold/review regardless of gold value; choose manual sale or disenchant later. Nothing is disenchanted here. Gear always previews: Skip copy keeps that copy; other exclusions name their scope. Own needs/protections come first. Hover for the full reason.",
 		accept = #mails > 0 and "Send all" or "OK",
 		onAccept = function() if #mails > 0 then Clicked(function() Start(mails) end) end end,
 	})

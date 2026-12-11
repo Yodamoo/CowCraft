@@ -23,6 +23,7 @@ The runner discovers `t[0-9]*.py`, runs each in an isolated process, and exits n
 - t80: recipe/scroll/lockbox/crate priorities, typed recipients, vendor reagent exclusion, crate bundle reservations and stable-inventory refresh behavior.
 - t81: actual Post/Mail panels disable actions on error and recover to ordinary empty messages; buy-panel failures do not show false success or repeatedly warn when the full-route calculation succeeds.
 - t82: every input recipe source formats successfully; all quest-linked sources handle both/unknown factions, missing quests/coordinates, pickup versus turn-in, special trainer unlocks, guide Hold-it text and pin maps. Verifies the coverage inventory and byte-for-byte quest data regeneration. See [coverage gaps and provenance](../gen/QUEST-COVERAGE.md).
+- t94: a Waylaid Crate routed to an own alt (holding or making the bundle) keeps the mail plan working; diagnostics show a safe error kind and never data text.
 
 ## Release gating
 

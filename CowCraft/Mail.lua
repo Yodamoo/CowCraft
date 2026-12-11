@@ -651,6 +651,10 @@ PlanBoxes = function(me, avail, special, give, typedFor, now, slots)
 	end
 	-- Waylaid Crates, one at a time (each takes one bundle): ns.CrateVerdict decides
 	local reserved = {}   -- who -> item -> promised to an earlier crate
+	local function Held(key, item)   -- that character's bags + bank (1.0.76: was an undefined global)
+		local c = key and ns.db.chars[key]
+		return c and (((c.bags or {})[item] or 0) + ((c.bank or {})[item] or 0)) or 0
+	end
 	local function heldBy(key)
 		return function(item) return Held(key, item) - ((reserved[key] or {})[item] or 0) end
 	end

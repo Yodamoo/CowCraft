@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.76
+
+- Fix "Mail plan unavailable. Mail plan failed." at the mailbox (Mail.lua:655). When a Waylaid Crate was routed to one of your own alts, the crate planner called a helper (`Held`, bags + bank of that alt) that had moved to Disposition.lua during an earlier refactor, so it was an undefined global and the whole mail plan stopped. Mail.lua now has its own copy; crate routing (here / alt / wait / friend / sell, bundle reservations, mats sent along) is unchanged.
+- `/cc diagnostics` now shows what kind of error happened (for example "attempt to call global 'Held' (a nil value)") and the CowCraft call chain (file:line only). Only Lua's own error wording rebuilt from code identifiers is shown, never item, character or chat text.
+
+Cross-checked: the same crate decision feeds Bank (Deposit, Deposit all, Withdraw All, Clear out via CratePlan), Post/vendor (SellPlan) and Mail; all go through PlanMail/TryPlan, so they were blocked by the same error whenever a crate went to an alt and work again now. Static scan of every CowCraft file for undefined globals found no other stray ones. 27 mocked Lua 5.1 scripts pass (new t94: crate to an alt holding the bundle, crate to an alt who can make it with mats sent along, diagnostics privacy); fails on 1.0.75. Not in-game testing. /reload is enough from 1.0.75: no files added or renamed, TOC load list unchanged.
+
 ## 1.0.75
 
 - Choose recipe teachers from recorded recipe-to-NPC links, not a trainer's highest rank or the guide step's skill. Nightscape Pants/Boots no longer send Alliance characters to Telonis in Darnassus; the current source records Drakk Stonehand, with Horde guidance for Hahrana Ironhide. Valid earlier Telonis recipes remain.

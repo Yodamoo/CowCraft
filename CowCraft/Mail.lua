@@ -721,11 +721,20 @@ local function BasePlanMail(extra)
 	for _, st in ipairs(stacks) do
 		local id = st.id
 		local info = st.bag and C_Container.GetContainerItemInfo(st.bag, st.slot)
+		-- Tools can also be sold by reagent vendors. That purchase source is not a
+		-- disposal recommendation; ToolKeep returns 0 (still a tool) without a scan.
+		local tool = ns.ToolKeep(id) ~= nil
+		if tool then
+			local kept = ns.mailKept[id]
+			ns.mailKept[id] = { n = (kept and kept.n or 0) + st.count, why = "profession tool: kept out of Mail mats; review any spare copies yourself" }
+		end
 		-- vendor-bought mats (thread, vials, flux, ...) are never mailed: everyone buys their own
 		local box = not (info and info.isBound) and not hold[id] and (ns.CRATES[id] or ns.MageScroll(id, st.bag, st.slot) or ns.LockboxSkill(id, st.bag, st.slot) or ns.RecipeInfo(id))
-		if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and not hold[id] then vendorMats[id] = (vendorMats[id] or 0) + st.count end
+		if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and not hold[id] and not tool then vendorMats[id] = (vendorMats[id] or 0) + st.count end
 		local de = ns.DisenchantVerdict(id, st.bag, st.slot)
-		if de then
+		if tool then
+			-- Already accounted above, including uncommon replacement tools.
+		elseif de then
 			gear[#gear+1] = st
 		elseif not box and ns.IsMaterialItem(id) and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) and not (info and info.isBound) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not hold[id] then
 			avail[id] = (avail[id] or 0) + st.count

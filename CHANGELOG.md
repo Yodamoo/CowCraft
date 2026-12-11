@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.77
+
+- Mailbox Details now identifies all recognized profession tools as kept out of Mail mats, including picks and hammers also sold by reagent vendors. It no longer recommends vendoring them from their purchase-source classification. Counts include every copy once, even replacement tools and missing profession snapshots. Existing deliberate AH spare-copy policy and all execution guards are unchanged.
+- Preserve the 1.0.76 crate-planning and diagnostic fixes. Farming recommendations remain a separate work in progress.
+
+Checked:28 mocked Lua5.1 regression scripts, nine mutation checks, package and data reproduction. Not in-game testing. /reload suffices from1.0.76: no filenames or ordered TOC entries changed.
+
 ## 1.0.76
 
 - Fix "Mail plan unavailable. Mail plan failed." at the mailbox (Mail.lua:655). When a Waylaid Crate was routed to one of your own alts, the crate planner called a helper (`Held`, bags + bank of that alt) that had moved to Disposition.lua during an earlier refactor, so it was an undefined global and the whole mail plan stopped. Mail.lua now has its own copy; crate routing (here / alt / wait / friend / sell, bundle reservations, mats sent along) is unchanged.
@@ -369,7 +376,7 @@ From Ruga:
 From Ruga:
 - Buy missing mats: the "Current steps" button is now "< Next N steps >". The arrows pick 1 to 10 guide steps to buy for, and CowCraft remembers your choice.
 - AH prices panel: an item counts as fresh (no rescan) when you or a guildmate scanned it recently, or Auctionator scanned it today, so full scans aren't repeated.
-- The prices panel shows where its prices come from and how old they are (e.g. "120 yours 3h · 20 Yodamoo 1h · 40 Auctionator today"), and the scan bar shows a percentage.
+- The prices panel shows where its prices come from and how old they are (e.g. "120 yours 3h Â· 20 Yodamoo 1h Â· 40 Auctionator today"), and the scan bar shows a percentage.
 
 ## 1.0.27
 - Snapped panels on the same side of a window now form one column, so they never cover each other. The mail panel and the Recipients window had snapped to different corners (top right and bottom right), and the tall Recipients window grew up over the mail panel. Panels at the top corner come first, in the order they opened, and bottom-corner panels line up under them. A bottom-corner panel on its own still sits at the bottom. The column re-lines itself whenever a panel opens or closes.

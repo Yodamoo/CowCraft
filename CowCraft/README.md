@@ -30,3 +30,10 @@ Use /cc settings for route/steps, sharing, full-name seller selection and indivi
 Current and alternate-route reservations protect safe profit recommendations; manual crafting is deliberate.
 Requests persist until fulfilled/canceled. Mail stops if it cannot split the exact reviewed quantity.
 Data coverage and historical provenance limits: see tools/gen documentation in the source repository.
+
+
+### Bank profession selection (1.0.80)
+
+Click a profession to toggle it on/off; the highlight and [+]/[-] text show selection. No items move on selection. Adjust the arrows below each profession, then click **Withdraw selected** and review the combined preview. **Select all** only selects; **Clear out**, **Deposit spare mats** and **Deposit all mats** remain separate actions. Whole stacks may exceed an exact shortfall.
+
+Choices are saved per acting character. Existing choices are preserved; characters without a saved selection begin with all selected. All off means no current work, and disables Withdraw selected until you select again. The selection focuses AH shopping and vendor reagents unless you explicitly choose the AH **For:** override; selecting at the bank clears that override. It does not release account-wide own/friend/future reserves for sale/mail. A changed character, selection, route or step count requires a fresh withdrawal review. /reload activates1.0.80 from1.0.79; no added files.

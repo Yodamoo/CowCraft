@@ -771,7 +771,7 @@ local function ViewMats()
 		table.insert(todo, "Nothing counted yet. Log in your characters and open their banks so I can count.")
 	else
 		table.insert(todo, Plural(#a.useful, "material") .. " your characters still need for leveling: don't sell " .. (#a.useful == 1 and "it." or "them."))
-		if nowCount > 0 then table.insert(todo, GOOD .. Plural(nowCount, "item") .. " " .. Are(nowCount) .. " for the steps you're working on.|r The Withdraw button at your bank pulls what you need.") end
+		if nowCount > 0 then table.insert(todo, GOOD .. Plural(nowCount, "item") .. " " .. Are(nowCount) .. " for the steps you're working on.|r Withdraw selected at your bank previews what you need.") end
 		if mails > 0 then table.insert(todo, NOTE .. Plural(mails, "item") .. " " .. Are(mails) .. " needed on another character:|r mail " .. (mails == 1 and "it" or "them") .. " over.") end
 	end
 	if #missing > 0 then
@@ -1791,7 +1791,7 @@ SlashCmdList.COWCRAFT = function(msg)
 			local names = {}
 			for _, n in ipairs(ns.RecipeOwnNeeders(prof, craft, id, bag, slot)) do table.insert(names, ns.Short and ns.Short(n.key) or n.key) end
 			ns.say("  recipe: " .. prof .. " / " .. tostring(craft) .. ". Level " .. tostring(lv) .. " (" .. tostring(src or "unknown") .. "). You're " .. tostring(c.level) .. ", you keep up to " .. tostring(limit) .. ".")
-			ns.say("  still to learn it: " .. (#names > 0 and table.concat(names, ", ") or "nobody") .. ". " .. (later and "Bank: waits in the bank (for later)." or (lv and "Bank: may come out with its profession's Withdraw button." or "Bank: level unknown, stays where it is.")))
+			ns.say("  still to learn it: " .. (#names > 0 and table.concat(names, ", ") or "nobody") .. ". " .. (later and "Bank: waits in the bank (for later)." or (lv and "Bank: may come out when its profession is selected for withdrawal." or "Bank: level unknown, stays where it is.")))
 		else
 			ns.say("  not a recipe. Material: " .. tostring(ns.IsMaterialItem and ns.IsMaterialItem(id)) .. ", lockbox skill " .. tostring(ns.LockboxSkill and ns.LockboxSkill(id, bag, slot)) .. ", Waylaid Crate " .. tostring(ns.CRATES and ns.CRATES[id] and true or false) .. ", vendor reagent " .. tostring(ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and true or false))
 			local mk, mreq

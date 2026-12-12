@@ -137,3 +137,10 @@ The mailbox summary stays short; **Details** shows full names, friend snapshots/
 Guide and recipe-source hints now use explicit recorded recipe-to-NPC relations. A trainer's title or highest trainable rank does not prove it teaches every recipe below that cap. Rank-up instructions use a separate rank-spell list. Known faction filters precede nearest-source sorting; unknown faction alternatives are labeled. Exact missing sources stay unverified without invented trainers or pins. Source hints do not imply your character has learned a recipe: open that character's profession window and scan it as before.
 
 For the reported Darnassus case, Telonis is recorded for Expert rank/earlier recipes, while Nightscape Pants and Boots have different recorded teachers. These are community Forever snapshot records, not live-offer verification; trainer filters, level, rank, quests and specialization can matter. [Trainer provenance](tools/gen/TRAINER-SOURCES.md) and [coverage](tools/gen/TRAINER-COVERAGE.md) document all12 supported professions and the current catalog limits. Mailbox, bound gear and earlier safety behavior are preserved.
+
+
+### Bank profession selection (1.0.80)
+
+Click a profession to toggle it on/off; the highlight and [+]/[-] text show selection. No items move on selection. Adjust the arrows below each profession, then click **Withdraw selected** and review the combined preview. **Select all** only selects; **Clear out**, **Deposit spare mats** and **Deposit all mats** remain separate actions. Whole stacks may exceed an exact shortfall.
+
+Choices are saved per acting character. Existing choices are preserved; characters without a saved selection begin with all selected. All off means no current work, and disables Withdraw selected until you select again. The selection focuses AH shopping and vendor reagents unless you explicitly choose the AH **For:** override; selecting at the bank clears that override. It does not release account-wide own/friend/future reserves for sale/mail. A changed character, selection, route or step count requires a fresh withdrawal review. /reload activates1.0.80 from1.0.79; no added files.

@@ -91,3 +91,5 @@ The mutation gate now first passes an isolated unmodified baseline with required
 - `t95.py`: mailbox tool reasons, every known tool, missing/current/localized profession snapshots, exact copy counts and existing vendor/mail/bank/AH protection policy.
 - `t96.py`: shared farming/acquisition service for every catalog input,42/281 and higher-level rankings, missing/old/alt/unknown scans, piecewise skinning versus node/fishing requirements, combat/faction/unknown danger, real UI/slash/pin/choose-character/shopping paths, no inferred learning and deterministic source generation. Mutation gate also proves ignoring combat level fails.
 - `t97.py`: price-independent own BoE holding, current-leveling versus maxed-alt selection, known/unknown outputs, preserved fallback/current retention, stale scans, per-copy safeguards and actual preview/attachment/final send checks. No automatic DE or new friend price policy.
+
+- t98: actual bank controls toggle without action, preserve empty/per-character intent, combine shared materials with distinct step counts, focus native shopping, and reject stale/closed/changed queued withdrawals; every supported profession button.

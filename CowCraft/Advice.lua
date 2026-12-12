@@ -234,7 +234,7 @@ function ns.ToolKeep(id, key)
 end
 
 -- which profession "buy" and "withdraw" are for: nil = all of this character's crafting professions.
--- An explicit pick (the "For:" button) wins; otherwise the profession window you opened last.
+-- An explicit AH For: pick wins, then bank selection (including empty), then the last opened profession.
 function ns.MyCraftProfs()
 	local c = ns.db.chars[ns.charKey]
 	local out = {}
@@ -253,9 +253,9 @@ function ns.BuyProf()
 	local mine = {}
 	for _, p in ipairs(ns.MyCraftProfs()) do mine[p] = true end
 	if pick and mine[pick] then return pick end
-	-- what you're leveling (bank Withdraw buttons), when it's one profession
+	-- what you're leveling (bank profession selection), when it's one profession
 	local focus = ns.BankFocus and ns.BankFocus()
-	if focus and next(focus) then
+	if focus then
 		local only
 		for p in pairs(focus) do if only then only = nil break end only = p end
 		if only then return only end
@@ -288,12 +288,13 @@ function ns.BuyFocus()
 	local p = ns.BuyProf()
 	if p then return { [p] = true } end
 	local f = ns.BankFocus and ns.BankFocus()
-	return f and next(f) and f or nil
+	return f
 end
 
 function ns.BuyProfLabel()
 	local f = ns.BuyFocus()
 	if f then
+		if not next(f) then return "no professions selected" end
 		local names = {}
 		for p in pairs(f) do table.insert(names, p) end
 		table.sort(names)
@@ -682,7 +683,7 @@ function ns.KeepFilter(prof, steps, first, skill)
 end
 
 -- How many guide steps ahead each character works on, per profession (Bob 2026-12-09): the arrows in
--- the AH "Buy missing mats" panel and under each bank Withdraw button set the same number. Withdraw,
+-- the AH "Buy missing mats" panel and under each bank profession button set the same number. Withdraw,
 -- Deposit, the vendor reagent button and Buy all cover that many steps, starting with the current one.
 -- Mats of guide steps inside that range come out even when the recipe isn't learned yet (you're
 -- planning to train it). Stored per character: c.stepsAhead[prof] = 1..ns.MAX_STEPS.

@@ -180,7 +180,7 @@ local MAX_STEPS = ns.MAX_STEPS or 10
 -- missing mats for every crafting profession of this character: this step, the next few, or the route to 300.
 -- Distinct professions need distinct quantities; account stock/mail is deducted once.
 -- only: a profession, a set of them, false for all, nil for ns.BuyFocus(). Mats for what you're
--- leveling (bank Withdraw buttons) come first.
+-- leveling (bank profession selection) come first.
 function ns.ShoppingPlan(key, all, only)
 	key=key or ns.charKey
 	if only == nil and key==ns.charKey then only = ns.BuyFocus() end
@@ -733,7 +733,7 @@ local function Build(panel)
 	title:SetPoint("TOPLEFT", 10, top - 8)
 	title:SetText("Buy missing mats")
 	ui.prof = Btn(panel, "For: all", 150,
-		"Which profession to buy for. Starts with what you're leveling (the professions whose Withdraw button you used at the bank). Click to switch between your professions and all of them; with all, what you're leveling comes first.",
+		"Which profession to buy for. Starts with what you're leveling (the professions selected at the bank). Click to switch between your professions and all of them; with all, what you're leveling comes first.",
 		function() ns.CycleBuyProf() Update() if ns.UpdateBankPanel then ns.UpdateBankPanel() end end)
 	ui.prof:SetHeight(20)
 	ui.prof:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -10, top - 4)
@@ -762,7 +762,7 @@ local function Build(panel)
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:SetText(dir < 0 and "Fewer steps" or "More steps")
 			local which = table.concat(StepProfs(), ", ")
-			GameTooltip:AddLine("How many guide steps of " .. (which ~= "" and which or "your professions") .. " to work on, from the one you're on (1-" .. MAX_STEPS .. "). The same number is used by the bank's Withdraw and Deposit and the vendor reagent button, and shows under the bank's Withdraw buttons.", 1, 1, 1, true)
+			GameTooltip:AddLine("How many guide steps of " .. (which ~= "" and which or "your professions") .. " to work on, from the one you're on (1-" .. MAX_STEPS .. "). The same number is used by the bank's Withdraw and Deposit and the vendor reagent button, and shows under the bank's profession buttons.", 1, 1, 1, true)
 			GameTooltip:Show()
 		end)
 		a:SetScript("OnLeave", GameTooltip_Hide)
@@ -804,7 +804,8 @@ end
 Update = function()
 	if not ui then return end
 	ui.cap:SetText(DIM .. "Max price: " .. (ns.db.settings.capPct or 150) .. "% of the usual price (/cc cap 150).|r")
-	ui.prof:SetText("For: " .. ns.BuyProfLabel())
+	local focus = ns.BuyFocus()
+	ui.prof:SetText("For: " .. ((focus and not next(focus)) and "none" or ns.BuyProfLabel()))
 	ui.prof:SetShown(#ns.MyCraftProfs() > 1 and not q)
 	if not q then
 		ui.go:Hide() ui.skip:Hide() ui.stop:Hide()
@@ -819,6 +820,12 @@ Update = function()
 		local waiting = #Pending()
 		if waiting > 0 then
 			ui.cap:SetText("|cffffd100" .. waiting .. " purchase" .. (waiting == 1 and " is" or "s are") .. " still in your mailbox: counted as yours, never bought again.|r")
+		end
+		local f = ns.BuyFocus()
+		if f and not next(f) then
+			ui.less:SetEnabled(false) ui.more:SetEnabled(false)
+			ui.info:SetText(DIM .. "No professions selected. Select one at the bank, or use For: to choose AH work.|r")
+			return
 		end
 		local which = ns.StepsText(false):gsub("^your ", "")
 		ui.info:SetText((ok and #now > 0) and (BAD .. #now .. " missing for your " .. (ns.BuyFocus() and (ns.BuyProfLabel() .. " ") or "") .. which .. "|r" .. (ok2 and (", " .. #all .. " for " .. ns.RouteText()) or "") .. ".")

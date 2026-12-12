@@ -12,7 +12,7 @@ function ns.ContextText(key,prof)
 end
 function ns.CompactActionContext()
 	local p=ns.BuyProf();local c=ns.db.chars[ns.charKey];local r=p and c.recipes and c.recipes[p]
-	return (ns.CharMailName(ns.charKey) or c.name).." [acting here]\n"..(p and (p.." / "..(ns.RouteOf(ns.charKey,p)=="easiest" and "Easiest" or "Tested").." / "..ns.StepsAhead(ns.charKey,p).." steps") or "All professions / per-profession routes & steps").."\nBags "..age(c.bagsSeen).."; bank "..age(c.bankSeen).."\nRecipes "..(p and age(r and r.when) or "see Settings per profession")
+	return (ns.CharMailName(ns.charKey) or c.name).." [acting here]\n"..(p and (p.." / "..(ns.RouteOf(ns.charKey,p)=="easiest" and "Easiest" or "Tested").." / "..ns.StepsAhead(ns.charKey,p).." steps") or (ns.BuyProfLabel() .. " / per-profession routes & steps")).."\nBags "..age(c.bagsSeen).."; bank "..age(c.bankSeen).."\nRecipes "..(p and age(r and r.when) or "see Settings per profession")
 end
 function ns.PickSellingCharacter()
 	local rows={}

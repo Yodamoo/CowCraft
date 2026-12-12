@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.80
+
+- Bank profession buttons now toggle selection only. **Withdraw selected** previews one combined withdrawal using each selected profession's own step count. **Select all** selects without moving items; **Clear out** and both Deposit actions remain separate previews. Selection has text markers as well as highlight/color.
+- Preserve per-character saved choices and the all-professions default for a character without a saved choice. Deselecting everything stays empty across refresh/reopen and no longer silently buys for all professions or the last opened profession. AH shopping, vendor reagent focus and bank reasons follow the selection; AH For: remains an explicit override. Account-wide own/friend/reserve protections are unchanged.
+- Stop selected withdrawal previews/queues when the character, selection, route or step counts change, or the bank closes. Whole-stack bank movement remains deliberate.
+
+Checked:31 mocked Lua5.1 regressions,12 detected mutations, generation/package/version/TOC checks and hosted installer/build gates. Not in-game testing. /reload suffices from1.0.79: runtime filenames and ordered TOC entries unchanged.
+
 ## 1.0.79
 
 - Treat confirmed eligible own-account BoE transfers as **hold for review**. No item/DE price, missing quote, age, profitability or auction failures can block the own route. The receiving enchanter chooses manual sale or disenchant later; CowCraft never disenchants gear. The capable logged-in enchanter retains it locally, without mail loops.

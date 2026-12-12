@@ -652,6 +652,8 @@ end
 -- vendor reagents this character needs, optionally one profession: id -> amount.
 -- Never more than the other mats this character owns (bags + bank) can actually use.
 local function ReagentNeed(prof)
+	local focus = prof and {[prof]=true} or (ns.BuyFocus and ns.BuyFocus())
+	local function selected(p) return not focus or focus[p] end
 	local a = ns.Analyze()
 	local sold = MerchantSells()
 	local function isVendor(id) return ns.VENDOR_REAGENTS[id] or sold[id] end
@@ -668,7 +670,7 @@ local function ReagentNeed(prof)
 	local steps = {}
 	for id, n in pairs(a.need) do
 		for _, u in ipairs(n.uses) do
-			if u.soon and not u.via and u.key == ns.charKey and (not prof or u.prof == prof) then
+			if u.soon and not u.via and u.key == ns.charKey and selected(u.prof) then
 				for _, m in ipairs(u.step.mats or {}) do
 					if m[1] == id and m[2] > 0 then
 						local left = math.ceil(u.amount / m[2])
@@ -690,7 +692,7 @@ local function ReagentNeed(prof)
 	local perRecipe = {}
 	for _, s in ipairs(a.surplus) do
 		if s.kind == "craft" and s.craft and s.craft.use.key == ns.charKey and (s.craft.crafts or 0) > 0
-			and (not prof or s.craft.use.prof == prof) then
+			and selected(s.craft.use.prof) then
 			local u = s.craft.use
 			local crafts = math.floor(math.min(s.count, avail(s.id)) / u.qty)
 			for _, m in ipairs(u.rec.mats or {}) do
@@ -712,12 +714,12 @@ local function ReagentNeed(prof)
 	-- yellow, crafts to cover the points to the cap) and Make gold recipes, as many as this character's
 	-- own mats allow. Make gold and craft-to-sell tips overlap: the larger counts.
 	if ns.SkillNeed then
-		for id, n in pairs((ns.SkillNeed(prof))) do
+		for id, n in pairs((ns.SkillNeed(focus))) do
 			if isVendor(id) then need[id] = (need[id] or 0) + n end
 		end
 	end
 	if ns.GoldNeed then
-		for id, n in pairs(ns.GoldNeed(a, prof)) do
+		for id, n in pairs(ns.GoldNeed(a, focus)) do
 			if isVendor(id) then tipNeed[id] = math.max(tipNeed[id] or 0, n) end
 		end
 	end

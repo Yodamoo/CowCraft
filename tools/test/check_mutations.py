@@ -40,6 +40,8 @@ mutations += [('farming ignores combat level', 'CowCraft/Farm.lua',
                'elseif danger>level+2 then block(', 'elseif false then block(')]
 mutations += [('own enchanter ignores current leveling', 'CowCraft/Disenchant.lua',
                'local fit=matches and 2 or (active and not outputs and 1 or 0)', 'local fit=0')]
+mutations += [('empty bank focus becomes all shopping', 'CowCraft/Advice.lua',
+               '\treturn f\nend\n\nfunction ns.BuyProfLabel()', '\treturn f and next(f) and f or nil\nend\n\nfunction ns.BuyProfLabel()')]
 for label, filename, before, after in [('isolated baseline',None,None,None)]+mutations:
     with tempfile.TemporaryDirectory(prefix='cowcraft-regression-') as folder:
         root = Path(folder).resolve()
@@ -72,6 +74,7 @@ for label, filename, before, after in [('isolated baseline',None,None,None)]+mut
                     'unlearned conversion treated as ready': 't87.py',
                     'trainer cap substitutes for recipe relation': 't93.py',
                     'farming ignores combat level': 't96.py',
-                    'own enchanter ignores current leveling': 't97.py'}[label]
+                    'own enchanter ignores current leveling': 't97.py',
+                    'empty bank focus becomes all shopping': 't98.py'}[label]
         assert 'FAIL ' + expected in result.stdout, result.stdout + result.stderr
         print(f'DETECTED {label} ({expected}; runner exited nonzero)')

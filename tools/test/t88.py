@@ -41,7 +41,7 @@ local dialog;ns.Dialog=function(d) dialog=d end
 local sent,attachments=0,{}
 ClearSendMail=function() for _,x in pairs(attachments) do for i=1,3 do if not BAGS[0][i] then BAGS[0][i]=x break end end end;attachments={} end
 ClickSendMailItemButton=function(i) attachments[i]=CURSOR;CURSOR=nil end
-GetSendMailItem=function(i) local x=attachments[i];if x then return 'material',x[1],nil,x[2] end end
+GetSendMailItem=function(i) local x=attachments[i];if x then return 'material',x[1],nil,x[2],1 end end
 SendMail=function(to) assert(to=='Audit Friend');sent=sent+1 end
 geterrorhandler=function() return error end
 C_Container.SplitContainerItem=function(b,s,n) local x=BAGS[b][s];CURSOR={x[1],n};x[2]=x[2]-n end

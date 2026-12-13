@@ -174,7 +174,7 @@ ns.UpdateMailPanel=function() end
 MailFrame=CreateFrame("Frame") MailFrame:Show()
 SendMailFrame=nil
 function GetMoney() return 100000 end
-function GetSendMailItem(i) local x=attachments[i] if x then return "Item",x[1],0,x[2] end end
+function GetSendMailItem(i) local x=attachments[i] if x then return "Item",x[1],0,x[2],1 end end
 function ClearSendMail()
  for _,x in pairs(attachments) do
   local placed=false
@@ -240,7 +240,7 @@ ClearSendMail() ns.db.settings.mailSkip={} ns.db.chars[alt].profs={} reset({{A,1
 ns.DoMail() dialog.onAccept() flush()
 assert(sendCount==4 and attachments[1][1]==A and attachments[1][2]==100,"actual send receives exact surplus")
 attachments[1][2]=99 ns.SendPrepared()
-assert(sendCount==4 and next(attachments)==nil,"changed actual attachment quantity cannot send")
+assert(sendCount==4 and attachments[1][2]==99,"changed actual attachment quantity cannot send or auto-clear an unverified draft")
 -- Planner errors restore hypothetical stock and scanning adapters before failing closed.
 reset({{A,60}})
 local bags,scan,post=c.bags,ns.ScanBags,ns.PostList

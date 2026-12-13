@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.81
+
+- Fix first-mail attachment readiness: verify each split/attachment through mail-info/bag events with a bounded retry, instead of immediately treating not-yet-readable item data as a changed attachment. Normalize the documented modern five-return API, with independent item links required for legacy four-return data. Never substitute planned identity/count or force send after timeout.
+- Preserve exact final material/gear/selling/recipient guards. Report a concise first-slot expected/actual mismatch or data timeout. Refuse existing manual drafts, changed recipients and money/COD; leave unexpected/unknown attachments and a busy cursor alone. Only exact verified items placed by this run may be returned during safe cleanup.
+- Invalidate late preparation callbacks on Stop/closure/combat and keep the player-click send fallback. A submitted mail may still finish after Stop: no further mail starts while its result is unresolved, and a later confirmed receipt is credited once without resuming the queue.
+
+Checked:32 mocked Lua5.1 regressions,13 detected mutations, generator/package/version/TOC and updater gates. Reproduced the old zero-sent failure with delayed modern-API readback; new five-recipient/nine-stack/33-item fixture passes. Not in-game testing. /reload suffices from1.0.80: runtime filenames and ordered TOC unchanged.
+
 ## 1.0.80
 
 - Bank profession buttons now toggle selection only. **Withdraw selected** previews one combined withdrawal using each selected profession's own step count. **Select all** selects without moving items; **Clear out** and both Deposit actions remain separate previews. Selection has text markers as well as highlight/color.

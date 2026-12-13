@@ -82,7 +82,7 @@ ClearSendMail=function()
  for _,x in pairs(attached)do for j=1,3 do if not BAGS[0][j]then BAGS[0][j]=x;break end end end;attached={}
 end
 ClickSendMailItemButton=function(i)attached[i]=CURSOR;CURSOR=nil;if hook then hook()end end
-GetSendMailItem=function(i)local x=attached[i];if x then return 'gear',x[1],nil,x[2]end end
+GetSendMailItem=function(i)local x=attached[i];if x then return 'gear',x[1],nil,x[2],2 end end
 SendMail=function(to)assert(to==ns.CharMailName(low));sent=sent+1 end
 CastSpellByName=function()error('routing must never disenchant')end
 ns.db.settings.mailConfirm=false;PENDING={}

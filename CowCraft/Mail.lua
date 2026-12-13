@@ -1035,17 +1035,107 @@ end
 -- ---------------------------------------------------------------------------
 -- Sending: one click starts it, each mail goes after the last one succeeded
 -- ---------------------------------------------------------------------------
-local run,mailNotice
+local run,mailNotice,pendingSend
 local inClick = false   -- true while a click of yours is being handled (SendMail may need one)
 local function Say(msg) ns.say(msg) end
 local function Clicked(fn) inClick = true local ok, err = pcall(fn) inClick = false if not ok then geterrorhandler()(err) end end
 
 local function MailOpen() return SendMailFrame and SendMailFrame:IsShown() or (MailFrame and MailFrame:IsShown()) end
 
-local function Stop(msg)
-	if run then if msg~="mailing stopped." then mailNotice=msg end;Say(msg .. " Sent " .. run.sent .. " mail" .. (run.sent == 1 and "" or "s") .. ".") end
-	run = nil
+-- The client may report a placed attachment before its item data is readable.
+-- Never infer either identity or quantity from the plan. Modern tuple: name,
+-- itemID, texture, count, quality. Legacy four-return clients require a real link.
+local function Positive(n) return type(n)=="number" and n>0 and n<math.huge and n==math.floor(n) end
+local function Pack(...) return {n=select("#",...),...} end
+local function ReadAttachment(i)
+	if not GetSendMailItem then return {present=true, pending=true, detail="item API unavailable"} end
+	local values=Pack(pcall(GetSendMailItem,i))
+	local ok,name,a,b,c,d=unpack(values,1,6)
+	if not ok then return {present=true,pending=true,detail="item data unavailable"} end
+	local link
+	if GetSendMailItemLink then local good,v=pcall(GetSendMailItemLink,i);if good then link=v end end
+	local linkID=type(link)=="string" and tonumber(link:match("item:(%d+):") or link:match("^item:(%d+)$"))
+	local has=false
+	if HasSendMailItem then local good,v=pcall(HasSendMailItem,i);has=good and v and true or false end
+	local present=has or (name~=nil and name~="") or link~=nil
+	if values.n>=6 then present=present or Positive(a) or Positive(c)
+	else present=present or Positive(b) or (type(a)=="string" and a~="") end
+	if not present then return {present=false} end
+	local id,count
+	if values.n>=6 then
+		id,count=a,c
+		if linkID and Positive(id) and id~=linkID then return {present=true,changed=true,detail="item/link identity disagrees"} end
+	elseif values.n==5 and linkID then
+		id,count=linkID,b -- legacy texture/count/quality, only with independent identity
+	end
+	if not Positive(id) or not Positive(count) then return {present=true,pending=true,detail="item/count data not ready"} end
+	return {present=true,id=id,count=count,link=link}
+end
+local function CheckAttachments(r,n)
+	local manifest={}
+	for i=1,MAX_ATTACH do
+		local got=ReadAttachment(i);local it=i<=n and r.cur.items[i]
+		if it then
+			local expected="slot "..i..": expected item "..it.id.." x"..it.count
+			if got.changed then return "changed",expected.."; "..got.detail end
+			if not got.present or got.pending then return "pending",expected.."; "..(got.detail or "attachment not ready") end
+			if got.id~=it.id or got.count~=it.count then return "changed",expected..", found item "..got.id.." x"..got.count end
+			if it.gear and it.attachLink and got.link and it.attachLink:match("item:[^|]+")~=got.link:match("item:[^|]+") then return "changed",expected.."; gear copy link changed" end
+			manifest[#manifest+1]={id=got.id,count=got.count,prepared=true}
+		elseif got.present then return "changed","unexpected attachment in slot "..i end
+	end
+	return "ready",manifest
+end
+local function DraftEmpty()
+	for i=1,MAX_ATTACH do if ReadAttachment(i).present then return false end end
+	return not ((GetSendMailMoney and GetSendMailMoney() or 0)>0 or (GetSendMailCOD and GetSendMailCOD() or 0)>0)
+end
+local function ClearOwned(r)
+	-- A draft that contains unknown/changed/manual attachments belongs to the user.
+	-- Clear only the exact slots this run placed, when every slot is still verified.
+	if (pendingSend and pendingSend.r==r) or not MailOpen() or InCombatLockdown() or not r.cur or not r.owned or r.owned==0 or r.state=="send" or not ClearSendMail then return end
+	if GetSendMailMoney and GetSendMailMoney()>0 then return end
+	if GetSendMailCOD and GetSendMailCOD()>0 then return end
+	if CheckAttachments(r,r.owned)=="ready" then ClearSendMail() end
+end
+local function Stop(msg,keepDraft)
+	local r=run;run=nil -- invalidate callbacks before returning any verified owned items
+	if r then
+		if not keepDraft then ClearOwned(r) end
+		if pendingSend and pendingSend.r==r then msg=msg.." A submitted mail may still finish; wait for its result." end
+		if msg~="mailing stopped." then mailNotice=msg end
+		Say(msg .. " Sent " .. r.sent .. " mail" .. (r.sent == 1 and "" or "s") .. ".")
+	end
 	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+end
+
+local function Active(r)
+	if run~=r then return false end
+	if not MailOpen() then Stop("mailing stopped: the mailbox closed.") return false end
+	if InCombatLockdown() then Stop("mailing stopped: combat.") return false end
+	return true
+end
+-- One outstanding wait per run. Events can wake it; only scheduled polls consume
+-- the bounded retry budget. Session/wait identity makes late callbacks harmless.
+local function Await(r,check,done,defer)
+	local w={polls=0,deadline=GetTime()+6};r.wait=w
+	local function attempt()
+		if run~=r or r.wait~=w or not Active(r) then return end
+		local state,detail=check()
+		if state=="ready" then r.wait=nil;return done(detail) end
+		if state=="changed" then return Stop("mailing stopped: "..detail..". Check the draft; review again.",true) end
+		if w.polls>=40 or GetTime()>=w.deadline then
+			return Stop("mailing stopped: attachment data timed out ("..detail.."). Check the draft; retry after clearing it manually.",true)
+		end
+	end
+	w.wake=attempt
+	local function poll()
+		if run~=r or r.wait~=w then return end
+		w.polls=w.polls+1;attempt()
+		if run==r and r.wait==w then C_Timer.After(.15,poll) end
+	end
+	if not defer then attempt() end
+	if run==r and r.wait==w then C_Timer.After(.15,poll) end
 end
 
 local function FreeSlot()
@@ -1083,42 +1173,52 @@ local function ValidateMaterialMail(m, extra)
 end
 
 -- put one item on the mail: split it into a free slot first when only part of a stack goes
-local function Attach(m, idx, done)
-	local it = m.items[idx]
+local function Attach(m,idx,done)
+	local r=run
+	if not r or not Active(r) then return end
+	local it=m.items[idx]
 	if not it then return done(true) end
-	local id, count = ns.SlotItem(it.bag, it.slot)
+	if CursorHasItem and CursorHasItem() then return Stop("mailing stopped: finish the item on your cursor first.",true) end
+	local id,count=ns.SlotItem(it.bag,it.slot)
 	if it.gear then
-		local v = ns.DisenchantVerdict(it.id,it.bag,it.slot)
+		local v=ns.DisenchantVerdict(it.id,it.bag,it.slot)
 		if id~=it.id or ns.GearCopyKey(it.id,it.bag,it.slot)~=it.copyKey or not v or v.action~="mail" or v.to~=m.to then
-			if ClearSendMail then ClearSendMail() end
 			return Stop("mailing stopped: gear selection changed; review the preview again.")
 		end
 	end
 	local info=C_Container.GetContainerItemInfo(it.bag,it.slot)
 	if id~=it.id or (count or 0)<it.count or not info or info.isBound or info.isLocked then
-		if ClearSendMail then ClearSendMail() end
 		return Stop("mailing stopped: an item moved, changed or became unavailable; review again.")
 	end
-	local function place(bag, slot)
-		ClearCursor()
-		C_Container.PickupContainerItem(bag, slot)
+	if it.gear then
+		it.attachLink=(C_Container.GetContainerItemLink and C_Container.GetContainerItemLink(it.bag,it.slot)) or info.hyperlink
+	end
+	local function place(bag,slot)
+		if not Active(r) then return end
+		if CursorHasItem and CursorHasItem() then return Stop("mailing stopped: finish the item on your cursor first.",true) end
+		local here,n=ns.SlotItem(bag,slot);local v=C_Container.GetContainerItemInfo(bag,slot)
+		if here~=it.id or n~=it.count or not v or v.isBound or v.isLocked then return Stop("mailing stopped: prepared bag stack changed; review again.") end
+		if ReadAttachment(idx).present then return Stop("mailing stopped: unexpected draft attachment; check the draft first.",true) end
+		C_Container.PickupContainerItem(bag,slot)
+		r.owned=idx
 		ClickSendMailItemButton(idx)
-		if CursorHasItem and CursorHasItem() then ClearCursor() end
-		Attach(m, idx + 1, done)
-	end
-	if it.selling and (count or 0) < it.count then return Stop("mailing stopped: selling quantity changed; review again.") end
-	if (count or 0) > it.count then
-		local fb, fs = FreeSlot()
-		if not fb then
-			return Stop("mailing stopped: a free bag slot is needed to send the exact reviewed quantity. Make room and review again.")
+		if CursorHasItem and CursorHasItem() then
+			return Stop("mailing stopped: attachment was not accepted; finish the item on your cursor, then review again.",true)
 		end
-		ClearCursor()
-		C_Container.SplitContainerItem(it.bag, it.slot, it.count)
-		C_Container.PickupContainerItem(fb, fs)
-		C_Timer.After(0.4, function() if run then place(fb, fs) end end)
-	else
-		place(it.bag, it.slot)
+		Await(r,function() return CheckAttachments(r,idx) end,function() Attach(m,idx+1,done) end)
 	end
+	if (count or 0)>it.count then
+		local fb,fs=FreeSlot()
+		if not fb then return Stop("mailing stopped: a free bag slot is needed to send the exact reviewed quantity. Make room and review again.") end
+		C_Container.SplitContainerItem(it.bag,it.slot,it.count)
+		C_Container.PickupContainerItem(fb,fs)
+		Await(r,function()
+			local here,n=ns.SlotItem(fb,fs);local v=C_Container.GetContainerItemInfo(fb,fs)
+			if here and (here~=it.id or n~=it.count or (v and v.isBound)) then return "changed","split stack changed in your bag" end
+			if not here or not v or v.isLocked then return "pending","split stack is not ready" end
+			return "ready"
+		end,function() place(fb,fs) end,true)
+	else place(it.bag,it.slot) end
 end
 
 SendNext = function()
@@ -1150,24 +1250,26 @@ SendNext = function()
 			end
 		end
 	end
-	if ClearSendMail then ClearSendMail() end
+	if not GetSendMailItem then return Stop("mailing stopped: this client cannot verify actual attachments.",true) end
+	if not DraftEmpty() then return Stop("mailing stopped: clear the existing draft attachments or money manually first.",true) end
 	if MailFrameTab_OnClick then pcall(MailFrameTab_OnClick, nil, 2) end
-	run.state = "attach"
+	local names, seen = {}, {}
+	for _, it in ipairs(m.items) do
+		local n = ns.ItemName(it.id)
+		if not seen[n] then seen[n] = true table.insert(names, n) end
+	end
+	local subject = "CowCraft: " .. table.concat(names, ", ")
+	if #subject > 60 then subject = subject:sub(1, 57) .. "..." end
+	run.cur, run.subject = m, subject
+	-- show it in Blizzard's send form too (its own Send button then works as well)
+	if SendMailNameEditBox then SendMailNameEditBox:SetText(m.to) end
+	if SendMailSubjectEditBox then SendMailSubjectEditBox:SetText(subject) end
+	if SetSendMailMoney then SetSendMailMoney(0) end
+	if SetSendMailCOD then SetSendMailCOD(0) end
+	run.state,run.cur,run.owned = "attach",m,0
+	local r=run
 	Attach(m, 1, function()
-		if not run then return end
-		local names, seen = {}, {}
-		for _, it in ipairs(m.items) do
-			local n = ns.ItemName(it.id)
-			if not seen[n] then seen[n] = true table.insert(names, n) end
-		end
-		local subject = "CowCraft: " .. table.concat(names, ", ")
-		if #subject > 60 then subject = subject:sub(1, 57) .. "..." end
-		run.cur, run.subject = m, subject
-		-- show it in Blizzard's send form too (its own Send button then works as well)
-		if SendMailNameEditBox then SendMailNameEditBox:SetText(m.to) end
-		if SendMailSubjectEditBox then SendMailSubjectEditBox:SetText(subject) end
-		if SetSendMailMoney then SetSendMailMoney(0) end
-		if SetSendMailCOD then SetSendMailCOD(0) end
+		if run~=r or not Active(r) then return end
 		if inClick or not run.manual then
 			ns.SendPrepared()
 		else
@@ -1182,46 +1284,40 @@ end
 function ns.SendPrepared()
 	if not run or not run.cur then return end
 	if not GetSendMailItem then return Stop("mailing stopped: this client cannot verify actual attachments.") end
-	local manifest={}
-	for i,it in ipairs(run.cur.items) do
-		local _,id,_,count=GetSendMailItem(i)
-		if id~=it.id or count~=it.count then
-			if ClearSendMail then ClearSendMail() end
-			return Stop("mailing stopped: actual attachments changed; review again.")
-		end
-		manifest[#manifest+1]={id=id,count=count,prepared=true}
+	local r=run
+	if r.state=="send" or not Active(r) then return end
+	local state,manifest=CheckAttachments(r,#r.cur.items)
+	if state=="pending" then
+		r.state="verify"
+		return Await(r,function() return CheckAttachments(r,#r.cur.items) end,function()
+			if r.manual and not inClick then
+				r.state="ready"
+				if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+			else ns.SendPrepared() end
+		end)
+	elseif state~="ready" then return Stop("mailing stopped: "..manifest..". Check the draft; review again.",true) end
+	if SendMailNameEditBox and SendMailNameEditBox.GetText then
+		local name=SendMailNameEditBox:GetText()
+		local expected=r.cur.to
+		if IsForever() then name,expected=Tidy(name),Tidy(expected) end
+		if type(name)=="string" and Lower(name)~=Lower(expected) then return Stop("mailing stopped: draft recipient changed; review again.",true) end
 	end
-	for i=#run.cur.items+1,MAX_ATTACH do
-		local _,id=GetSendMailItem(i)
-		if id then
-			if ClearSendMail then ClearSendMail() end
-			return Stop("mailing stopped: unexpected attachment; review again.")
-		end
+	if (GetSendMailMoney and GetSendMailMoney() or 0)>0 or (GetSendMailCOD and GetSendMailCOD() or 0)>0 then
+		return Stop("mailing stopped: draft money or COD changed; review again.",true)
 	end
 	if not ValidateMaterialMail(run.cur,manifest) then
-		if ClearSendMail then ClearSendMail() end
 		return Stop("mailing stopped: material needs, holds or recipient changed while attaching; review again.")
 	end
 	if run.cur.selling then
-		local extra, want = {}, {}
-		for i,it in ipairs(run.cur.items) do
-			local _, id, _, count = GetSendMailItem(i)
-			if id ~= it.id or count ~= it.count then
-				if ClearSendMail then ClearSendMail() end
-				return Stop("mailing stopped: selling attachments changed; review again.")
-			end
-			extra[#extra+1]={id=id,count=count,prepared=true}
-			want[id]=(want[id] or 0)+count
-		end
+		local extra,want=manifest,{}
+		for _,it in ipairs(manifest) do want[it.id]=(want[it.id] or 0)+it.count end
 		ns.cache=nil
 		local ok,reserve=ns.TryPlan("Selling surplus",ns.SellingReserve,extra,nil,run.delivered)
 		if not ok then
-			if ClearSendMail then ClearSendMail() end
 			return Stop("mailing stopped: selling surplus could not be checked.")
 		end
 		for id,n in pairs(want) do
 			if not reserve[id] or reserve[id].n<n then
-				if ClearSendMail then ClearSendMail() end
 				return Stop("mailing stopped: surplus needs changed; review again.")
 			end
 		end
@@ -1232,34 +1328,43 @@ function ns.SendPrepared()
 			if key ~= run.cur.key or to ~= run.cur.to or ns.MailSkipped(to)
 				or (Settings().selling or {})[it.selling] ~= true or (Settings().sellingSkip or {})[it.id]
 				or (Settings().hold or {})[it.id] then
-				if ClearSendMail then ClearSendMail() end
 				return Stop("mailing stopped: selling character settings changed.")
 			end
 		end
 		local verdict=it.gear and ns.DisenchantVerdict(it.id)
 		if it.gear and (not verdict or verdict.action~="mail" or verdict.to~=run.cur.to
 			or (ns.db.settings.hold or {})[it.id]~=nil or (ns.db.settings.gearVeto or {})[it.copyKey]) then
-			if ClearSendMail then ClearSendMail() end
 			return Stop("mailing stopped: gear selection or recipient changed.")
 		end
 	end
 	run.state = "send"
 	local token = {}
 	run.token = token
-	SendMail(run.cur.to, run.subject or "CowCraft", "")
+	pendingSend={r=r,m=r.cur,token=token}
 	C_Timer.After(3, function()
 		if run and run.token == token and run.state == "send" then
 			run.manual = true
 			run.state = "ready"
-			Say("the game wants a click for each mail: click Send in the CowCraft mail panel (" .. run.i .. "/" .. #run.mails .. ").")
+			Say("no mail confirmation yet: review the draft, then click Send in the CowCraft mail panel (" .. run.i .. "/" .. #run.mails .. ").")
 			if ns.UpdateMailPanel then ns.UpdateMailPanel() end
 		end
 	end)
+	local ok,err=pcall(SendMail,r.cur.to,r.subject or "CowCraft","")
+	if not ok then
+		-- An error can occur after native submission too; retain the receipt until
+		-- a real success/failure, and never infer failure/delivery from a Lua error.
+		if run==r then r.manual=true end
+		Say("mail action reported an error: review the client message and draft; wait for the result before another Send.")
+		if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+		return geterrorhandler()(err) -- keep the original client error visible
+	end
+
 	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
 end
 
 local function Start(mails)
 	if run then return end
+	if pendingSend then return Say("a submitted mail is still awaiting its result; no new mail started. Check the draft before retrying.") end
 	mailNotice=nil
 	run = { mails = mails, i = 0, sent = 0, delivered = {} }
 	SendNext()
@@ -1330,6 +1435,7 @@ end
 
 function ns.DoMail()
 	if run then return end
+	if pendingSend then return Say("a submitted mail is still awaiting its result; check the draft before retrying.") end
 	if not MailOpen() then return Say("open a mailbox first.") end
 	local ok, mails = ns.TryPlan("Mail plan", ns.PlanMail)
 	if not ok then return end
@@ -1742,9 +1848,17 @@ local function UpdatePanel()
 			panel.send:SetText(("Send mail %d / %d"):format(run.i,#run.mails))
 			panel.info:SetText("To: "..(m and m.to or "?").."\n"..HEAD.."Ready: click Send to continue.|r")
 		else
-			panel.send:SetText("Sending " .. run.i .. "/" .. #run.mails .. "...")
-			panel.info:SetText(HEAD .. "Sending mail " .. run.i .. " of " .. #run.mails .. (m and (" to " .. m.to) or "") .. "...|r")
+			panel.send:SetText((run.wait and "Preparing " or "Sending ") .. run.i .. "/" .. #run.mails .. "...")
+			panel.info:SetText(HEAD .. (run.wait and "Waiting for verified item data, mail " or "Sending mail ") .. run.i .. " of " .. #run.mails .. (m and (" to " .. m.to) or "") .. "...|r")
 		end
+		panel:SetHeight(math.max(222,50+panel.info:GetStringHeight()+122))
+		return
+	end
+	if pendingSend then
+		panel.stop:Hide();panel.details:SetWidth(280)
+		panel.send:SetEnabled(false);panel.send:SetText("Waiting for mail result")
+		panel.status:SetText("Awaiting confirmation")
+		panel.info:SetText("A submitted mail may still finish. No new mail starts until success/failure is known. Check the draft; /reload only after reviewing an unresolved result.")
 		panel:SetHeight(math.max(222,50+panel.info:GetStringHeight()+122))
 		return
 	end
@@ -1765,7 +1879,7 @@ ns.UpdateMailPanel = UpdatePanel
 -- Events
 -- ---------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "PLAYER_LOGIN", "GROUP_JOINED", "CHAT_MSG_ADDON", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED", "BAG_UPDATE_DELAYED" }) do ev:RegisterEvent(e) end
+for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "PLAYER_LOGIN", "GROUP_JOINED", "CHAT_MSG_ADDON", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED", "MAIL_SEND_INFO_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED" }) do ev:RegisterEvent(e) end
 local function OnEvent(_, event, a1, a2, a3, a4)
 	if event == "PLAYER_TARGET_CHANGED" then
 		ns.LearnUnitName("target")
@@ -1792,14 +1906,21 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 		C_Timer.After(1, ns.AskRecipes)
 	elseif event == "MAIL_CLOSED" then
 		ns.CloseMailWindows()
+	elseif event == "MAIL_SEND_INFO_UPDATE" then
+		if run and run.wait then run.wait.wake() end
+	elseif event == "PLAYER_REGEN_DISABLED" then
+		if run then Stop("mailing stopped: combat.") end
 	elseif event == "MAIL_SEND_SUCCESS" then
-		if run and (run.state == "send" or run.state == "ready") and run.cur then
-			run.sent = run.sent + 1
+		local receipt=pendingSend
+		pendingSend=nil
+		local r=receipt and receipt.r
+		if r and r.token==receipt.token and r.cur==receipt.m then
+			r.sent = r.sent + 1
 			-- remember what friends got, so their old list doesn't ask for it again
-			local m = run.cur
+			local m = r.cur
 			if m.key and not m.selling then
-				run.delivered[m.key]=run.delivered[m.key] or {}
-				for _,it in ipairs(m.items) do run.delivered[m.key][it.id]=(run.delivered[m.key][it.id] or 0)+it.count end
+				r.delivered[m.key]=r.delivered[m.key] or {}
+				for _,it in ipairs(m.items) do r.delivered[m.key][it.id]=(r.delivered[m.key][it.id] or 0)+it.count end
 			end
 			if m and not m.key then
 				local f = Friends()[m.friend or m.to]
@@ -1826,13 +1947,21 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 					end
 				end
 			end
-			run.state, run.token, run.cur = "wait", nil, nil
-			C_Timer.After(0.6, SendNext)
-			UpdatePanel()
+			r.state, r.token, r.cur, r.owned, r.wait = "wait", nil, nil, 0, nil
+			if run==r then
+				C_Timer.After(0.6, function() if run==r then SendNext() end end)
+				UpdatePanel()
+			else
+				ns.ScanBags();ns.cache=nil
+				if ns.UpdateMailPanel then ns.UpdateMailPanel() end
+			end
 		end
 	elseif event == "MAIL_FAILED" then
-		if run then Stop("mailing stopped: the mail didn't go through (check the name).") end
+		pendingSend=nil
+		if run then Stop("mailing stopped: the mail didn't go through (check the name).")
+		elseif ns.UpdateMailPanel then ns.UpdateMailPanel() end
 	elseif event == "BAG_UPDATE_DELAYED" then
+		if run and run.wait then run.wait.wake() end
 		if panel and panel:IsShown() and not run then UpdatePanel() end
 		if ns.RequestsChanged then ns.RequestsChanged() end
 	end

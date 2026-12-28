@@ -227,9 +227,9 @@ local function Collect()
 			local mats={};for _,s in ipairs(sch and sch.reagentSlotSchematics or {}) do
 				if s.required~=false and s.reagents and s.reagents[1] then mats[#mats+1]={s.reagents[1].itemID,s.quantityRequired or 1} end
 			end
-			g2.physical=g2.can;g2.can=ns.SafeProfitCount(mats,g2.can,budget)
+			g2.physical=g2.can;g2.can,g2.limitMat=ns.SafeProfitCount(mats,g2.can,budget)
 			g2.bank=ns.SafeProfitCount(mats,g2.bank,bankBudget)
-			g2.noVendor=ns.SafeProfitCount(mats,g2.noVendor,bankBudget,true)
+			g2.noVendor=ns.SafeProfitCount(mats,g2.noVendor,bankBudget)
 			if g2.can<g2.physical then g2.protection="Reserved for leveling, holds or mail; use the profession window for deliberate manual crafting." end
 		end
 	end
@@ -245,7 +245,7 @@ local function Craft(id, n, profit)
 		local mats={};for _,s in ipairs(sch.reagentSlotSchematics or {}) do if s.required~=false and s.reagents and s.reagents[1] then mats[#mats+1]={s.reagents[1].itemID,s.quantityRequired or 1} end end
 		local value=sch.outputItemID and ns.NetSale(sch.outputItemID,ns.Price(sch.outputItemID));local cost=MatCost(sch)
 		local made=((sch.quantityMin or 1)+(sch.quantityMax or sch.quantityMin or 1))/2
-		if not value or not cost or not ns.GoodProfit(value*made-cost,cost) or ns.SafeProfitCount(mats,CanMake(sch))<n then return ns.say("profit or protected stock changed: review again. Manual crafting remains in your profession window.") end
+		if not value or not cost or not ns.GoodProfit(value*made-cost,cost) or ns.SafeProfitCount(mats,(CanMake(sch)))<n then return ns.say("profit or protected stock changed: review again. Manual crafting remains in your profession window.") end
 	end
 	if T.CraftRecipe then
 		local ok, err = pcall(T.CraftRecipe, id, n)
@@ -314,6 +314,17 @@ local function SetRow(r, e)
 		elseif inBank then
 			GameTooltip:SetText("The mats are in your bank")
 			GameTooltip:AddLine("Take them out first (CowCraft's Withdraw button at the bank), then you can make " .. e.bank .. ".", 1, 1, 1, true)
+		elseif e.can == 0 and (e.physical or 0) > 0 then
+			-- the mats are there, but none of them are spare: say which one and who it's for
+			GameTooltip:SetText("Your " .. (e.limitMat and ns.ItemName(e.limitMat) or "mats") .. " is set aside")
+			if e.limitMat then
+				if (ns.db.settings.hold or {})[e.limitMat] then GameTooltip:AddLine("You put it on hold.", 1, 1, 1, true) end
+				local owners = {}
+				for who, n in pairs(ns.MaterialAllocation(e.limitMat).owners) do table.insert(owners, who .. ": " .. n) end
+				table.sort(owners)
+				for _, line in ipairs(owners) do GameTooltip:AddLine(line, 1, 1, 1, true) end
+			end
+			GameTooltip:AddLine("You have the mats for " .. e.physical .. ", but leveling, a hold or mail needs them first. To make it anyway, use Create in the profession window.", 1, 0.7, 0.3, true)
 		elseif e.can == 0 then
 			GameTooltip:SetText("Not enough mats in your bags")
 		else

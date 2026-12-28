@@ -385,18 +385,22 @@ function ns.MaterialAllocation(id)
 	local h=(Settings().hold or {})[id];if h~=nil then e.free=h==0 and 0 or math.max(0,e.free-h) end
 	return e
 end
-function ns.SafeProfitCount(mats,physical,budget,withoutVendor)
+-- How many of `physical` crafts use only spare mats. Vendor reagents (vials, thread...) never limit it:
+-- you can always buy more, and `physical` already counts the ones you have. Only a hold keeps them back.
+-- Second result: the mat that lowered the count, if any.
+function ns.SafeProfitCount(mats,physical,budget)
 	budget=budget or ns.DispositionBudget()
-	local n=physical or math.huge
+	local n,limit=physical or math.huge,nil
 	for _,m in ipairs(mats or {}) do
-		if not (withoutVendor and ns.VENDOR_REAGENTS[m[1]] and (Settings().hold or {})[m[1]]==nil) then
-		local free=budget[m[1]] or 0
 		local h=(Settings().hold or {})[m[1]]
-		if h~=nil then free=h==0 and 0 or math.max(0,free-h) end
-		n=math.min(n,math.floor(free/math.max(1,m[2])))
+		if h~=nil or not ns.VENDOR_REAGENTS[m[1]] then
+			local free=budget[m[1]] or 0
+			if h~=nil then free=h==0 and 0 or math.max(0,free-h) end
+			local crafts=math.floor(free/math.max(1,m[2]))
+			if crafts<n then n,limit=crafts,m[1] end
 		end
 	end
-	return math.max(0,n==math.huge and 0 or n)
+	return math.max(0,n==math.huge and 0 or n),limit
 end
 local function SellingReserve(extra, base)
 	local key, to = ns.SellingTarget()

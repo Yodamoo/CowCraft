@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.84
+
+- Fix greyed-out "Make gold" buttons saying "Not enough mats in your bags" when the mats were right there. Vials, thread and other vendor reagents were counted as saved for your characters' leveling, so with 59 Empty Vials wanted across your characters and 54 in your bags, none were free and Elixir of Minor Agility could not be crafted from the panel. Vendor reagents no longer limit a craft (you can always buy more), unless you put them on hold.
+- Fix the "Make gold" 1 and All buttons: the check made when you click failed with an error, so no craft started.
+- Rows that are ready no longer say "needs from a vendor" with no item named, and mats waiting in your bank show up as "in bank" again.
+- When a button really is greyed out because the mats are needed elsewhere, its tooltip now names the material and who it is for, instead of "Not enough mats".
+
+Cross-checked: herbs, ore, cloth and other real materials that your characters need for leveling, holds and mail are still protected. Bank Deposit/Withdraw, Mail mats, AH post/buy, the vendor "sell spare" button, sharing and craft-to-sell advice follow the same rules as before: needed vials are still never sold or mailed, and the vendor button buys the same amounts. Checked: mocked Lua 5.1 regressions including new t102, mutation, package and version checks. Not in-game testing. /reload is enough from 1.0.83: no files added, TOC load list unchanged.
+
 ## 1.0.83
 
 - Fix wrong trainers in the leveling guide. In Forever a trainer's title is one rank above what they teach: a Journeyman Tailor teaches Apprentice, an Expert Tailor teaches Journeyman, an Artisan Tailor teaches Expert and a Master teaches Artisan. CowCraft used community data that gave some trainers ranks they don't teach, so it sent a 75 Tailor to Lawrence Schneider (Apprentice only) and Georgio Bolero (Expert only) instead of Sellandus.

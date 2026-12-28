@@ -25,6 +25,7 @@ The runner discovers `t[0-9]*.py`, runs each in an isolated process, and exits n
 - t82: every input recipe source formats successfully; all quest-linked sources handle both/unknown factions, missing quests/coordinates, pickup versus turn-in, special trainer unlocks, guide Hold-it text and pin maps. Verifies the coverage inventory and byte-for-byte quest data regeneration. See [coverage gaps and provenance](../gen/QUEST-COVERAGE.md).
 - t94: a Waylaid Crate routed to an own alt (holding or making the bundle) keeps the mail plan working; diagnostics show a safe error kind and never data text.
 - t100: with a controlled clock, repeated recipe-list updates on an idle open window cause no replanning, redraw or second read of fixed recipe data; skill-ups and new recipes are still seen promptly; a 40-craft run replans at most every 10 seconds while row counts follow; closing the window mid-scan keeps the saved recipes.
+- t102: vials other characters need for leveling never grey out a Make gold recipe, the button click starts the craft, those vials are still never sold or mailed, and holds and needed herbs stay protected with a tooltip naming who they are for.
 
 ## Release gating
 

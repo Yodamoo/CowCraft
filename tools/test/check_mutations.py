@@ -50,6 +50,8 @@ mutations += [('unchanged recipe scan redraws', 'CowCraft/Core.lua',
                'if not changed then return false end', '')]
 mutations += [('vials for others block make gold', 'CowCraft/Disposition.lua',
                'if h~=nil or not ns.VENDOR_REAGENTS[m[1]] then', 'if true then')]
+mutations += [('skipped recipes hold stock forever', 'CowCraft/Advice.lua',
+               'if skill >= 300 or rec.diff == 3 then return false end', '')]
 for label, filename, before, after in [('isolated baseline',None,None,None)]+mutations:
     with tempfile.TemporaryDirectory(prefix='cowcraft-regression-') as folder:
         root = Path(folder).resolve()
@@ -87,6 +89,7 @@ for label, filename, before, after in [('isolated baseline',None,None,None)]+mut
                     'empty bank focus becomes all shopping': 't98.py',
                     'mail pending data treated as changed': 't99.py',
                     'unchanged recipe scan redraws': 't100.py',
-                    'vials for others block make gold': 't102.py'}[label]
+                    'vials for others block make gold': 't102.py',
+                    'skipped recipes hold stock forever': 't104.py'}[label]
         assert 'FAIL ' + expected in result.stdout, result.stdout + result.stderr
         print(f'DETECTED {label} ({expected}; runner exited nonzero)')

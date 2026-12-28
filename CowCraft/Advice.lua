@@ -1197,6 +1197,58 @@ ns.VENDOR_REAGENTS = {
 
 ns.VENDOR_STACKS_KEPT = 2   -- stacks of each vendor reagent your professions use kept on hand
 
+-- Which unlearned recipes are worth keeping mats for (a "Hold for a recipe"), Bob 2026-12-28.
+-- /cc holdfor soon (default):
+--   * recipes you'd train on the way: still a skill-up for the character (not grey) and at most
+--     HOLD_REACH skill points ahead. A recipe that gives no skill any more is forgotten.
+--   * money recipes (ns.MoneyRecipe), skill-up or not: kept, and the Sell tab says to get them first.
+-- "all": every unlearned recipe (before 1.0.86); "none": never.
+-- Other mats are crafted, mailed or sold. Learned recipes that only need a fresh scan still hold.
+ns.HOLD_REACH = 50
+ns.MONEY_PROFIT = 5000   -- copper per craft, over what the mats would sell for
+function ns.HoldMode()
+	local m = ns.db.settings.holdFor
+	return (m == "all" or m == "none") and m or "soon"
+end
+local function UseSkill(u)
+	local c = ns.db.chars[u.key]
+	for p, pr in pairs(c and c.profs or {}) do
+		if (ns.CanonicalProf(p) or p) == (ns.CanonicalProf(u.prof) or u.prof) then return pr.skill or 0 end
+	end
+	return 0
+end
+-- An unlearned recipe worth going after for gold: at least 50 silver profit per craft over selling the
+-- mats, a price that isn't one seller's dream, proof that the product sells, a known place to get the
+-- recipe within reach of the character's skill, and a recipe price that 20 crafts earn back.
+-- Returns the profit per craft, or nil.
+function ns.MoneyRecipe(u)
+	local rec = u.rec
+	local src = ns.RSRC and ns.RSRC[u.rid]
+	if not rec.unlearned or not src or not src[1] or (src[2] or "") == "" or src[1] > UseSkill(u) + ns.HOLD_REACH then return nil end
+	local cost, made = ns.RecipeMatCost(rec.mats), rec.made or 1
+	local value = ns.NetSale(rec.out, ns.Price(rec.out))
+	if not cost or not value then return nil end
+	local profit = value * made - cost
+	if profit < ns.MONEY_PROFIT or not ns.GoodProfit(profit, cost) or ns.PriceRisk(rec.out, cost / made) then return nil end
+	local d = ns.Demand(rec.out)
+	if not d or d.slow or d.meh or not ((d.perDay or 0) >= 1 or (d.rate or 0) > 0 or (d.mine or 0) > 0) then return nil end
+	local price = src[3] and src[3] > 0 and ns.Price(src[3])
+	if price and price > profit * 20 then return nil end
+	return profit
+end
+function ns.WorthHolding(u)
+	local mode, rec = ns.HoldMode(), u.rec
+	if mode == "all" or not rec.unlearned then return true end
+	if mode == "none" then return false end
+	local cost = ns.RecipeMatCost(rec.mats)
+	-- a price nobody pays is no reason to keep a stack
+	if ns.PriceRisk(rec.out, cost and cost / (rec.made or 1)) then return false end
+	local skill = UseSkill(u)
+	if skill >= 300 or rec.diff == 3 then return false end   -- 3 = grey: no skill-ups left
+	local src = ns.RSRC and ns.RSRC[u.rid]
+	return src ~= nil and (src[1] or 0) > 0 and src[1] <= skill + ns.HOLD_REACH
+end
+
 -- Best way to turn surplus of `id` into gold. Returns an advice table.
 -- ctx (second pass) = { spare = {id -> spare count}, value = {id -> what one is worth to you} }:
 -- the other mats of a recipe then cost what they're worth to you (or more if they're held for
@@ -1205,7 +1257,7 @@ local function SellAdvice(id, count, recipeUses, ctx)
 	local gross = ns.Price(id)
 	local raw = gross and ns.NetSale(id, gross)   -- after the AH cut and deposit risk
 	local vendor = ns.VendorPrice(id)
-	local best, future, slowBest
+	local best, future, slowBest, later
 	for _, u in ipairs(recipeUses[id] or {}) do
 		local rec = u.rec
 		if rec.out and not IsBoP(rec.out) then
@@ -1244,8 +1296,11 @@ local function SellAdvice(id, count, recipeUses, ctx)
 				elseif not unknown then
 					local perUnit = (outValue * made - cost) / u.qty
 					if (not u.ready) then
-						if not future or perUnit > future.perUnit then
-							future = { perUnit = perUnit, use = u }
+						local money = ns.HoldMode() ~= "none" and ns.MoneyRecipe(u) or nil
+						if money or ns.WorthHolding(u) then
+							if not future or perUnit > future.perUnit then future = { perUnit = perUnit, use = u, money = money } end
+						elseif (not later or perUnit > later.perUnit) and not ns.PriceRisk(rec.out, ns.RecipeMatCost(rec.mats)) then
+							later = { perUnit = perUnit, use = u }
 						end
 					elseif maxCrafts > 0 and (not best or perUnit > best.perUnit) then
 						best = { perUnit = perUnit, use = u, crafts = maxCrafts, others = others, demand = d }
@@ -1282,6 +1337,8 @@ local function SellAdvice(id, count, recipeUses, ctx)
 		a.future = future
 		a.sellKind = a.kind
 		a.kind = "hold"
+	elseif a.kind ~= "keep" and later and later.perUnit > 0 and later.perUnit > floor * 1.15 then
+		a.learn = later   -- only a tip on the Sell tab: nothing waits for it
 	end
 	return a
 end

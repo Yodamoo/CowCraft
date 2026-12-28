@@ -27,6 +27,7 @@ The runner discovers `t[0-9]*.py`, runs each in an isolated process, and exits n
 - t100: with a controlled clock, repeated recipe-list updates on an idle open window cause no replanning, redraw or second read of fixed recipe data; skill-ups and new recipes are still seen promptly; a 40-craft run replans at most every 10 seconds while row counts follow; closing the window mid-scan keeps the saved recipes.
 - t102: vials other characters need for leveling never grey out a Make gold recipe, the button click starts the craft, those vials are still never sold or mailed, and holds and needed herbs stay protected with a tooltip naming who they are for.
 - t103: faction and cross-faction auction houses: auctioneer/deposit/town detection and remembered picks, separate prices and sales, invoice-cut classification without double counting older mail, separate sharing with old-version messages intact, Auctionator's mixed list, tooltip lines and costs.
+- t104: mats for a recipe the character skipped long ago, one that is grey or far ahead, or one only "worth it" at an asking price nobody pays are sold instead of held; a skill-up recipe within 50 points still holds, and so does a proven money recipe, which is named first on the Sell tab; `/cc holdfor` modes and the hold list work; Clear out gives a reason for every material that stays.
 
 ## Release gating
 

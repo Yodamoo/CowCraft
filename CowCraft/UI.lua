@@ -845,6 +845,23 @@ local function ViewSell()
 		table.insert(todo, GOOD .. "Craft first:|r " .. Plural(#B.craft, "material") .. " " .. Are(#B.craft) .. " worth more made into something (best: " .. ns.ItemLink(s.craft.use.rec.out) .. ").")
 	end
 	if #B.ah > 0 then table.insert(todo, YELLOW .. "Sell on the AH:|r " .. Plural(#B.ah, "item") .. ", about " .. ns.Money(ahTotal) .. ". At the auction house, 'Post my sell list' in the CowCraft panel posts them.") end
+	-- recipes that would make real money: get these first (one line per recipe, best first)
+	local get, seenGet = {}, {}
+	for _, s in ipairs(B.hold) do
+		local f = s.future
+		local k = f.money and (f.use.key .. ":" .. f.use.rid)
+		if k and not seenGet[k] then seenGet[k] = true table.insert(get, f) end
+	end
+	table.sort(get, function(x, y) if x.money ~= y.money then return x.money > y.money end return x.use.rid < y.use.rid end)
+	for i = 1, math.min(#get, 3) do
+		local f = get[i]
+		table.insert(todo, GOOD .. "Get this recipe:|r " .. ns.ItemLink(f.use.rec.out) .. " for " .. f.use.name .. " makes about " .. ns.Money(math.floor(f.money)) .. " per craft. " .. HoldSourceText(f.use))
+	end
+	table.sort(B.hold, function(x, y)
+		local a, b = x.future.money or 0, y.future.money or 0
+		if a ~= b then return a > b end
+		return x.id < y.id
+	end)
 	if #B.hold > 0 then table.insert(todo, NOTE .. "Hold:|r " .. Plural(#B.hold, "item") .. " will be worth more once you learn a recipe.") end
 	if #B.other > 0 then table.insert(todo, DIM .. Plural(#B.other, "other item") .. ": vendor, keep, or wait for a price scan.|r") end
 	if #a.surplus == 0 then table.insert(todo, "Nothing spare to sell right now.") end
@@ -863,6 +880,10 @@ local function ViewSell()
 			local why = sc.demand.slow and ("it rarely sells (" .. ns.DemandText(sc.demand) .. ")")
 				or ("you already have " .. (sc.demand.have or 0) .. ", about " .. ns.DemandText(sc.demand))
 			table.insert(tip, ("Skipped crafting %s (would be ~%s each): %s."):format(ns.ItemName(sc.use.rec.out), ns.Money(sc.perUnit), why))
+		end
+		if s.learn then
+			local u = s.learn.use
+			table.insert(tip, ("Would be worth ~%s each if %s learned %s (%s): %s. Nothing is kept for it; /cc holdfor all keeps mats for every unlearned recipe."):format(ns.Money(s.learn.perUnit), u.name, ns.ItemName(u.rec.out), u.prof, HoldSourceText(u)))
 		end
 		Row({ icon = ItemIcon(s.id), item = s.id, tag = tag, text = Title(s), sub = sub, tip = tip })
 	end
@@ -916,13 +937,13 @@ local function ViewSell()
 		end
 	end
 	skipping = false
-	if #B.hold > 0 and Section("hold", "Hold for a recipe", #B.hold, false, "Worth more once one of your characters learns a recipe that uses it.") then
+	if #B.hold > 0 and Section("hold", "Hold for a recipe", #B.hold, false, "For recipes that still give skill-ups, and recipes that make real money (get those first).") then
 		for _, s in ipairs(B.hold) do
 			local u = s.future.use
 			local where = HoldSourceText(u)
 			local tip = { ("Once %s learns %s (%s), each one is worth about %s vs %s now."):format(u.name, ns.ItemName(u.rec.out), u.prof, ns.Money(s.future.perUnit), s.raw and ns.Money(s.raw) or "no AH price"),
 				"Get the recipe: " .. where, "/cc hold keeps it off this list for good." }
-			Base(s, "hold", ("Worth ~%s each once %s learns %s"):format(ns.Money(s.future.perUnit), u.name, ns.ItemLink(u.rec.out)), tip)
+			Base(s, "hold", (s.future.money and (GOOD .. "Get this recipe first.|r ") or "") .. ("Worth ~%s each once %s learns %s"):format(ns.Money(s.future.perUnit), u.name, ns.ItemLink(u.rec.out)), tip)
 		end
 	end
 	skipping = false
@@ -999,6 +1020,7 @@ local function ViewHelp()
 		L("/cc  opens this window.  /cc guide, /cc mats, /cc sell, /cc help open a tab.")
 		L("/cc filter on|off  only this character's professions, or everything.")
 		L("/cc hold [item] 40  keep 40 (or all) of an item off the sell list.  /cc unhold [item]")
+		L("/cc holdfor soon|all|none  which recipes you have not learned keep their mats: ones that still give skill-ups or make real money (soon), all, or none")
 		L("/cc cap 150  most you'll pay when buying, in % of the usual price.  /cc floor 70  least you'll post for.  /cc duration 24  auction length.  /cc scanage 60  skip prices scanned in the last 60 min.")
 		L("/cc mailto  who gets each profession's mats (/cc mailto leatherworking Bertha, or clear).  /cc mailconfirm  list before mailing on/off.  /cc mailfriends  friends included automatically on/off.  /cc needs  friends' needs (off|on to stop sharing yours).")
 		L("/cc find <items>  ask friends' CowCraft who has spare of them (only spare after their leveling).  /cc found  list answers.  /cc want <n> <item>  request it.")
@@ -1737,6 +1759,13 @@ SlashCmdList.COWCRAFT = function(msg)
 			ns.say(ns.ItemLink(id) .. " is no longer on hold.")
 		end
 		ns.Changed()
+	elseif cmd == "holdfor" then
+		local modes = { soon = "recipes that still give skill-ups (up to " .. ns.HOLD_REACH .. " points ahead) or make real money", all = "every recipe you haven't learned", none = "no unlearned recipe" }
+		if modes[rest] then
+			ns.db.settings.holdFor = rest
+			ns.Changed()
+		end
+		ns.say("keeping mats for " .. modes[ns.HoldMode()] .. ". Change it with /cc holdfor soon, all or none.")
 	elseif cmd == "holds" then
 		ns.HoldReminder(true)
 	elseif cmd == "route" then

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.86
+
+- Fix banks filling up with mats that never come out. CowCraft kept every material that would be worth more in *any* recipe you hadn't learned, forever: even recipes a maxed cook skipped 175 points ago, and even when the "worth" was a silly asking price. Now it only keeps mats for unlearned recipes that still give you skill-ups and are at most 50 points ahead. If a recipe is grey for you, its mats are crafted into something you do know, mailed, or sold.
+- Exception: recipes that make real money. If an unlearned recipe earns at least 50 silver per craft over selling the mats, the product really sells, and CowCraft knows where to get the recipe, the mats stay and the Sell tab puts "Get this recipe" at the top with where to find it.
+- For other skipped recipes the Sell tab tooltip still says what a mat would be worth. Nothing waits for them.
+- Clear out now lists what stays in the bank and why (which recipe, leveling, to craft, hold list, tool...), instead of saying nothing for held mats. It also counts what it doesn't handle: gear, quest items, food and bags.
+- New `/cc holdfor soon|all|none`: `soon` is the new default, `all` is how it worked before, `none` never keeps mats for unlearned recipes. `/cc hold [item]` still keeps anything you name.
+
+Cross-checked: bank Deposit, Withdraw and Clear out, Mail mats, AH post, the vendor "sell spare" button, Make gold and the Sell tab all read this one decision. Mats for leveling, skill-ups and crafts, your hold list, tools and drinks are protected as before. Prices are your faction's auction house, as in 1.0.85. Checked: mocked Lua 5.1 regressions including new t104, mutation, package and version checks. Not in-game testing. /reload is enough from 1.0.85: no files added, TOC load list unchanged.
+
 ## 1.0.85
 
 - Item tooltips now show two auction prices: your faction's auction house and the cross-faction one (Booty Bay, Gadgetzan, Everlook), each with whose scan it is and how old. This works for every item with a known price, not only things you own or need. When the cross-faction house would leave you clearly more after its costs, the tooltip says so.

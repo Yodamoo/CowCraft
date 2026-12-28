@@ -754,8 +754,7 @@ function ns.PlanClearOut()
 				local n = a.need and a.need[c.id]
 				local sp = kinds[c.id]
 				local why
-				if sp and sp.kind == "hold" then why = "held for a recipe you'll learn"
-				elseif sp and sp.kind == "craft" then why = "worth more crafted (Sell tab)"
+				if sp and sp.kind == "craft" then why = "worth more crafted (Sell tab)"
 				elseif n and a.relevant(c.id) then why = "your characters still need it for leveling"
 				elseif ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[c.id] and ns.AccountUser(c.id) then why = "vendor mat " .. (ns.CharMailName(ns.AccountUser(c.id)) or "an alt") .. " uses (never auto-mailed)"
 				elseif not (ns.Price(c.id) or (ns.VendorPrice(c.id) or 0) > 0) then why = "no AH or vendor price known yet"
@@ -816,6 +815,48 @@ function ns.PlanClearOut()
 			elseif sellIds[id] then
 				ns.clearStays[id] = "kept on hand (a couple of stacks of vendor mats stay in the bank)"
 			end
+		end
+	end
+	-- everything else that stays gets its reason too, so a full bank is never a mystery. Things that
+	-- aren't profession materials (gear, quest items, food, bags) are only counted.
+	local out, kinds = {}, {}
+	for _, m in ipairs(moves) do out[m.from.bag .. ":" .. m.from.slot] = true end
+	for _, s in ipairs(a.surplus or {}) do kinds[s.id] = s end
+	local crafts = CraftNeed(a)
+	local _, skillWhy = SkillNeed()
+	local gold = GoldNeed(a)
+	ns.clearCount, ns.clearOther = {}, 0
+	for _, st in ipairs(Stacks(ns.BankList())) do
+		local id = st.id
+		if not out[st.bag .. ":" .. st.slot] then
+			local why = ns.clearStays[id]
+			if not why then
+				local s = kinds[id]
+				local crate = crateWhy[st.bag .. ":" .. st.slot]
+				if hold[id] then why = "on your hold list (/cc unhold)"
+				elseif TOOLS[id] then why = "profession tool"
+				elseif ns.KeepDrink(id) then why = "your drink"
+				elseif crate then why = "crate you'll fill later"
+				elseif ns.MageScroll and ns.MageScroll(id, st.bag, st.slot) then why = select(4, ns.ScrollVerdict(id, st.bag, st.slot))
+				elseif ns.LockboxSkill and ns.LockboxSkill(id, st.bag, st.slot) then why = select(4, ns.LockboxVerdict(id, st.bag, st.slot))
+				elseif ns.RecipeInfo and ns.RecipeInfo(id) then why = select(4, ns.RecipeVerdict(id, st.bag, st.slot))
+				elseif ns.IsMaterialItem(id) then
+					if s and s.kind == "hold" and s.future then
+						local u = s.future.use
+						why = (s.future.money and "makes gold: get the recipe " or "held for ") .. (u.rec.name or "a recipe") .. " (" .. u.prof .. ")" .. (s.future.money and "" or ", not learned yet")
+					elseif crafts[id] or gold[id] then why = "to craft and sell: Withdraw selected gets it"
+					elseif skillWhy[id] then why = "skill-up: " .. skillWhy[id]
+					elseif need[id] then
+						local u
+						for _, x in ipairs(need[id].uses) do if x.key == me then u = u or x end end
+						why = "for leveling" .. (u and (" " .. u.prof) or "")
+					end
+				end
+			end
+			if why then
+				ns.clearStays[id] = why
+				ns.clearCount[id] = (ns.clearCount[id] or 0) + st.count
+			else ns.clearOther = ns.clearOther + 1 end
 		end
 	end
 	return moves
@@ -997,26 +1038,40 @@ function ns.DoWithdraw(prof)
 	})
 end
 
-local function StaysText()
+-- the bank stacks Clear out leaves alone, one row per item with the reason
+local function StaysRows(rows)
 	local list = {}
-	for id, why in pairs(ns.clearStays or {}) do table.insert(list, ns.ItemName(id) .. " (" .. why .. ")") end
-	table.sort(list)
-	if #list == 0 then return "" end
-	return "\nStays in the bank: " .. table.concat(list, ", ") .. "."
+	for id in pairs(ns.clearCount or {}) do table.insert(list, id) end
+	table.sort(list, function(x, y)
+		local a, b = ns.clearStays[x], ns.clearStays[y]
+		if a ~= b then return a < b end
+		return ns.ItemName(x) < ns.ItemName(y)
+	end)
+	if #list > 0 and #rows > 0 then table.insert(rows, { cells = { "|cffa0a0a0Staying in the bank:|r", "", "" } }) end
+	for _, id in ipairs(list) do
+		table.insert(rows, { id = id, cells = { ns.ItemCell(id), "x" .. ns.clearCount[id], "|cffa0a0a0" .. ns.clearStays[id] .. "|r" } })
+	end
+	return rows
 end
 function ns.DoClearOut()
 	local ok, moves = ns.TryPlan("Clear out plan", ns.PlanClearOut)
 	if not ok then return end
-	if #moves == 0 then ns.say("nothing to clear out: everything in your bank is needed by this character, held, or not a material." .. StaysText()) return end
+	local none = #moves == 0
+	local other = (ns.clearOther or 0) > 0 and (" " .. ns.clearOther .. " more slot" .. (ns.clearOther == 1 and " holds" or "s hold") .. " things that aren't profession materials (gear, quest items, food, bags): CowCraft leaves those to you.") or ""
+	local rows = StaysRows(Rows(moves, true))
+	if none and #rows == 0 then ns.say("nothing to clear out: your bank has no profession materials." .. other) return end
 	ns.Dialog({
 		icon = "Interface\\Icons\\INV_Misc_Bag_08",
-		title = "Clear out the bank",
-		sub = #moves .. " stack" .. (#moves == 1 and "" or "s") .. " this character doesn't need for any of its professions come out.",
-		cols = { { "Item", 220 }, { "Amount", 70, "RIGHT" }, { "Why", 100, "RIGHT" } },
-		rows = Rows(moves, true),
-		note = "Then mail them (Mail mats at the mailbox), post them (AH panel) or sell to a vendor. Lockboxes and recipes one of your characters (or a friend) still has to learn come out too: Mail mats sends them on. Waylaid Crates come out to fill here (with their bundle), to mail to whoever can fill them, or to sell when nobody can; ones you'll fill yourself later stay. Mats for this character's leveling, skill-ups and crafts, held items, tools and drinks stay in the bank." .. StaysText(),
-		accept = "Withdraw",
-		onAccept = function() Run(moves, "Clear out") end,
+		title = none and "Nothing to clear out" or "Clear out the bank",
+		sub = none and "Everything CowCraft handles in here has a reason to stay:"
+			or (#moves .. " stack" .. (#moves == 1 and "" or "s") .. " this character doesn't need for any of its professions come out."),
+		cols = { { "Item", 220 }, { "Amount", 60, "RIGHT" }, { "Why", 270, "RIGHT" } },
+		rows = rows,
+		note = (none and "" or "Then mail them (Mail mats at the mailbox), post them (AH panel) or sell to a vendor. ")
+			.. "Held for a recipe: /cc holdfor soon, all or none sets which unlearned recipes keep mats." .. other,
+		accept = none and "OK" or "Withdraw",
+		info = none or nil,
+		onAccept = function() if not none then Run(moves, "Clear out") end end,
 	})
 end
 

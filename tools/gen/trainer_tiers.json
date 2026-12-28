@@ -1,0 +1,2972 @@
+{
+ "schema": 1,
+ "reviewed": "2026-12-28",
+ "rule": "A trainer's title is one rank above what it teaches: Journeyman teaches Apprentice (75), Expert teaches Journeyman (150), Artisan teaches Expert (225), Master teaches Artisan (300).",
+ "evidence": [
+  "In game 2026-12-28, Stormwind, Tailoring 75/75: Lawrence Schneider (Journeyman Tailor) offers only Apprentice Tailoring; Georgio Bolero (Artisan Tailor) answers that more training is needed first.",
+  "https://www.wowhead.com/forever/guide/professions/tailoring-overview-trainer-locations-recipes (states the rule) and the overview guides of the other 11 professions",
+  "https://www.wow-professions.com/forever/ <profession>-trainers pages, all 12 professions",
+  "Wowhead Forever skill pages (trainer titles and factions); installed QuestieDB Forever (names, titles, factions, positions of all 302 NPCs)"
+ ],
+ "professions": {
+  "Alchemy": {
+   "1215": {
+    "name": "Alchemist Mallory",
+    "title": "Journeyman Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "1246": {
+    "name": "Vosur Brakthel",
+    "title": "Journeyman Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "1386": {
+    "name": "Rogvar",
+    "title": "Master Alchemist",
+    "status": "rank",
+    "ranks": [
+     300
+    ],
+    "basis": "title"
+   },
+   "1470": {
+    "name": "Ghak Healtouch",
+    "title": "Journeyman Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "1937": {
+    "name": "Apothecary Renferrel",
+    "title": "Royal Apothecary Society",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "2132": {
+    "name": "Carolai Anise",
+    "title": "Journeyman Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "2391": {
+    "name": "Serge Hinott",
+    "title": "Expert Alchemist",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "2837": {
+    "name": "Jaxin Chong",
+    "title": "Expert Alchemist",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3009": {
+    "name": "Bena Winterhoof",
+    "title": "Expert Alchemist",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3137": {
+    "name": "Matt Johnson",
+    "title": "Mining Trainer",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "3184": {
+    "name": "Miao'zan",
+    "title": "Journeyman Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3347": {
+    "name": "Yelmak",
+    "title": "Expert Alchemist",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3603": {
+    "name": "Cyndra Kindwhisper",
+    "title": "Journeyman Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3964": {
+    "name": "Kylanna",
+    "title": "Expert Alchemist",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "4160": {
+    "name": "Ainethil",
+    "title": "Artisan Alchemist",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "4254": {
+    "name": "Geofram Bouldertoe",
+    "title": "Mining Trainer",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "4609": {
+    "name": "Doctor Marsh",
+    "title": "Expert Alchemist",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "4611": {
+    "name": "Doctor Herbert Halsey",
+    "title": "Artisan Alchemist",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "4900": {
+    "name": "Alchemist Narett",
+    "title": "Expert Alchemist",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "5177": {
+    "name": "Tally Berryfizz",
+    "title": "Expert Alchemist",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "5499": {
+    "name": "Lilyssia Nightbreeze",
+    "title": "Expert Alchemist",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "5500": {
+    "name": "Tel'Athir",
+    "title": "Journeyman Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "7948": {
+    "name": "Kylanna Windwhisper",
+    "title": "Master Alchemist",
+    "status": "rank",
+    "ranks": [
+     300
+    ],
+    "basis": "title"
+   },
+   "11041": {
+    "name": "Milla Fairancora",
+    "title": "Journeyman Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11042": {
+    "name": "Sylvanna Forestmoon",
+    "title": "Expert Alchemist",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "11044": {
+    "name": "Doctor Martin Felben",
+    "title": "Journeyman Alchemist Trainer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11046": {
+    "name": "Whuut",
+    "title": "Journeyman Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11047": {
+    "name": "Kray",
+    "title": "Journeyman Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "246795": {
+    "name": "Linzy Blackbolt",
+    "title": "Alchemist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "249713": {
+    "name": "Odd Child",
+    "title": "",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "253004": {
+    "name": "Iaadaria Bitterwind",
+    "title": "Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "257005": {
+    "name": "Valiena Swiftgale",
+    "title": "Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "257019": {
+    "name": "Nyassa Swiftdraught",
+    "title": "Alchemist",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "259585": {
+    "name": "Master Mycologist Shurome",
+    "title": "Emerald Circle",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "275322": {
+    "name": "Patricia Egan",
+    "title": "Alchemist",
+    "status": "unverified",
+    "ranks": [],
+    "basis": "untitled and in neither guide"
+   }
+  },
+  "Blacksmithing": {
+   "514": {
+    "name": "Smith Argus",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "957": {
+    "name": "Dane Lindgren",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "1241": {
+    "name": "Tognus Flintfire",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "1383": {
+    "name": "Snarl",
+    "title": "Expert Blacksmith",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "2836": {
+    "name": "Brikk Keencraft",
+    "title": "Master Blacksmith",
+    "status": "rank",
+    "ranks": [
+     300
+    ],
+    "basis": "title"
+   },
+   "2998": {
+    "name": "Karn Stonehoof",
+    "title": "Expert Blacksmith",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3136": {
+    "name": "Clarise Gnarltree",
+    "title": "Expert Blacksmith",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3174": {
+    "name": "Dwukk",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3355": {
+    "name": "Saru Steelfury",
+    "title": "Artisan Blacksmith",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "3478": {
+    "name": "Traugh",
+    "title": "Expert Blacksmith",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3557": {
+    "name": "Guillaume Sorouy",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "4258": {
+    "name": "Bengus Deepforge",
+    "title": "Artisan Blacksmith",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "4596": {
+    "name": "James Van Brunt",
+    "title": "Expert Blacksmith",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "4605": {
+    "name": "Basil Frye",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "5164": {
+    "name": "Grumnus Steelshaper",
+    "title": "Armor Crafter",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "5511": {
+    "name": "Therum Deepforge",
+    "title": "Expert Blacksmith",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "6299": {
+    "name": "Delfrum Flintbeard",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "7230": {
+    "name": "Shayis Steelfury",
+    "title": "Armor Crafter",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "7231": {
+    "name": "Kelgruk Bloodaxe",
+    "title": "Weapon Crafter",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "7232": {
+    "name": "Borgus Steelhand",
+    "title": "Weapon Crafter",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "10266": {
+    "name": "Ug'thok",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "10276": {
+    "name": "Rotgath Stonebeard",
+    "title": "Expert Blacksmith",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "10277": {
+    "name": "Groum Stonebeard",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "10278": {
+    "name": "Thrag Stonehoof",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11146": {
+    "name": "Ironus Coldsteel",
+    "title": "Special Weapon Crafter",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "11177": {
+    "name": "Okothos Ironrager",
+    "title": "Armorsmith",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "11178": {
+    "name": "Borgosh Corebender",
+    "title": "Weaponsmith",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "28694": {
+    "name": "Alard Schmied",
+    "title": "Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "251913": {
+    "name": "Aedi Thriceforged",
+    "title": "Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "252479": {
+    "name": "Daeann Steelwind",
+    "title": "Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "256658": {
+    "name": "Gur'dok",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "259250": {
+    "name": "Alphonse Dumas",
+    "title": "Journeyman Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "276067": {
+    "name": "Angus Hammerhand",
+    "title": "Blacksmith",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   }
+  },
+  "Cooking": {
+   "1355": {
+    "name": "Cook Ghilm",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "1382": {
+    "name": "Mudduk",
+    "title": "Superior Cook",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "1430": {
+    "name": "Tomas",
+    "title": "Cook",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "1699": {
+    "name": "Gremlock Pilsnor",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "2818": {
+    "name": "Slagg",
+    "title": "Superior Butcher",
+    "status": "special",
+    "ranks": [],
+    "basis": "no recorded rank training"
+   },
+   "3026": {
+    "name": "Aska Mistrunner",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3067": {
+    "name": "Pyall Silentstride",
+    "title": "Cook",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3087": {
+    "name": "Crystal Boughman",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3191": {
+    "name": "Cook Torka",
+    "title": "",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3399": {
+    "name": "Zamja",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4210": {
+    "name": "Alegorn",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4552": {
+    "name": "Eunice Burch",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5159": {
+    "name": "Daryl Riknussun",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5482": {
+    "name": "Stephen Ryback",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6286": {
+    "name": "Zarrin",
+    "title": "Cook",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "8306": {
+    "name": "Duhng",
+    "title": "Cook",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "8696": {
+    "name": "Henry Stern",
+    "title": "",
+    "status": "special",
+    "ranks": [],
+    "basis": "no recorded rank training"
+   },
+   "244512": {
+    "name": "Ortak Lomgok",
+    "title": "Innkeeper",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "251905": {
+    "name": "Zerril Softbreeze",
+    "title": "Cook",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "252084": {
+    "name": "Katherine Lee",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "256655": {
+    "name": "Gorg",
+    "title": "Cook",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "257006": {
+    "name": "Nyalah Brightfire",
+    "title": "Cook",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "265944": {
+    "name": "William Pickman",
+    "title": "Cooking Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "267000": {
+    "name": "Paige",
+    "title": "Chef",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   }
+  },
+  "Enchanting": {
+   "1317": {
+    "name": "Lucan Cordell",
+    "title": "Expert Enchanter",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3011": {
+    "name": "Teg Dawnstrider",
+    "title": "Expert Enchanter",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3345": {
+    "name": "Godan",
+    "title": "Expert Enchanter",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3606": {
+    "name": "Alanna Raveneye",
+    "title": "Journeyman Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "4213": {
+    "name": "Taladan",
+    "title": "Expert Enchanter",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "4616": {
+    "name": "Lavinia Crowe",
+    "title": "Expert Enchanter",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "5157": {
+    "name": "Gimble Thistlefuzz",
+    "title": "Expert Enchanter",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "5695": {
+    "name": "Vance Undergloom",
+    "title": "Journeyman Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "7949": {
+    "name": "Xylinnia Starshine",
+    "title": "Expert Enchanter",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "11065": {
+    "name": "Thonys Pillarstone",
+    "title": "Journeyman Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11066": {
+    "name": "Jhag",
+    "title": "Journeyman Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11067": {
+    "name": "Malcomb Wynn",
+    "title": "Journeyman Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11068": {
+    "name": "Betty Quin",
+    "title": "Journeyman Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11070": {
+    "name": "Lalina Summermoon",
+    "title": "Journeyman Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11071": {
+    "name": "Mot Dawnstrider",
+    "title": "Journeyman Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11072": {
+    "name": "Kitta Firewind",
+    "title": "Artisan Enchanter",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "11073": {
+    "name": "Annora",
+    "title": "Master Enchanter",
+    "status": "rank",
+    "ranks": [
+     300
+    ],
+    "basis": "title"
+   },
+   "11074": {
+    "name": "Hgarth",
+    "title": "Artisan Enchanter",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "251978": {
+    "name": "Vanessa Sellers",
+    "title": "Enchanting Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "257004": {
+    "name": "Eaysaa Brightgust",
+    "title": "Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "257020": {
+    "name": "Nasalanna Windsinger",
+    "title": "Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "259287": {
+    "name": "Melanie Sable",
+    "title": "Expert Enchanter",
+    "status": "unverified",
+    "ranks": [],
+    "basis": "title says Expert Enchanter (would teach Journeyman) but wow-professions lists Expert"
+   },
+   "266881": {
+    "name": "Pa'zula",
+    "title": "Journeyman Enchanter",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   }
+  },
+  "Engineering": {
+   "1676": {
+    "name": "Finbus Geargrind",
+    "title": "Expert Engineer",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "1702": {
+    "name": "Bronk Guzzlegear",
+    "title": "Journeyman Engineer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "2857": {
+    "name": "Thund",
+    "title": "Journeyman Engineer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3290": {
+    "name": "Deek Fizzlebizz",
+    "title": "Journeyman Engineer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3412": {
+    "name": "Nogg",
+    "title": "Expert Engineer",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3494": {
+    "name": "Tinkerwiz",
+    "title": "Journeyman Engineer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "4586": {
+    "name": "Graham Van Talen",
+    "title": "Journeyman Engineer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "5174": {
+    "name": "Springspindle Fizzlegear",
+    "title": "Artisan Engineer",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "5518": {
+    "name": "Lilliam Sparkspindle",
+    "title": "Expert Engineer",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "7406": {
+    "name": "Oglethorpe Obnoticus",
+    "title": "Master Gnome Engineer",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "7944": {
+    "name": "Tinkmaster Overspark",
+    "title": "Master Gnome Engineer",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "8126": {
+    "name": "Nixx Sprocketspring",
+    "title": "Master Goblin Engineer",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "8736": {
+    "name": "Buzzek Bracketswing",
+    "title": "Master Engineer",
+    "status": "rank",
+    "ranks": [
+     300
+    ],
+    "basis": "title"
+   },
+   "8738": {
+    "name": "Vazario Linkgrease",
+    "title": "Master Goblin Engineer",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "10993": {
+    "name": "Twizwick Sprocketgrind",
+    "title": "Journeyman Engineer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11017": {
+    "name": "Roxxik",
+    "title": "Artisan Engineer",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "11025": {
+    "name": "Mukdrak",
+    "title": "Journeyman Engineer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11026": {
+    "name": "Sprite Jumpsprocket",
+    "title": "Journeyman Engineer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11028": {
+    "name": "Jemma Quikswitch",
+    "title": "Journeyman Engineer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11029": {
+    "name": "Trixie Quikswitch",
+    "title": "Expert Engineer",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "11031": {
+    "name": "Franklin Lloyd",
+    "title": "Expert Engineer",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "11037": {
+    "name": "Jenna Lemkenilli",
+    "title": "Journeyman Engineer",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "249235": {
+    "name": "Kaylaena Springwhisper",
+    "title": "Cenarion Circle",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "251684": {
+    "name": "Strange Hermit",
+    "title": "",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "260562": {
+    "name": "Melbin Powderfuse",
+    "title": "Master Goblin Engineer",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   }
+  },
+  "First Aid": {
+   "2326": {
+    "name": "Thamner Pol",
+    "title": "Physician",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "2327": {
+    "name": "Shaina Fuller",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "2329": {
+    "name": "Michelle Belle",
+    "title": "Physician",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "2798": {
+    "name": "Pand Stonebinder",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3181": {
+    "name": "Fremal Doohickey",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3373": {
+    "name": "Arnok",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4211": {
+    "name": "Dannelor",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4591": {
+    "name": "Mary Edras",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5150": {
+    "name": "Nissa Firestone",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5759": {
+    "name": "Nurse Neela",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5939": {
+    "name": "Vira Younghoof",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5943": {
+    "name": "Rawrk",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6094": {
+    "name": "Byancie",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "12920": {
+    "name": "Doctor Gregory Victor",
+    "title": "Trauma Surgeon",
+    "status": "special",
+    "ranks": [],
+    "basis": "no recorded rank training"
+   },
+   "12939": {
+    "name": "Doctor Gustaf VanHowzen",
+    "title": "Trauma Surgeon",
+    "status": "special",
+    "ranks": [],
+    "basis": "no recorded rank training"
+   },
+   "251977": {
+    "name": "Angelique Butler",
+    "title": "First Aid Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "257007": {
+    "name": "Melasa Fairmend",
+    "title": "Medic",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "257018": {
+    "name": "Naleeia Tattermend",
+    "title": "Medic",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   }
+  },
+  "Fishing": {
+   "1651": {
+    "name": "Lee Brown",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "1680": {
+    "name": "Matthew Hooper",
+    "title": "Fishing Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "1683": {
+    "name": "Warg Deepwater",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "1700": {
+    "name": "Paxton Ganter",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "2367": {
+    "name": "Donald Rabonne",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "2834": {
+    "name": "Myizz Luckycatch",
+    "title": "Superior Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3028": {
+    "name": "Kah Mistrunner",
+    "title": "Fishing Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3179": {
+    "name": "Harold Riggs",
+    "title": "Fishing Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3332": {
+    "name": "Lumak",
+    "title": "Fishing Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3607": {
+    "name": "Androl Oakhand",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4156": {
+    "name": "Astaia",
+    "title": "Fishing Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4573": {
+    "name": "Armand Cromwell",
+    "title": "Fishing Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5161": {
+    "name": "Grimnur Stonebrand",
+    "title": "Fishing Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5493": {
+    "name": "Arnold Leland",
+    "title": "Fishing Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5690": {
+    "name": "Clyde Kellen",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5938": {
+    "name": "Uthan Stillwater",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5941": {
+    "name": "Lau'Tiki",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "7946": {
+    "name": "Brannock",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "12032": {
+    "name": "Lui'Mala",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "12961": {
+    "name": "Kil'Hiwana",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "14740": {
+    "name": "Katoom the Angler",
+    "title": "Fishing Trainer & Supplies",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "251992": {
+    "name": "Fenn Fairweather",
+    "title": "Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "255877": {
+    "name": "Hunter Moore",
+    "title": "Fisherman",
+    "status": "unverified",
+    "ranks": [],
+    "basis": "in neither guide"
+   },
+   "257008": {
+    "name": "Baelann Swiftcurrent",
+    "title": "Fisher",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "260487": {
+    "name": "Gritta Chumwater",
+    "title": "Fisherman",
+    "status": "unverified",
+    "ranks": [],
+    "basis": "in neither guide"
+   },
+   "260558": {
+    "name": "Krix",
+    "title": "Superior Fisherman",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   }
+  },
+  "Herbalism": {
+   "812": {
+    "name": "Alma Jainrose",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "908": {
+    "name": "Flora Silverwind",
+    "title": "Superior Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "1218": {
+    "name": "Herbalist Pomeroy",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "1458": {
+    "name": "Telurinon Moonshadow",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "1473": {
+    "name": "Kali Healtouch",
+    "title": "Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "2114": {
+    "name": "Faruza",
+    "title": "Apprentice Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "2390": {
+    "name": "Aranae Venomblood",
+    "title": "Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "2856": {
+    "name": "Angrun",
+    "title": "Superior Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3013": {
+    "name": "Komin Winterhoof",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3185": {
+    "name": "Mishiki",
+    "title": "Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3404": {
+    "name": "Jandi",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3604": {
+    "name": "Malorne Bladeleaf",
+    "title": "Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3965": {
+    "name": "Cylania Rootstalker",
+    "title": "Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4204": {
+    "name": "Firodren Mooncaller",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4614": {
+    "name": "Martha Alliestar",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4898": {
+    "name": "Brant Jasperbloom",
+    "title": "Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5137": {
+    "name": "Reyna Stonebranch",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5500": {
+    "name": "Tel'Athir",
+    "title": "Journeyman Alchemist",
+    "status": "unverified",
+    "ranks": [],
+    "basis": "an alchemist; in neither Herbalism guide"
+   },
+   "5502": {
+    "name": "Shylamiir",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5566": {
+    "name": "Tannysa",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "8146": {
+    "name": "Ruw",
+    "title": "Herbalism Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "12025": {
+    "name": "Malvor",
+    "title": "Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "254345": {
+    "name": "Syriel Nightrain",
+    "title": "Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "257021": {
+    "name": "Halassa Fernbreeze",
+    "title": "Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "275321": {
+    "name": "Edward Egan",
+    "title": "Herbalist",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   }
+  },
+  "Leatherworking": {
+   "223": {
+    "name": "Dan Golthas",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "1385": {
+    "name": "Brawn",
+    "title": "Expert Leatherworker",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "1466": {
+    "name": "Gretta Finespindle",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "1632": {
+    "name": "Adele Fielder",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3007": {
+    "name": "Una",
+    "title": "Artisan Leatherworker",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "3008": {
+    "name": "Mak",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3069": {
+    "name": "Chaw Stronghide",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3365": {
+    "name": "Karolek",
+    "title": "Expert Leatherworker",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3549": {
+    "name": "Shelene Rhobart",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3605": {
+    "name": "Nadyia Maneweaver",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3703": {
+    "name": "Krulmoo Fullmoon",
+    "title": "Expert Leatherworker",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3967": {
+    "name": "Aayndia Floralwind",
+    "title": "Expert Leatherworker",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "4212": {
+    "name": "Telonis",
+    "title": "Artisan Leatherworker",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "4588": {
+    "name": "Arthur Moore",
+    "title": "Expert Leatherworker",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "5127": {
+    "name": "Fimble Finespindle",
+    "title": "Expert Leatherworker",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "5564": {
+    "name": "Simon Tanner",
+    "title": "Expert Leatherworker",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "5784": {
+    "name": "Waldor",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "5811": {
+    "name": "Kamari",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "7866": {
+    "name": "Peter Galen",
+    "title": "Master Dragonscale Leatherworker",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "7867": {
+    "name": "Thorkaf Dragoneye",
+    "title": "Master Dragonscale Leatherworker",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "7868": {
+    "name": "Sarah Tanner",
+    "title": "Master Elemental Leatherworker",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "7869": {
+    "name": "Brumn Winterhoof",
+    "title": "Master Elemental Leatherworker",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "7870": {
+    "name": "Caryssia Moonhunter",
+    "title": "Tribal Leatherworking Trainer",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "7871": {
+    "name": "Se'Jib",
+    "title": "Master Tribal Leatherworker",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "8153": {
+    "name": "Narv Hidecrafter",
+    "title": "Expert Leathercrafter",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "11081": {
+    "name": "Faldron",
+    "title": "Expert Leatherworker",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "11083": {
+    "name": "Darianna",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11084": {
+    "name": "Tarn",
+    "title": "Expert Leatherworker",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "11096": {
+    "name": "Randal Worth",
+    "title": "Journeyman Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11097": {
+    "name": "Drakk Stonehand",
+    "title": "Master Leatherworking Trainer",
+    "status": "rank",
+    "ranks": [
+     300
+    ],
+    "basis": "title"
+   },
+   "11098": {
+    "name": "Hahrana Ironhide",
+    "title": "Master Leatherworker",
+    "status": "rank",
+    "ranks": [
+     300
+    ],
+    "basis": "title"
+   },
+   "251993": {
+    "name": "Indari Sunseam",
+    "title": "Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "252376": {
+    "name": "Emerii Tallgust",
+    "title": "Leatherworker",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "255721": {
+    "name": "Jarael",
+    "title": "Leatherworking",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly",
+    "gate": "only after the Shen'dralas quest chain"
+   }
+  },
+  "Mining": {
+   "1681": {
+    "name": "Brock Stoneseeker",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "1701": {
+    "name": "Dank Drizzlecut",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3001": {
+    "name": "Brek Stonehoof",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3137": {
+    "name": "Matt Johnson",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3175": {
+    "name": "Krunn",
+    "title": "Miner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3357": {
+    "name": "Makaru",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "3555": {
+    "name": "Johan Focht",
+    "title": "Miner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4254": {
+    "name": "Geofram Bouldertoe",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "4598": {
+    "name": "Brom Killian",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5392": {
+    "name": "Yarr Hammerstone",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "5513": {
+    "name": "Gelman Stonehand",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6297": {
+    "name": "Kurdram Stonehammer",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "8128": {
+    "name": "Pikkle",
+    "title": "Miner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "252388": {
+    "name": "Halavuul Cragwind",
+    "title": "Mining Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "255891": {
+    "name": "Grungle",
+    "title": "Miner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "257022": {
+    "name": "Messana Crestwind",
+    "title": "Miner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   }
+  },
+  "Skinning": {
+   "1292": {
+    "name": "Maris Granger",
+    "title": "Skinning Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6287": {
+    "name": "Radnaal Maneweaver",
+    "title": "Skinner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6288": {
+    "name": "Jayla",
+    "title": "Skinner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6289": {
+    "name": "Rand Rhobart",
+    "title": "Skinner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6290": {
+    "name": "Yonn Deepcut",
+    "title": "Skinner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6291": {
+    "name": "Balthus Stoneflayer",
+    "title": "Skinning Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6292": {
+    "name": "Eladriel",
+    "title": "Skinning Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6295": {
+    "name": "Wilma Ranthal",
+    "title": "Skinning Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6306": {
+    "name": "Helene Peltskinner",
+    "title": "Skinner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "6387": {
+    "name": "Dranh",
+    "title": "Skinner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "7087": {
+    "name": "Killian Hagey",
+    "title": "Skinning Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "7088": {
+    "name": "Thuwd",
+    "title": "Skinning Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "7089": {
+    "name": "Mooranta",
+    "title": "Skinning Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "8144": {
+    "name": "Kulleg Stonehorn",
+    "title": "Skinning Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "12030": {
+    "name": "Malux",
+    "title": "Skinning Trainer",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "257003": {
+    "name": "Ishlee Breezewhisper",
+    "title": "Skinner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   },
+   "257024": {
+    "name": "Mendalass Tattermend",
+    "title": "Skinner",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225,
+     300
+    ],
+    "basis": "both guides: ranks shared by all trainers of this profession"
+   }
+  },
+  "Tailoring": {
+   "1103": {
+    "name": "Eldrin",
+    "title": "Journeyman Tailor",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "1300": {
+    "name": "Lawrence Schneider",
+    "title": "Journeyman Tailor",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "1346": {
+    "name": "Georgio Bolero",
+    "title": "Artisan Tailor",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "1703": {
+    "name": "Uthrar Threx",
+    "title": "Journeyman Tailor",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "2399": {
+    "name": "Daryl Stack",
+    "title": "Master Tailor",
+    "status": "rank",
+    "ranks": [
+     300
+    ],
+    "basis": "title"
+   },
+   "2627": {
+    "name": "Grarnik Goodstitch",
+    "title": "Expert Tailor",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "2855": {
+    "name": "Snang",
+    "title": "Journeyman Tailor",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3004": {
+    "name": "Tepa",
+    "title": "Expert Tailor",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3363": {
+    "name": "Magar",
+    "title": "Expert Tailor",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "3484": {
+    "name": "Kil'hala",
+    "title": "Journeyman Tailor",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3523": {
+    "name": "Bowen Brisboise",
+    "title": "Journeyman Tailor",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "3704": {
+    "name": "Mahani",
+    "title": "Expert Tailor",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "4159": {
+    "name": "Me'lynn",
+    "title": "Expert Tailor",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "4193": {
+    "name": "Grondal Moonbreeze",
+    "title": "Journeyman Tailor",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "4576": {
+    "name": "Josef Gregorian",
+    "title": "Artisan Tailor",
+    "status": "rank",
+    "ranks": [
+     225
+    ],
+    "basis": "title"
+   },
+   "4578": {
+    "name": "Josephine Lister",
+    "title": "Master Shadoweave Tailor",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "5153": {
+    "name": "Jormund Stonebrow",
+    "title": "Expert Tailor",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "5567": {
+    "name": "Sellandus",
+    "title": "Expert Tailor",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "9584": {
+    "name": "Jalane Ayrole",
+    "title": "Master Shadoweave Tailor",
+    "status": "special",
+    "ranks": [],
+    "basis": "no rank title: specialization, quest or single-recipe source"
+   },
+   "11048": {
+    "name": "Victor Ward",
+    "title": "Journeyman Tailor",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11049": {
+    "name": "Rhiannon Davis",
+    "title": "Expert Tailor",
+    "status": "rank",
+    "ranks": [
+     150
+    ],
+    "basis": "title"
+   },
+   "11050": {
+    "name": "Trianna",
+    "title": "Journeyman Tailor",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11051": {
+    "name": "Vhan",
+    "title": "Journeyman Tailor",
+    "status": "rank",
+    "ranks": [
+     75
+    ],
+    "basis": "title"
+   },
+   "11052": {
+    "name": "Timothy Worthington",
+    "title": "Master Tailor",
+    "status": "rank",
+    "ranks": [
+     300
+    ],
+    "basis": "title"
+   },
+   "11557": {
+    "name": "Meilosh",
+    "title": "",
+    "status": "unverified",
+    "ranks": [],
+    "basis": "Timbermaw quartermaster; no trainer title and in neither guide"
+   },
+   "251972": {
+    "name": "Charles Worth",
+    "title": "Expert Tailor",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "251991": {
+    "name": "Taleen Shimmerthread",
+    "title": "Tailor",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "252380": {
+    "name": "Othesia Evengale",
+    "title": "Tailor",
+    "status": "rank",
+    "ranks": [
+     75,
+     150
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly"
+   },
+   "255724": {
+    "name": "Melanori",
+    "title": "Tailoring",
+    "status": "rank",
+    "ranks": [
+     75,
+     150,
+     225
+    ],
+    "basis": "wow-professions Forever trainer page lists the ranks explicitly",
+    "gate": "only after the Shen'dralas quest chain"
+   }
+  }
+ }
+}

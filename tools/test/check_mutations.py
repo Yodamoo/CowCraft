@@ -36,6 +36,8 @@ mutations += [
 ]
 mutations += [('trainer cap substitutes for recipe relation', 'CowCraft/Advice.lua',
                'recipeID and ids[t.id]', 'recipeID and t.cap >= (skill or 0)')]
+mutations += [('rank text names trainers without that rank', 'CowCraft/Advice.lua',
+               't.ranks and t.ranks[minCap])', 't.ranks)')]
 mutations += [('farming ignores combat level', 'CowCraft/Farm.lua',
                'elseif danger>level+2 then block(', 'elseif false then block(')]
 mutations += [('own enchanter ignores current leveling', 'CowCraft/Disenchant.lua',
@@ -77,6 +79,7 @@ for label, filename, before, after in [('isolated baseline',None,None,None)]+mut
                     'future conversions spend current stock first': 't87.py',
                     'unlearned conversion treated as ready': 't87.py',
                     'trainer cap substitutes for recipe relation': 't93.py',
+                    'rank text names trainers without that rank': 't101.py',
                     'farming ignores combat level': 't96.py',
                     'own enchanter ignores current leveling': 't97.py',
                     'empty bank focus becomes all shopping': 't98.py',

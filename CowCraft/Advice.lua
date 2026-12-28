@@ -592,9 +592,9 @@ function ns.CraftsLeft(step, skill)
 end
 
 -- Forever rank level requirements (icy-veins WoW Forever professions overview):
--- crafting: Journeyman 10, Expert 20, Artisan 35; gathering: Journeyman none, Expert 10, Artisan 25
+-- crafting and Fishing: Journeyman 10, Expert 20, Artisan 35; gathering: Journeyman none, Expert 10, Artisan 25
 ns.GATHER_RANK_LEVEL = { Journeyman = 0, Expert = 10, Artisan = 25 }
-local GATHERING = { Herbalism = true, Mining = true, Skinning = true, Fishing = true }
+local GATHERING = { Herbalism = true, Mining = true, Skinning = true }
 
 -- character level needed to learn the rank that lifts `cap`, and that rank's name
 function ns.RankLevel(prof, cap)
@@ -604,6 +604,38 @@ function ns.RankLevel(prof, cap)
 			return lvl, r.name
 		end
 	end
+end
+
+-- Ranks no trainer teaches. NPC, place and item/quest checked against Wowhead Forever and QuestieDB (2026-12-28).
+ns.RANK_SOURCES = {
+	Cooking = {
+		Expert = { book = "Expert Cookbook", { "Shandrina", "Ashenvale (Silverwind Refuge)", 49.48, 67.09, 1440, "A" }, { "Wulan", "Desolace (Shadowprey Village)", 26.17, 69.65, 1443, "H" } },
+		Artisan = { quest = "Clamlette Surprise", { "Dirge Quikcleave", "Tanaris (Gadgetzan)", 52.63, 28.11, 1446, "both" } },
+	},
+	["First Aid"] = {
+		Expert = { book = "Expert First Aid - Under Wraps", { "Deneb Walker", "Arathi Highlands (Stromgarde Keep)", 26.97, 58.83, 1417, "A" }, { "Balai Lok'Wein", "Dustwallow Marsh (Brackenwall Village)", 36.49, 30.36, 1445, "H" } },
+		Artisan = { quest = "Triage", { "Doctor Gustaf VanHowzen", "Dustwallow Marsh (Theramore)", 67.76, 48.97, 1445, "A" }, { "Doctor Gregory Victor", "Arathi Highlands (Hammerfall)", 73.41, 36.89, 1417, "H" } },
+	},
+	Fishing = {
+		Expert = { book = "Expert Fishing - The Bass and You", { "Old Man Heming", "Stranglethorn Vale (Booty Bay)", 27.42, 77.16, 1434, "both" } },
+		Artisan = { quest = "Nat Pagle, Angler Extreme", { "Nat Pagle", "Dustwallow Marsh", 58.61, 60.06, 1445, "both" } },
+	},
+}
+if ns.VENDORS and ns.VENDORS["Deneb Walker"] then ns.VENDORS["Deneb Walker"].zone = "Arathi Highlands (Stromgarde Keep)" end
+
+function ns.RankSourceText(prof, rank, faction)
+	local r = ns.RANK_SOURCES[prof] and ns.RANK_SOURCES[prof][rank]
+	if not r then return nil end
+	local fac = faction == "Alliance" and "A" or faction == "Horde" and "H" or nil
+	local who = {}
+	for _, n in ipairs(r) do
+		if not fac or n[6] == "both" or n[6] == fac then
+			table.insert(who, n[1] .. ", " .. n[2] .. " " .. ns.PinLink(n[1], n[2], n[3], n[4], n[5]))
+		end
+	end
+	who = table.concat(who, " or ")
+	if r.book then return "from the book " .. r.book .. ", sold by " .. who .. " or on the AH" end
+	return "from the quest " .. r.quest .. " at skill 225: " .. who
 end
 
 function ns.RankHint(prof, skill, max, c)
@@ -621,16 +653,10 @@ function ns.RankHint(prof, skill, max, c)
 		return ("Heads up: you can only go to %d for now. %s (to go past it) needs character level %d and you're %d. Keep leveling the profession to %d meanwhile."):format(max, rank, need, lvl, max)
 	end
 	if skill >= max - 5 then
-		local how = "from your trainer"
-		if (prof == "Cooking" or prof == "First Aid") then
-			how = (rank == "Expert") and "from a book (Forever)" or (rank == "Artisan" and "from a quest" or how)
-		elseif prof == "Fishing" then
-			how = (rank == "Expert") and "from a book in Booty Bay" or (rank == "Artisan" and "from a quest in Dustwallow Marsh" or how)
-		end
-		if how == "from your trainer" and ns.TRAINERS and ns.TRAINERS[prof] then
-			local t = ns.TrainerText(prof, max, c and c.faction or ns.charFaction, max + 75)
-			if t then how = "from " .. t end
-		end
+		local fac = c and c.faction or ns.charFaction
+		-- Expert and Artisan Cooking, First Aid and Fishing are a book and a quest, not a trainer
+		local how = ns.RankSourceText(prof, rank, fac)
+		if not how then how = ns.TRAINERS and ns.TRAINERS[prof] and ("from " .. ns.TrainerText(prof, max, fac, max + 75)) or "from your trainer" end
 		return ("You're %s your cap (%d). Learn %s %s%s."):format(skill >= max and "at" or "near", max, rank, how, need and need > 0 and (" (needs character level " .. need .. ")") or "")
 	end
 	return nil
@@ -1492,29 +1518,37 @@ function ns.TrainersFor(prof, skill, faction, minCap, recipeID)
     end
     table.sort(out,function(a,b) return a.name<b.name end)
     ns.SortNearest(out,function(t) return t.map or t.zone,t.x,t.y end)
-    return out,minCap
+    -- trainers behind a quest chain come last, however near they are
+    local open,gated={},{}
+    for _,t in ipairs(out) do table.insert(t.gate and gated or open,t) end
+    for _,t in ipairs(gated) do open[#open+1]=t end
+    return open,minCap
 end
+ns.TRAINER_RANK={[75]="Apprentice",[150]="Journeyman",[225]="Expert",[300]="Artisan"}
 function ns.TrainerText(prof, skill, faction, minCap, max, recipeID)
     local list=ns.TrainersFor(prof,skill,faction,minCap,recipeID)
     if not ns.TrainerDataSupported() then return "a "..prof.." trainer (Forever teaching data is not verified for this client ruleset)" end
-    local what=recipeID and "this recipe" or (minCap and ("the rank up to "..minCap) or "this training")
+    -- A trainer's title is one rank above what it teaches, so name the rank taught.
+    local level=recipeID and ns.TRAINER_LEVEL and ns.TRAINER_LEVEL[prof] and ns.TRAINER_LEVEL[prof][recipeID] or (not recipeID and minCap)
+    local rank=ns.TRAINER_RANK[level or 0]
+    local who=rank and ("a trainer who teaches "..rank.." "..prof) or ("a "..prof.." trainer")
     if not list or #list==0 then
-        return "a "..prof.." trainer (exact teaching NPC for "..what.." not verified for "..(faction or "your faction").."; check the trainer's offers before traveling)"
+        return who.." (not verified who that is for "..(faction or "your faction").."; ask a city guard)"
     end
     local parts={}
-    -- Both groups have an exact recipe relation. Prefer ordinary rank-teaching
-    -- NPCs when extra sources have no recorded rank/access requirements.
+    -- Specialists (weaponsmiths, tribal leatherworkers, ...) teach some rank recipes
+    -- too; name the ordinary rank trainers first when there are any.
     if recipeID and (max or 2)<=2 then
         local known={};for _,t in ipairs(list) do if t.cap>0 then known[#known+1]=t end end
         if #known>0 then list=known end
     end
     for i=1,math.min(max or 2,#list) do
         local t=list[i];local zone=ns.TrainerZone(t)
-        local unknown=recipeID and t.cap==0 and " [additional source; access unverified]" or ""
+        local note=t.gate and " ["..t.gate.."]" or (recipeID and t.cap==0 and " [specialist, may need a specialization or quest]") or ""
         local side=(faction~="Alliance" and faction~="Horde") and (t.faction=="A" and " [Alliance]" or t.faction=="H" and " [Horde]" or " [both factions]") or ""
-        parts[#parts+1]=t.name..side..unknown..", "..zone..(t.map and t.x and (" "..ns.PinLink(t.name,zone,t.x,t.y,t.map)) or "")
+        parts[#parts+1]=t.name..side..note..", "..zone..(t.map and t.x and (" "..ns.PinLink(t.name,zone,t.x,t.y,t.map)) or "")
     end
-    return "a recorded Forever "..prof..(recipeID and " recipe trainer: " or " rank trainer: ")..table.concat(parts," or ").." (check level, rank and any specialization/quest requirements)"
+    return table.concat(parts," or ")..(recipeID and rank and " ("..(#parts>1 and "they teach " or "teaches ")..rank.." "..prof..")" or "")
 end
 
 -- ---------------------------------------------------------------------------

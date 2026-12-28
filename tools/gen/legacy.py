@@ -27,7 +27,7 @@ def main():
  with tempfile.TemporaryDirectory(prefix='cowcraft-data-') as td:
   target=Path(td);(target/'CowCraft').mkdir();(target/'tools/gen').mkdir(parents=True)
   for name in NAMES:shutil.copyfile(HERE/'legacy'/name,target/'CowCraft'/name)
-  for name in ['allrecipes.py','wh_recipes.txt','easiest.py','easiest.json','trainers.py','trainer_sources.json']:shutil.copyfile(HERE/name,target/'tools/gen'/name)
+  for name in ['allrecipes.py','wh_recipes.txt','easiest.py','easiest.json','trainers.py','trainer_sources.json','trainer_tiers.json']:shutil.copyfile(HERE/name,target/'tools/gen'/name)
   subprocess.run([sys.executable,str(target/'tools/gen/allrecipes.py'),str(target/'tools/gen/wh_recipes.txt'),str(target/'CowCraft/RecipeSources.lua')],check=True)
   subprocess.run([sys.executable,str(target/'tools/gen/easiest.py')],check=True)
   subprocess.run([sys.executable,str(target/'tools/gen/trainers.py'),'--write'],check=True)

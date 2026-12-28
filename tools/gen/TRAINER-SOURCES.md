@@ -23,6 +23,20 @@ The user tentatively recalled Nightscape Pants. Pants/Boots reproduce the proven
 
 ## Limits
 
-See generated TRAINER-COVERAGE.md for every profession and current catalog gaps. All467 current trainer-tagged catalog spell IDs have explicit links in this snapshot;504 total recipe/rank IDs across12 professions reference302 NPCs. This is complete processing of these inputs, not full-game coverage or live offer verification. Actual minimum skill text remains separately sourced from the existing recipe catalog; guide step start is not a learning threshold. Rank-up instructions use explicit rank-spell relations, never recipe-level guesses. Faction filters apply before distance sorting; unknown faction labels alternatives. Missing relations/faction matches return an explicit unverified-teacher fallback without fabricated NPCs/pins. Level, specialization, quest access and live trainer filters may still matter.
+See generated TRAINER-COVERAGE.md for every profession and current catalog gaps. All467 current trainer-tagged catalog spell IDs have explicit links in this snapshot;504 total recipe/rank IDs across12 professions reference302 NPCs. This is complete processing of these inputs, not full-game coverage or live offer verification. Actual minimum skill text remains separately sourced from the existing recipe catalog; guide step start is not a learning threshold. Rank-up instructions use the reviewed rank table (below), never recipe-level guesses. Faction filters apply before distance sorting; unknown faction labels alternatives. Missing relations/faction matches return an explicit unverified-teacher fallback without fabricated NPCs/pins. Level, specialization, quest access and live trainer filters may still matter.
 
 Known non-Forever client interface versions suppress these trainer recommendations with an explicit ruleset warning. The snapshot remains labeled Forever if client version metadata is unavailable; it is never labeled a live offer. Existing non-trainer source datasets retain their own documented limits.
+
+## Rank review (1.0.83)
+
+The upstream snapshot (like Wowhead's NPC pages) credits some trainers with ranks and recipes they do not offer. Reported in game on 2026-12-28: Lawrence Schneider (Journeyman Tailor) offers only Apprentice Tailoring and Georgio Bolero (Artisan Tailor) refuses a 75/75 tailor, although both are recorded with Journeyman and Expert.
+
+`trainer_tiers.json` holds the reviewed ranks for each profession/NPC pair, with title and basis, and overrides the upstream rank links. `trainer_sources.json` stays the upstream snapshot, except that Henry Stern's zone is now named (Razorfen Downs).
+
+- Rule: title minus one rank. Stated in Wowhead's Forever Tailoring overview, matches the in-game report and all wow-professions Forever trainer pages.
+- Untitled or multi-rank NPCs follow the explicit rank lists of those guides.
+- Status `unverified` (six NPCs) means the guides conflict or do not list the NPC. They are never suggested for a rank and only named for a recipe if nobody else is recorded.
+- Status `special` are specialization, quest and single-recipe sources.
+- A recipe belongs to the lowest rank at which an NPC with agreeing data teaches it, raised when its skill requirement needs a higher rank. Only NPCs teaching that rank (and specialists) are kept.
+
+Known disagreement: Wowhead's Enchanting overview lists the Journeyman and Expert titles with both lower ranks. The general rule and wow-professions are followed instead. Whether a higher trainer also teaches lower-rank recipes is not verified, so it is not suggested. The Apprentice-only "Junior" gathering trainers in starting areas are not in the snapshot.

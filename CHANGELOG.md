@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.83
+
+- Fix wrong trainers in the leveling guide. In Forever a trainer's title is one rank above what they teach: a Journeyman Tailor teaches Apprentice, an Expert Tailor teaches Journeyman, an Artisan Tailor teaches Expert and a Master teaches Artisan. CowCraft used community data that gave some trainers ranks they don't teach, so it sent a 75 Tailor to Lawrence Schneider (Apprentice only) and Georgio Bolero (Expert only) instead of Sellandus.
+- All 302 recorded trainers in all 12 professions were checked. Ranks come from a reviewed table, and recipes only name trainers who teach the rank the recipe belongs to. Trainers whose rank could not be confirmed are no longer suggested for ranks. Trainers behind a quest chain (Jarael, Melanori) come last and say so.
+- Expert and Artisan Cooking, First Aid and Fishing now name the book or quest, who has it for your faction, and a map pin.
+- Expert Fishing needs character level 20 and Artisan level 35 (it said 10 and 25). Deneb Walker is in Stromgarde Keep, not Refuge Pointe.
+- Clearer text: who teaches it and which rank, instead of "recorded Forever rank trainer (check level, rank...)".
+
+Cross-checked: Guide tab, "Recipes to get", recipe tooltips and hold tips share this one trainer lookup. Bank, Mail mats, AH, vendor, shopping and sharing do not use trainer names; their skill requirements are unchanged. Checked against Wowhead Forever (overview guides and trainer lists), wow-professions Forever and QuestieDB Forever: names, factions and positions already matched. New t101 checks every rank and recipe for both factions. Not in-game testing. /reload is enough from 1.0.82: no files added, TOC load list unchanged.
+
 ## 1.0.82
 
 - Fix the game freezing about once a second while a profession window is open, crafting or not. Every "recipe list updated" message from the game made CowCraft read every recipe of the profession again (hundreds for Tailoring), work out all its advice again and redraw, even when nothing had changed.

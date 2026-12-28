@@ -51,6 +51,8 @@ ns.TAGS = {
 	done    = { "Done", 0.25, 0.50, 0.25 },
 	ready   = { "Ready", 0.20, 0.62, 0.20 },
 	skill   = { "Skill up", 0.85, 0.65, 0.10 },
+	get     = { "Get recipe", 0.90, 0.45, 0.10 },
+	gather  = { "Gather", 0.15, 0.55, 0.35 },
 }
 
 -- section header: returns true if it's open
@@ -201,7 +203,7 @@ end
 
 -- what a profession wants next: text, tag
 local function ProfStatus(c, p, pr)
-	if pr.skill >= 300 then return "Maxed out", "done" end
+	if pr.skill >= 300 then return "Maxed: click for what makes gold and which recipes to get", "done" end
 	if pr.max and pr.max < 300 and pr.skill >= pr.max - 5 then
 		local need, rank = ns.RankLevel(p, pr.max)
 		if need and c.level and c.level < need then
@@ -250,7 +252,7 @@ local function ViewOverview()
 	end
 	if not src then table.insert(todo, BAD .. "No prices yet:|r open the auction house and click 'Scan my professions'.") end
 	if #todo == 0 then table.insert(todo, "Nothing to level right now. Check " .. HEAD .. "Sell / AH|r for gold.") end
-	table.insert(todo, DIM .. "Click a profession below to open its leveling guide. Hover anything for details.|r")
+	table.insert(todo, DIM .. "Click a profession below to open its guide. Hover anything for details.|r")
 	Box("What to do now", todo)
 
 	for _, key in ipairs(ns.Chars()) do
@@ -266,7 +268,7 @@ local function ViewOverview()
 				Row({ icon = ns.PROF_ICON[p] or QMARK, tag = tag,
 					text = ("%s  %s  %s%d/%d|r"):format("|cff66ccff" .. p .. "|r", Bar(pr.skill, pr.max), pr.skill >= 300 and GOOD or "|cffffffff", pr.skill, pr.max or 0),
 					sub = txt,
-					tip = { "Click to open the " .. p .. " leveling guide for " .. c.name .. "." },
+					tip = { "Click to open the " .. p .. (pr.skill >= ns.ENDGAME_SKILL and " end-game guide for " or " leveling guide for ") .. c.name .. "." },
 					onClick = function() state.tab, state.char, state.prof = "guide", key, p ns.Refresh() end })
 			end
 			for _, e in pairs(c.cooldowns or {}) do
@@ -396,11 +398,15 @@ function ns.RecipeSourceText(prof, rid, key, long)
 				end
 			end
 			local list = #mine > 0 and mine or any
-			local shown = {}
+			local shown, locked = {}, nil
 			for i = 1, math.min(#list, long and 3 or 2) do shown[i] = list[i] end
+			for _, k in ipairs(e.rep and {} or vs) do
+				local n = ns.RNPC[k]
+				if n and (#mine == 0 or not fac or n[5]:find(fac, 1, true)) then locked = locked or ns.REP_VENDORS[n[1]] end
+			end
 			if #shown > 0 then
 				table.insert(parts, "sold by " .. table.concat(shown, " or ")
-					.. (e.rep and " (needs Honored reputation with them)" or "")
+					.. (e.rep and " (needs Honored reputation with them)" or locked and (" (" .. locked .. ")") or "")
 					.. (#mine == 0 and fac and " (not your faction's vendor)" or ""))
 			end
 		end
@@ -539,13 +545,11 @@ local function MatRow(id, want, indent)
 	if conversion then L("    " .. NOTE .. conversion .. "|r") end
 end
 
+local ViewEndgame, ViewEndgameGather   -- below
 local function ViewCraftGuide(key, c, prof, pr, g, todo)
 	local skill = pr.skill
+	if skill >= ns.ENDGAME_SKILL then return ViewEndgame(key, c, prof, todo) end
 	local i = ns.StepIndex(g.steps, skill)
-	if skill >= 300 then
-		table.insert(todo, GOOD .. "Maxed out.|r Nothing left to level here.")
-		return
-	end
 	if not i then return end
 	local s = g.steps[i]
 	local left = (skill >= s.from) and ns.CraftsLeft(s, skill) or s.crafts
@@ -644,10 +648,7 @@ end
 
 local function ViewGatherGuide(prof, pr, gg, todo)
 	local skill = pr.skill
-	if skill >= 300 then
-		table.insert(todo, GOOD .. "Maxed out.|r")
-		return
-	end
+	if skill >= ns.ENDGAME_SKILL then return ViewEndgameGather(prof, todo) end
 	local i = ns.StepIndex(gg.steps, skill)
 	local s = i and gg.steps[i]
 	if s then table.insert(todo, ("Gather in |cffffffff%s|r (skill %d to %d)."):format(s.zones, s.from, s.to)) end
@@ -666,8 +667,146 @@ local function ViewGatherGuide(prof, pr, gg, todo)
 	end
 end
 
+-- ---------------------------------------------------------------------------
+-- Guide tab at 300: gold crafts, recipes to get and where, end-game picks (ns.EndgameRecipes)
+-- ---------------------------------------------------------------------------
+local function EndgameLabel(e) return e.out and ns.ItemLink(e.out) or ("|cffffffff" .. ns.EndgameName(e) .. "|r") end
+local function EndgameSource(e, long)
+	return ns.RecipeSourceText(e.prof, e.rid, e.key, long) or "no known source yet"
+end
+local function SpecText(e, max)
+	local list = ns.PickSpecs(e)
+	local t = table.concat(list, ", ", 1, math.min(max, #list))
+	return #list > max and (t .. " and " .. (#list - max) .. " more") or t
+end
+local function EndgameTip(e, c)
+	local tip = { "Where to get it: " .. EndgameSource(e, true) }
+	if #e.mats > 0 then table.insert(tip, "Mats: " .. MatsText(e.mats) .. (e.made ~= 1 and (" (makes " .. e.made .. ")") or "")) end
+	if e.profit and e.profit > 0 then
+		table.insert(tip, ("Mats ~%s, sells for ~%s%s: about %s profit per craft"):format(ns.Money(math.floor(e.cost)), ns.Money(e.price), e.made ~= 1 and " each" or "", ns.Money(math.floor(e.profit))))
+		table.insert(tip, "Sales: " .. ns.DemandText(e.demand))
+	end
+	local cd = ns.CooldownNote(e.rid, ns.EndgameName(e), c)
+	if cd then table.insert(tip, "Cooldown: " .. cd) end
+	if e.recipePrice then table.insert(tip, ("The recipe is ~%s on the AH: %s to earn that back"):format(ns.Money(e.recipePrice), Plural(e.payback, "craft"))) end
+	for _, w in ipairs(e.risk or {}) do table.insert(tip, BAD .. "Careful:|r " .. w) end
+	if e.picks then
+		local _, gear = ns.PickSpecs(e)
+		table.insert(tip, (gear and "In the gear guide for: " or "In the enchant and consumable guide for: ") .. SpecText(e, 30))
+	end
+	return tip
+end
+local function EndgameIcon(e) return e.out and ItemIcon(e.out) or SpellIcon(e.rid) or ns.PROF_ICON[e.prof] or QMARK end
+local function PayRow(e, c)
+	local cd = ns.CooldownNote(e.rid, ns.EndgameName(e), c)
+	local why = e.risk and "doubtful price" or e.unproven and "no proof yet that it sells" or e.dear and "the recipe costs more than 20 crafts earn" or e.hard and "the recipe is hard to get for your faction"
+	Row({ icon = EndgameIcon(e), item = e.out, tag = "get",
+		text = ("%s  %s+%s|r%s per craft (mats %s%s)|r"):format(EndgameLabel(e), GOOD, ns.Money(math.floor(e.profit)), DIM, ns.Money(math.floor(e.cost)) .. DIM, cd and (", " .. cd) or ""),
+		sub = (why and (BAD .. "Careful: " .. why .. ".|r ") or "") .. EndgameSource(e), tip = EndgameTip(e, c) })
+end
+local MAX_ROWS = 40
+local function More(list, shown) if #list > shown then L("    " .. DIM .. "and " .. (#list - shown) .. " more.|r") end end
+
+function ViewEndgame(key, c, prof, todo)
+	local r = ns.EndgameRecipes(key, prof)
+	for rid, e in pairs(c.cooldowns or {}) do
+		local rec = ns.ALL_RECIPES[rid]
+		if rec and rec[1] == prof and not CooldownLeft(e) then table.insert(todo, GOOD .. e.name .. " is ready.|r") end
+	end
+	if not r.scanned then
+		table.insert(todo, BAD .. "Open your " .. prof .. " window once|r on " .. c.name .. " so I can tell which recipes you already have. Until then everything is listed.")
+	end
+	if not ns.PriceSourceName() then table.insert(todo, BAD .. "No prices yet:|r open the auction house and click 'Scan my professions' to see what makes gold.") end
+	local best = r.gold[1]
+	if best and not best.risk then
+		table.insert(todo, GOOD .. "Best craft you know:|r " .. ns.ItemLink(best.rec.out) .. ", about " .. ns.Money(math.floor(best.profit)) .. " profit each time" .. (best.cap and (". The AH takes about " .. best.cap .. " right now") or "") .. ".")
+	end
+	local get = r.get[1]
+	if get then
+		table.insert(todo, NOTE .. "Best recipe to get:|r " .. EndgameLabel(get) .. ", about " .. ns.Money(math.floor(get.profit)) .. " per craft. " .. EndgameSource(get) .. ".")
+	end
+	local want
+	for _, e in ipairs(r.useful) do if e ~= get then want = e break end end
+	if want then
+		table.insert(todo, NOTE .. "Most wanted by raiders:|r " .. EndgameLabel(want) .. " (named in " .. #ns.PickSpecs(want) .. " of " .. #ns.GUIDE_SPECS .. " class guides). " .. EndgameSource(want) .. ".")
+	end
+	if #todo == 0 then table.insert(todo, "Nothing pays better than selling the mats right now, and you have every recipe the class guides name.") end
+
+	if Section("eg_gold", "Make gold with what you know", #r.gold, false, "Recipes you have learned that sell for more than their mats, after the AH cut.") then
+		if #r.gold == 0 then L("    " .. DIM .. (r.scanned and "None pays at today's prices. Scan the AH again another day." or "Open your " .. prof .. " window first.") .. "|r") end
+		for i = 1, math.min(10, #r.gold) do
+			local g = r.gold[i]
+			local cd = ns.CooldownNote(g.rid, g.rec.name, c)
+			local tip = { "Mats: " .. MatsText(g.rec.mats), "Sales: " .. ns.DemandText(ns.Demand(g.rec.out)), "Make it from the CowCraft panel in your profession window." }
+			for _, w in ipairs(g.risk or {}) do table.insert(tip, BAD .. "Careful:|r " .. w) end
+			Row({ icon = ItemIcon(g.rec.out), item = g.rec.out, tag = "craft",
+				text = ("%s  %s+%s|r%s per craft%s|r"):format(ns.ItemLink(g.rec.out), GOOD, ns.Money(math.floor(g.profit)), DIM, cd and (", " .. cd) or ""),
+				sub = (g.risk and (BAD .. "Careful: doubtful price.|r ") or "") .. DIM .. "Mats: " .. MatsText(g.rec.mats) .. "|r", tip = tip })
+		end
+		More(r.gold, 10)
+	end
+	if Section("eg_get", "Recipes to get: they make gold", #r.get, false, "Recipes you don't have that earn at least 50 silver per craft over their mats, for things that really sell. Best first: profit, weighed by how well it sells.") then
+		if #r.get == 0 then L("    " .. DIM .. "None at today's prices. A fresh AH scan may change that.|r") end
+		for i = 1, math.min(12, #r.get) do PayRow(r.get[i], c) end
+		More(r.get, 12)
+	end
+	if Section("eg_useful", "Recipes to get: wanted for raids and dungeons", #r.useful, false, "Crafts that Wowhead's Forever class guides name for gear, enchants or consumables. Most-named first. Good for you, your guild, or selling as a service.") then
+		if #r.useful == 0 then L("    " .. DIM .. (ns.GUIDE_PICKS and "You have every one of them." or "No guide data.") .. "|r") end
+		for i = 1, math.min(MAX_ROWS, #r.useful) do
+			local e = r.useful[i]
+			Row({ icon = EndgameIcon(e), item = e.out, tag = "get",
+				text = ("%s  %s%s|r"):format(EndgameLabel(e), DIM, e.how .. (e.profit and e.profit >= ns.MONEY_PROFIT and e.money == "get" and (", also +" .. ns.Money(math.floor(e.profit)) .. " per craft") or "")),
+				sub = "For " .. SpecText(e, 3) .. ". " .. DIM .. EndgameSource(e) .. "|r", tip = EndgameTip(e, c) })
+		end
+		More(r.useful, MAX_ROWS)
+	end
+	if #r.maybe > 0 and Section("eg_maybe", "Might make gold, not proven", #r.maybe, true, "The price looks good, but it may be one seller's dream, nothing shows it sells, or the recipe itself is expensive.") then
+		for i = 1, math.min(12, #r.maybe) do PayRow(r.maybe[i], c) end
+		More(r.maybe, 12)
+	end
+	if #r.have > 0 and Section("eg_have", "Raid and dungeon recipes you already have", #r.have, true, "Offer these to your guild or in trade chat.") then
+		for i = 1, math.min(MAX_ROWS, #r.have) do
+			local e = r.have[i]
+			Row({ icon = EndgameIcon(e), item = e.out, tag = "done", text = EndgameLabel(e), sub = DIM .. "For " .. SpecText(e, 3) .. "|r", tip = EndgameTip(e, c) })
+		end
+		More(r.have, MAX_ROWS)
+	end
+	if #r.other > 0 and Section("eg_other", "Other high-level recipes you don't have", #r.other, true, "Skill 250 and up, easiest to get first.") then
+		for i = 1, math.min(MAX_ROWS, #r.other) do
+			local e = r.other[i]
+			Row({ icon = EndgameIcon(e), item = e.out, tag = "later", text = ("%s  %s%s|r"):format(EndgameLabel(e), DIM, e.how), sub = DIM .. EndgameSource(e) .. "|r", tip = EndgameTip(e, c) })
+		end
+		More(r.other, MAX_ROWS)
+	end
+	if #r.nosource > 0 and Section("eg_nosource", "Named in guides, but nobody lists where to get it yet", #r.nosource, true, "Not obtainable yet, or not recorded by Wowhead and QuestieDB.") then
+		for i = 1, math.min(MAX_ROWS, #r.nosource) do
+			local e = r.nosource[i]
+			Row({ icon = EndgameIcon(e), item = e.out, tag = "later", text = EndgameLabel(e), sub = DIM .. "For " .. SpecText(e, 3) .. (e.skill > ns.ENDGAME_SKILL and (". Needs skill " .. e.skill) or "") .. "|r", tip = EndgameTip(e, c) })
+		end
+		More(r.nosource, MAX_ROWS)
+	end
+end
+
+function ViewEndgameGather(prof, todo)
+	local list = ns.EndgameGather(prof)
+	if #list == 0 then
+		table.insert(todo, GOOD .. "Maxed out.|r " .. (ns.PriceSourceName() and "No prices for what you gather yet: scan the auction house." or "Scan the auction house to see what sells best."))
+		return
+	end
+	table.insert(todo, GOOD .. "Worth the most per item:|r " .. ns.ItemLink(list[1].id) .. ", about " .. ns.Money(math.floor(list[1].net)) .. " each. Rare things are worth more but take longer to find.")
+	if Section("eg_gather", "What sells best", #list, false, "Price per item after the AH cut. How fast you find it isn't counted. Click a row for places and map pins.") then
+		for i = 1, math.min(15, #list) do
+			local e = list[i]
+			local from = ns.MatSourceText(e.id, state.char or ns.charKey)
+			Row({ icon = ItemIcon(e.id), item = e.id, tag = "gather", text = ("%s  %s%s|r%s each|r"):format(ns.ItemLink(e.id), GOOD, ns.Money(math.floor(e.net)), DIM),
+				sub = DIM .. (from or "no recorded place") .. "|r", tip = { "Sales: " .. ns.DemandText(e.demand), "Click for all recorded places." },
+				onClick = function() ns.ShowFarm(e.id, state.char or ns.charKey) end })
+		end
+		More(list, 15)
+	end
+end
+
 local function ViewGuide()
-	L(DIM .. "Click a material row for character-aware farms, coordinates and acquisition sources.|r")
 	if not state.char or not ns.db.chars[state.char] then state.char = ns.charKey end
 	local c = ns.db.chars[state.char]
 	local profs = ProfList(c)
@@ -678,24 +817,30 @@ local function ViewGuide()
 		return
 	end
 	local pr = c.profs[prof]
+	local maxed = pr.skill >= ns.ENDGAME_SKILL
+	if not maxed then L(DIM .. "Click a material row for character-aware farms, coordinates and acquisition sources.|r") end
 	ns.charFaction = c.faction
 	local g, gg = ns.GuideFor(prof, c), ns.GATHER_GUIDES[prof]
 	-- build the sections first (they fill the summary), then put the box on top
 	local todo = {}
-	local hint = ns.RankHint(prof, pr.skill, pr.max, c)
+	local hint = not maxed and ns.RankHint(prof, pr.skill, pr.max, c)
 	if hint then table.insert(todo, NOTE .. hint .. "|r") end
 	local top = #lines
 	if gg then ViewGatherGuide(prof, pr, gg, todo) end
 	if g then
-		if gg then H(HEAD .. "Smelting|r " .. DIM .. "(gives Mining skill up to 185)|r") end
+		if gg and not maxed then H(HEAD .. "Smelting|r " .. DIM .. "(gives Mining skill up to 185)|r") end
 		ViewCraftGuide(state.char, c, prof, pr, g, todo)
 	end
 	skipping = false
 	local src = (g or gg)
 	L("")
-	L(DIM .. "Route: " .. src.source .. " - " .. src.url .. "|r")
+	if maxed then
+		L(DIM .. "Profit is after the AH cut, at your faction's prices. Recipes named by class guides: Wowhead WoW: Forever, read " .. (ns.GUIDE_READ or "?") .. ". Sources: Wowhead and QuestieDB.|r")
+	elseif src then
+		L(DIM .. "Route: " .. src.source .. " - " .. src.url .. "|r")
+	end
 	table.insert(lines, top + 1, ("\001%s %s  %s   %s  |cffffffff%d/%d|r"):format(PIcon(prof), prof, ClassName(c), Bar(pr.skill, pr.max), pr.skill, pr.max or 0))
-	table.insert(lines, top + 2, { t = "box", text = "What to do now", items = todo })
+	table.insert(lines, top + 2, { t = "box", text = maxed and "Maxed: what to do now" or "What to do now", items = todo })
 end
 
 local function FilterLine()
@@ -986,7 +1131,7 @@ local function ViewHelp()
 	if Section("tabs", "The tabs") then
 		local T = {
 			{ "overview", "Overview", "Interface\\Icons\\INV_Misc_Book_09", "All your characters and professions at a glance. Click a profession to open its guide." },
-			{ "guide", "Leveling guide", "Interface\\Icons\\INV_Misc_Note_01", "The step you're on, the mats it needs, recipes to get and where, and a shopping list to 300." },
+			{ "guide", "Guide", "Interface\\Icons\\INV_Misc_Note_01", "Leveling: the step you're on, the mats it needs, recipes to get and where, and a shopping list to 300. At 300 it turns into an end-game guide: what makes gold, and which recipes to get and where." },
 			{ "mats", "Mats to keep", "Interface\\Icons\\INV_Misc_Bag_10", "Things your characters will still use for leveling, so you don't sell them by mistake." },
 			{ "sell", "Sell / AH", "Interface\\Icons\\INV_Misc_Coin_02", "Spare mats: what to craft into something worth more, what to sell, what to hold." },
 		}
@@ -997,7 +1142,7 @@ local function ViewHelp()
 	end
 	if Section("tags", "What the tags mean") then
 		local T = {
-			{ "now", "The thing to do next." }, { "learn", "Learn this recipe (or rank) before you can do the step." },
+			{ "now", "The thing to do next." }, { "learn", "Learn this recipe (or rank) before you can do the step." }, { "get", "A recipe worth getting once the profession is maxed." },
 			{ "capped", "Your skill is at its cap: train the next rank." },
 			{ "missing", "You don't have enough of this yet." }, { "have", "You have enough." },
 			{ "craft", "Make it into something that sells for more than the raw mats." },
@@ -1125,8 +1270,10 @@ local function BuildToolbar()
 		frame.routeButton = b
 	end
 	frame.routeButton:SetText(ns.RouteOf(state.char, state.prof) == "easiest" and "Route: Easiest" or "Route: Tried & Tested")
-	local canShop = state.prof and ns.CRAFT_GUIDES[state.prof] and true or false
-	local canRoute = state.prof and ns.EASIEST_GUIDES and ns.EASIEST_GUIDES[state.prof] and true or false
+	-- both are about leveling: gone once the profession is maxed
+	local leveling = state.prof and c.profs[state.prof].skill < ns.ENDGAME_SKILL
+	local canShop = leveling and ns.CRAFT_GUIDES[state.prof] and true or false
+	local canRoute = leveling and ns.EASIEST_GUIDES and ns.EASIEST_GUIDES[state.prof] and true or false
 	frame.buyStep:SetShown(canShop)
 	frame.buyAll:SetShown(canShop)
 	frame.routeButton:SetShown(canRoute)
@@ -1536,7 +1683,7 @@ local function Build()
 	det:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 	frame.tabs = {}
-	local tabs = { { "overview", "Overview" }, { "guide", "Leveling guide" }, { "mats", "Mats to keep" }, { "sell", "Sell / AH" } }
+	local tabs = { { "overview", "Overview" }, { "guide", "Guide" }, { "mats", "Mats to keep" }, { "sell", "Sell / AH" } }
 	local prev
 	for _, t in ipairs(tabs) do
 		local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")

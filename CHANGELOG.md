@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.87
+
+- New: an end-game guide for maxed professions. At 300 the Guide tab stops being a leveling guide and shows what the profession is good for now:
+  - **Make gold with what you know**: your learned recipes that sell for more than their mats.
+  - **Recipes to get: they make gold**: recipes you don't have that earn at least 50 silver per craft and really sell, with the profit, what the mats cost, where to get the recipe (trainer, vendor, reputation, quest or drop, with map pins where known) and how many crafts earn back its price. Best first.
+  - **Recipes to get: wanted for raids and dungeons**: crafts that Wowhead's Forever class guides name for gear, enchants or consumables, with which classes want them. Most-named first.
+  - Folded below: recipes that might pay but aren't proven, raid recipes you already have, other high-level recipes, and ones nobody lists a source for yet.
+  - Maxed gatherers see what sells best per item; click a row for places and map pins.
+- The tab is now called "Guide". The Shop and Route buttons hide for a maxed profession.
+- Recipe tooltips and guides say when a vendor needs reputation (Guardians of Hyjal, Thorium Brotherhood, Zandalar, Argent Dawn, Cenarion Circle, Timbermaw) or often takes Merchant's Favor.
+- An AH scan also prices up to 40 suggested recipes per maxed profession, so it takes a little longer on those characters.
+- Crafts like Mooncloth are no longer called a doubtful price only because their mats are cheap, when TSM's region data shows they sell well (half or more sell, 5+ a day). Without TSM nothing changes.
+
+Cross-checked: the new guide is advice only. It doesn't hold, move, mail, buy or post anything. The Mooncloth change is shared: Make gold, bank Withdraw/Deposit, mail and the Sell tab can now plan more than two of such a craft, and keep mats for such a recipe if you still need to get it. Checked: mocked Lua 5.1 regressions including new t105 for all professions and both factions, mutation, package and version checks, and the ranking against real auction prices of 28 December. Not in-game testing. /reload is enough from 1.0.86: no files added, TOC load list unchanged.
+
 ## 1.0.86
 
 - Fix banks filling up with mats that never come out. CowCraft kept every material that would be worth more in *any* recipe you hadn't learned, forever: even recipes a maxed cook skipped 175 points ago, and even when the "worth" was a silly asking price. Now it only keeps mats for unlearned recipes that still give you skill-ups and are at most 50 points ahead. If a recipe is grey for you, its mats are crafted into something you do know, mailed, or sold.

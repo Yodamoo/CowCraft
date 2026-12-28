@@ -29,6 +29,8 @@ The runner discovers `t[0-9]*.py`, runs each in an isolated process, and exits n
 - t103: faction and cross-faction auction houses: auctioneer/deposit/town detection and remembered picks, separate prices and sales, invoice-cut classification without double counting older mail, separate sharing with old-version messages intact, Auctionator's mixed list, tooltip lines and costs.
 - t104: mats for a recipe the character skipped long ago, one that is grey or far ahead, or one only "worth it" at an asking price nobody pays are sold instead of held; a skill-up recipe within 50 points still holds, and so does a proven money recipe, which is named first on the Sell tab; `/cc holdfor` modes and the hold list work; Clear out gives a reason for every material that stays.
 
+- t105: at 300 the Guide tab becomes the end-game guide: learned gold crafts, recipes to get only with a known source, within skill and with proof of sales, doubtful ones apart, guide picks reproduced from their input, every crafting profession drawn for both factions, gathering by price; 299 still shows the leveling guide, bank plans don't change, and only maxed professions add recipe prices to a scan.
+
 ## Release gating
 
 `tests.yml` runs on PRs and pushes to main and is reusable. `release.yml` calls that same workflow with `needs: tests` on its release job. This covers manual releases too. GitHub branch protection is a separate repository setting and has not been changed. These workflows have been reviewed locally; GitHub-hosted execution awaits a push/PR. Publication must be verified from the release workflow result.

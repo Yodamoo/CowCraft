@@ -262,6 +262,8 @@ function ns.ScanList(scope)
 			profs[cp] = true
 			if GATHER_SUB[cp] then gather[cp] = true end
 			CharItems(key, p, set, {})
+			-- maxed: the recipes the end-game guide suggests, so it can say what the recipe itself costs
+			if (c.profs[p].skill or 0) >= ns.ENDGAME_SKILL then ns.EndgameScanItems(key, p, set) end
 		end
 	end
 	-- gatherers: the herbs / ore / leather / fish that any of your characters' usable crafts take

@@ -57,7 +57,7 @@ Current/next needs and future or alternate-route reserves stay distinct. **Free 
 ## What it does
 
 - **Overview**: every character's professions, skill and what to do next.
-- **Leveling guide**: the step you're on, the mats it needs (counted across all characters), recipes to get and where, and a shopping list to 300.
+- **Guide**: the step you're on, the mats it needs (counted across all characters), recipes to get and where, and a shopping list to 300. Once a profession is maxed it turns into an end-game guide: what makes gold with the recipes you know, which recipes to get for gold or for raids and where, and for gatherers what sells best.
 - **Mats to keep**: what your characters still need for leveling, so you don't sell it by mistake.
 - **Sell / AH**: spare mats, sorted into craft-into-something-worth-more, sell, hold for a recipe, or vendor.
 - **Crafting panel** next to the profession window: one-click crafts for skill-ups and gold.

@@ -34,6 +34,8 @@ mutations += [
      'or not rec or rec.unlearned then return false end',
      'or not rec then return false end'),
 ]
+mutations += [('maxed guide offers recipes nobody sells yet', 'CowCraft/Advice.lua',
+               'if not e.ease or e.skill > skill then', 'if e.skill > skill then')]
 mutations += [('trainer cap substitutes for recipe relation', 'CowCraft/Advice.lua',
                'recipeID and ids[t.id]', 'recipeID and t.cap >= (skill or 0)')]
 mutations += [('rank text names trainers without that rank', 'CowCraft/Advice.lua',
@@ -90,6 +92,7 @@ for label, filename, before, after in [('isolated baseline',None,None,None)]+mut
                     'mail pending data treated as changed': 't99.py',
                     'unchanged recipe scan redraws': 't100.py',
                     'vials for others block make gold': 't102.py',
-                    'skipped recipes hold stock forever': 't104.py'}[label]
+                    'skipped recipes hold stock forever': 't104.py',
+                    'maxed guide offers recipes nobody sells yet': 't105.py'}[label]
         assert 'FAIL ' + expected in result.stdout, result.stdout + result.stderr
         print(f'DETECTED {label} ({expected}; runner exited nonzero)')

@@ -507,7 +507,9 @@ function ns.PriceRisk(id, cost)
 	if d and d.local_ and d.perDay == 0 and (d.listed or 0) > 0 then
 		table.insert(why, "none of the listings sold between your scans")
 	end
-	if cost and cost > 0 and price >= cost * RISK_PROFIT_X then
+	-- cheap mats prove nothing when the region really buys it (Mooncloth from Felcloth)
+	local proven = d and not d.local_ and (d.rate or 0) >= 0.5 and (d.perDay or 0) >= 5
+	if not proven and cost and cost > 0 and price >= cost * RISK_PROFIT_X then
 		table.insert(why, ("sells for %dx the mats' cost: that's usually an asking price, not a selling price"):format(math.floor(price / cost + 0.5)))
 	end
 	return #why > 0 and why or nil
@@ -2026,4 +2028,204 @@ function ns.AccountUser(id)
 			if ProfReagents(cp)[id] or ns.ProfItems(cp)[id] then return key, cp end
 		end
 	end
+end
+
+-- ---------------------------------------------------------------------------
+-- A profession at 300: the leveling guide is over, so the Guide tab shows what to make, which
+-- recipes to go and get, and what to gather. Advice only: nothing here holds, moves or buys mats
+-- (that stays with SellAdvice / ns.MoneyRecipe, GoldCrafts and the mail plan).
+-- ---------------------------------------------------------------------------
+ns.ENDGAME_SKILL = 300
+
+-- how hard a recipe is to get for a faction: rank (1 easiest) and a word for it; nil = no known source
+function ns.RecipeEase(rid, faction)
+	local src = ns.RSRC and ns.RSRC[rid]
+	if ns.QUEST_TRAINERS and ns.QUEST_TRAINERS[rid] then return 4, "Quest" end
+	if not src then return nil end
+	if src[2] == "T" then return 1, "Trainer" end
+	local e, quest = src[3] > 0 and ns.RITEM and ns.RITEM[src[3]], ns.RECIPE_QUESTS and ns.RECIPE_QUESTS[rid]
+	local fac = faction == "Alliance" and "A" or faction == "Horde" and "H" or nil
+	local other = false
+	if e and e.v then
+		for _, k in ipairs(e.v) do
+			local n = ns.RNPC and ns.RNPC[k]
+			if n and (not fac or n[5]:find(fac, 1, true)) then
+				if e.rep or ns.REP_VENDORS[n[1]] then return 3, "Reputation" end
+				return 2, "Vendor"
+			end
+		end
+		other = true
+	end
+	if quest or src[2]:find("4", 1, true) then return 4, "Quest" end
+	if e and e.d then return 5, "Drop" end
+	if e and (e.wd or e.o) then return 6, "World drop" end
+	if other then return 7, "Other faction's vendor" end
+	if src[2] ~= "" then return 8, "Source not verified" end
+	return nil
+end
+
+-- long cooldowns, so "per craft" isn't read as "as often as you like"
+function ns.CooldownNote(rid, name, c)
+	local e = c and c.cooldowns and c.cooldowns[rid]
+	if e and (e.duration or 0) > 3600 then return ("%d hour cooldown"):format(math.floor(e.duration / 3600 + 0.5)) end
+	if rid == 18560 or (name or ""):find("^Transmute") then return "has a cooldown" end
+end
+
+-- everything the Guide tab shows for a maxed crafting profession of one character:
+--   gold   = learned crafts that pay now (ns.GoldCrafts)
+--   get    = recipes to get that pay: 50s+ profit per craft and proof that the product sells
+--   maybe  = the same without that proof, at a doubtful price, or with a recipe that takes 20+ crafts to
+--            earn back or that your faction can't simply buy
+--   useful = recipes the class guides name that this character doesn't have; have = the ones it does
+--   other  = the remaining recipes from skill 250 up; nosource = wanted, but nobody knows where it is
+-- scanned = false: the profession window was never read, so nothing is known to be learned.
+function ns.EndgameRecipes(key, prof)
+	key = key or ns.charKey
+	prof = ns.CanonicalProf(prof) or prof
+	local c = ns.db.chars[key]
+	local snap, skill = nil, 0
+	for p, r in pairs(c and c.recipes or {}) do if (ns.CanonicalProf(p) or p) == prof and not r.unavailable then snap = r end end
+	for p, pr in pairs(c and c.profs or {}) do if (ns.CanonicalProf(p) or p) == prof then skill = pr.skill or 0 end end
+	local res = { scanned = snap ~= nil, gold = {}, get = {}, maybe = {}, useful = {}, have = {}, other = {}, nosource = {} }
+	for _, g in ipairs(c and ns.GoldCrafts(key) or {}) do
+		if (ns.CanonicalProf(g.prof) or g.prof) == prof then table.insert(res.gold, g) end
+	end
+
+	local function Consider(rid, cat, rec)
+		if rec and rec.name and not (rec.mats and #rec.mats > 0) then rec = { name = rec.name, out = rec.out, made = rec.made, unlearned = rec.unlearned, mats = nil } end
+		local src, picks = ns.RSRC and ns.RSRC[rid], ns.GUIDE_PICKS and ns.GUIDE_PICKS[rid]
+		local e = { rid = rid, prof = prof, key = key, picks = picks, skill = src and src[1] or 0,
+			out = rec and rec.out or (cat and cat[2] > 0 and cat[2]) or nil,
+			made = rec and rec.made or cat and cat[3] or 1,
+			mats = rec and rec.mats or cat and cat[4] or {} }
+		if e.made <= 0 then e.made = 1 end
+		e.item = src and src[3] > 0 and src[3] or nil
+		e.name = rec and rec.name or nil
+		e.ease, e.how = ns.RecipeEase(rid, c and c.faction)
+		if rec and not rec.unlearned then
+			if picks then table.insert(res.have, e) end
+			return
+		end
+		if not e.ease or e.skill > skill then
+			if picks then table.insert(res.nosource, e) end
+			return
+		end
+		-- does it pay?
+		local cost = #e.mats > 0 and ns.RecipeMatCost(e.mats)
+		local price = e.out and not IsBoP(e.out) and ns.Price(e.out)
+		local value = price and ns.NetSale(e.out, price)
+		if cost and value then
+			e.cost, e.price, e.profit = cost, price, value * e.made - cost
+			e.demand = ns.Demand(e.out)
+			local d = e.demand
+			if e.profit >= ns.MONEY_PROFIT and ns.GoodProfit(e.profit, cost) and not (d and d.slow) then
+				e.risk = ns.PriceRisk(e.out, cost / e.made)
+				e.recipePrice = e.item and ns.Price(e.item)
+				e.payback = e.recipePrice and math.ceil(e.recipePrice / e.profit)
+				-- best first: profit, weighed by how surely and how often the product sells
+				e.expected = e.profit * ns.SellChance(e.out) * math.min(d and d.perDay or 1, 5) / 5
+				local sells = d and not d.meh and ((d.perDay or 0) >= 1 or (d.rate or 0) > 0 or (d.mine or 0) > 0)
+				-- a vendor or trainer sells it for a fixed price: the AH price is no hurdle then
+				local dear = e.payback and e.payback > 20 and e.ease > 3
+				local hard = e.ease >= 7 and not e.recipePrice
+				e.money = (sells and not e.risk and not dear and not hard) and "get" or "maybe"
+				e.dear, e.hard = dear or nil, hard or nil
+				if not sells then e.unproven = true end
+			end
+		end
+		if picks and e.skill >= 100 then table.insert(res.useful, e) end   -- beginner recipes are no goal
+		if e.money then table.insert(res[e.money], e)
+		elseif not picks and e.skill >= 250 then table.insert(res.other, e) end
+	end
+	local seen = {}
+	for rid, r in pairs(ns.ALL_RECIPES or {}) do
+		if r[1] == prof then
+			seen[rid] = true
+			Consider(rid, r, snap and snap.list and snap.list[rid])
+		end
+	end
+	for rid, rec in pairs(snap and snap.list or {}) do if not seen[rid] then Consider(rid, nil, rec) end end
+
+	local function Paying(a, b)
+		if a.expected ~= b.expected then return a.expected > b.expected end
+		return a.rid < b.rid
+	end
+	local function Wanted(a, b)
+		local x, y = #ns.PickSpecs(a), #ns.PickSpecs(b)
+		if x ~= y then return x > y end
+		if (a.ease or 9) ~= (b.ease or 9) then return (a.ease or 9) < (b.ease or 9) end
+		if a.skill ~= b.skill then return a.skill > b.skill end
+		return a.rid < b.rid
+	end
+	table.sort(res.get, Paying) table.sort(res.maybe, Paying)
+	table.sort(res.useful, Wanted) table.sort(res.have, Wanted) table.sort(res.nosource, Wanted)
+	table.sort(res.other, function(a, b)
+		if a.ease ~= b.ease then return a.ease < b.ease end
+		if a.skill ~= b.skill then return a.skill > b.skill end
+		return a.rid < b.rid
+	end)
+	return res
+end
+
+-- the specializations whose guide links a craft: list of names, true when it's on a gear page
+function ns.PickSpecs(e)
+	if e.specs then return e.specs, e.gear end
+	local on, list = {}, {}
+	for _, k in ipairs({ "g", "c" }) do
+		for _, i in ipairs(e.picks and e.picks[k] or {}) do
+			if not on[i] then on[i] = true table.insert(list, i) end
+		end
+	end
+	table.sort(list)
+	for i, n in ipairs(list) do list[i] = ns.GUIDE_SPECS[n] end
+	e.specs, e.gear = list, e.picks and e.picks.g and true or false
+	return list, e.gear
+end
+
+-- a readable name for a recipe the profession window hasn't shown yet
+function ns.EndgameName(e)
+	if e.name then return e.name end
+	if e.out then return ns.ItemName(e.out) end
+	local n = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(e.rid) or GetSpellInfo and GetSpellInfo(e.rid)
+	if n then return n end
+	if e.item then local s = ns.ItemName(e.item) return s:match("^%a+:%s*(.+)$") or s end
+	return e.prof .. " recipe " .. e.rid
+end
+
+-- recipe items worth pricing in an AH scan, so the guide can say what the recipe itself costs
+function ns.EndgameScanItems(key, prof, set)
+	local r, n = ns.EndgameRecipes(key, prof), 0
+	for _, list in ipairs({ r.get, r.maybe, r.useful }) do
+		for _, e in ipairs(list) do
+			if n >= 40 then return end
+			if e.item and not set[e.item] and not IsBoP(e.item) then set[e.item] = true n = n + 1 end
+		end
+	end
+end
+
+-- what a maxed gatherer can bring home, best price first: { id, net, demand }
+local FARM_KIND = { Herbalism = "herb", Mining = "mine", Skinning = "skin", Fishing = "fish" }
+local gathers = {}
+function ns.EndgameGather(prof)
+	prof = ns.CanonicalProf(prof) or prof
+	local kind = FARM_KIND[prof]
+	if not kind then return {} end
+	if not gathers[prof] then
+		local set = {}
+		for id, list in pairs(ns.FARM_DATA or {}) do
+			for _, s in ipairs(list) do if s.kind == kind then set[id] = true break end end
+		end
+		for id, g in pairs(ns.GATHERED) do if g[1] == prof then set[id] = true end end
+		gathers[prof] = set
+	end
+	local out = {}
+	for id in pairs(gathers[prof]) do
+		local p = ns.Price(id)
+		local d = p and ns.Demand(id)
+		if p and not (d and d.slow) and not ns.VENDOR_REAGENTS[id] then
+			table.insert(out, { id = id, price = p, net = ns.NetSale(id, p), demand = d })
+		end
+	end
+	table.sort(out, function(a, b) if a.net ~= b.net then return a.net > b.net end return a.id < b.id end)
+	return out
 end

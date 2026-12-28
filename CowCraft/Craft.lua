@@ -93,6 +93,8 @@ local function VendorText(lacking, crafts)
 	return table.concat(t, ", ")
 end
 
+local itemsLoading   -- the last Collect met items the game had not loaded yet
+
 -- build the two lists from the open profession window
 local function Collect()
 	if (T.IsTradeSkillLinked and T.IsTradeSkillLinked()) or (T.IsNPCCrafting and T.IsNPCCrafting()) then return nil end
@@ -106,14 +108,16 @@ local function Collect()
 		if i then guideName = g.steps[i].name end
 	end
 	local skillList, goldList = {}, {}
+	itemsLoading = false
 	for _, id in ipairs(T.GetAllRecipeIDs() or {}) do
-		local ri = T.GetRecipeInfo(id)
+		local ri = ns.TradeInfo(id)
 		local src = ns.RSRC and ns.RSRC[id]
 		if ri and ri.learned and (not src or ((not src[4] or src[4] == prof) and (src[2] ~= "T" or skill >= (src[1] or 0)))) then
-			local ok, sch = pcall(T.GetRecipeSchematic, id, false)
+			local sch = ns.TradeSchematic(id)
+			local ok = sch ~= nil
 			-- Forever leaves numAvailable at 0, so count from the reagents in your bags ourselves
-			local can, withBank, noVendor, lacking, bankMat, bankN = CanMake(ok and sch)
-			can = math.max(can or 0, ri.numAvailable or 0)
+			local can, withBank, noVendor, lacking, bankMat, bankN = CanMake(sch)
+			can = can or ri.numAvailable or 0
 			local e = { id = id, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = can, bank = withBank or can, guide = (ri.name == guideName),
 				noVendor = noVendor or 0, lacking = lacking, out = ok and sch and sch.outputItemID, bankMat = bankMat, bankN = bankN }
 			if ri.relativeDifficulty and ri.relativeDifficulty <= 1 then
@@ -130,7 +134,8 @@ local function Collect()
 				table.insert(skillList, e)
 			end
 			if ok and sch and sch.outputItemID then
-				local bind = select(14, ns.GetItemInfo(sch.outputItemID))
+				local itemName, _, _, _, _, _, _, _, _, _, _, _, _, bind = ns.GetItemInfo(sch.outputItemID)
+				if not itemName then itemsLoading = true end
 				local value = ns.NetSale(sch.outputItemID, ns.Price(sch.outputItemID))  -- after AH cut and deposit risk
 				local cost = MatCost(sch)
 				if value and cost and bind ~= 1 then
@@ -178,10 +183,11 @@ local function Collect()
 	for rid, t in pairs(tips) do
 		local g2 = byId[rid]
 		if not g2 then
-			local ri = T.GetRecipeInfo(rid)
+			local ri = ns.TradeInfo(rid)
 			if ri and ri.learned then
-				local ok, sch = pcall(T.GetRecipeSchematic, rid, false)
-				local can, withBank, noVendor, lacking, bankMat, bankN = CanMake(ok and sch)
+				local sch = ns.TradeSchematic(rid)
+				local ok = sch ~= nil
+				local can, withBank, noVendor, lacking, bankMat, bankN = CanMake(sch)
 				local out = ok and sch and sch.outputItemID
 				g2 = { id = rid, name = ri.name, icon = ri.icon, diff = ri.relativeDifficulty, can = can or 0, bank = withBank or can or 0, profit = t.perCraft,
 					noVendor = noVendor or 0, lacking = lacking, out = out, bankMat = bankMat, bankN = bankN,
@@ -217,8 +223,8 @@ local function Collect()
 		local bankExtra={};for id,n in pairs(ns.me.bank or {}) do bankExtra[#bankExtra+1]={id=id,count=n} end
 		local bankBudget=ns.DispositionBudget(bankExtra)
 		for _,g2 in ipairs(goldList) do
-			local ok,sch=pcall(T.GetRecipeSchematic,g2.id,false)
-			local mats={};for _,s in ipairs(ok and sch and sch.reagentSlotSchematics or {}) do
+			local sch=ns.TradeSchematic(g2.id)
+			local mats={};for _,s in ipairs(sch and sch.reagentSlotSchematics or {}) do
 				if s.required~=false and s.reagents and s.reagents[1] then mats[#mats+1]={s.reagents[1].itemID,s.quantityRequired or 1} end
 			end
 			g2.physical=g2.can;g2.can=ns.SafeProfitCount(mats,g2.can,budget)
@@ -277,6 +283,7 @@ local function MakeRow(i)
 end
 
 local function SetRow(r, e)
+	r.e = e
 	r.header:Hide()
 	r.icon:Show() r.text:Show() r.one:Show() r.all:Show()
 	if e.icon then r.icon:SetTexture(e.icon) else r.icon:SetTexture(nil) end
@@ -399,6 +406,7 @@ function ns.CraftRowTip(self, e, inBank, needVendor, fresh)
 end
 
 local function SetHeader(r, text)
+	r.e = nil
 	r:SetScript("OnEnter", nil)
 	r.icon:Hide() r.text:Hide() r.one:Hide() r.all:Hide()
 	r.header:SetText(text)
@@ -453,8 +461,36 @@ LayoutRows = function()
 	panel.laying = nil
 end
 
-function ns.RefreshCraftPanel()
+-- which profession and skill the panel should be showing (cheap: no recipe is read)
+local function WindowKey()
+	local prof, info = CurrentProf()
+	return prof and (prof .. "|" .. (info.skillLevel or 0) .. "|" .. (info.maxSkillLevel or 0)
+		.. "|" .. #(T.GetAllRecipeIDs and T.GetAllRecipeIDs() or {})) or ""
+end
+
+-- While a stack is being crafted: only recount what the rows on screen can still make. Order, prices
+-- and advice follow when you stop. Reserved ("make gold") counts can only go down here, never up.
+function ns.RecountCraftPanel()
 	if not panel or not panel:IsShown() then return end
+	for i = 1, ROWS do
+		local r = rows[i]
+		local e = r and r:IsShown() and r.e
+		local can, bank, noVendor, lacking, bankMat, bankN
+		if e then can, bank, noVendor, lacking, bankMat, bankN = CanMake(ns.TradeSchematic(e.id)) end
+		if can then
+			if e.profit then can, bank, noVendor = math.min(e.can, can), math.min(e.bank or 0, bank), math.min(e.noVendor or 0, noVendor) end
+			if can ~= e.can or bank ~= e.bank or noVendor ~= e.noVendor then
+				e.can, e.bank, e.noVendor, e.lacking, e.bankMat, e.bankN = can, bank, noVendor, lacking, bankMat, bankN
+				SetRow(r, e)
+			end
+		end
+	end
+end
+
+local function RefreshCraftPanel()
+	if not panel or not panel:IsShown() then return end
+	local key = WindowKey()
+	if panel.windowKey ~= key then panel.windowKey, panel.itemTries = key, 0 end
 	local prof, skill, skillList, goldList, guideName, capped = Collect()
 	local items = {}
 	if not prof then
@@ -505,7 +541,13 @@ function ns.RefreshCraftPanel()
 		end
 	end
 	LayoutRows()
+	-- items that weren't loaded can't be judged yet (soulbound, name): look again, a few times at most
+	if itemsLoading and panel.itemTries < 3 then
+		panel.itemTries = panel.itemTries + 1
+		C_Timer.After(2, ns.QueueCraftPanel)
+	end
 end
+function ns.RefreshCraftPanel() ns.Timed("crafting panel", RefreshCraftPanel) end
 
 local function Build()
 	panel = CreateFrame("Frame", "CowCraftCraftPanel", UIParent, "BackdropTemplate")
@@ -599,7 +641,25 @@ local pending
 local function Queue()
 	if pending then return end
 	pending = true
-	C_Timer.After(0.4, function() pending = false ns.RefreshCraftPanel() end)
+	C_Timer.After(0.4, function()
+		pending = false
+		if not panel or not panel:IsShown() then return end
+		if ns.CraftingNow() then ns.Timed("crafting panel recount", ns.RecountCraftPanel) end
+		ns.WhenCalm("craft panel", ns.RefreshCraftPanel)
+	end)
+end
+ns.QueueCraftPanel = Queue
+
+-- the recipe list "updated": only redraw for another profession, skill or number of recipes. Changes to
+-- the recipes themselves come from Core.lua's scan, which calls ns.QueueCraftPanel.
+local checking
+local function CheckWindow()
+	if checking then return end
+	checking = true
+	C_Timer.After(0.4, function()
+		checking = false
+		if panel and panel:IsShown() and WindowKey() ~= panel.windowKey then Queue() end
+	end)
 end
 
 local ev = CreateFrame("Frame")
@@ -611,6 +671,8 @@ ev:SetScript("OnEvent", function(_, event)
 		C_Timer.After(0.2, ShowToggle)
 	elseif event == "TRADE_SKILL_CLOSE" then
 		if panel then panel:Hide() end
+	elseif event == "TRADE_SKILL_LIST_UPDATE" then
+		CheckWindow()
 	else
 		Queue()
 	end

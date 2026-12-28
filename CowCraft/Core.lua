@@ -530,14 +530,68 @@ local function Init()
 	ns.me = me
 end
 
+local canonical
 function ns.CanonicalProf(name, skillLine)
 	if skillLine and ns.PROF_BY_SKILLLINE[skillLine] then return ns.PROF_BY_SKILLLINE[skillLine] end
 	if not name then return nil end
-	name = ns.PROF_ALIASES[name] or name
-	for _, p in ipairs(ns.PROF_ORDER) do
-		if p == name then return p end
+	-- called thousands of times per plan: a lookup, not a walk through the list
+	if not canonical then
+		canonical = {}
+		for _, p in ipairs(ns.PROF_ORDER) do canonical[p] = p end
 	end
-	return nil
+	return canonical[ns.PROF_ALIASES[name] or name]
+end
+
+-- ---------------------------------------------------------------------------
+-- Staying smooth: timings, and holding heavy work back while you're crafting
+-- ---------------------------------------------------------------------------
+
+local function Now() return debugprofilestop and debugprofilestop() or GetTime() * 1000 end
+local timings, eventCount = {}, {}
+-- run fn and remember how long it took (session only, shown by /cc perf)
+function ns.Timed(label, fn, ...)
+	local t0 = Now()
+	local result = fn(...)
+	local ms = Now() - t0
+	local e = timings[label] or { n = 0, total = 0, max = 0 }
+	e.n, e.total, e.max = e.n + 1, e.total + ms, math.max(e.max, ms)
+	timings[label] = e
+	return result
+end
+function ns.PerfReport()
+	local labels = {}
+	for label in pairs(timings) do labels[#labels + 1] = label end
+	table.sort(labels, function(a, b) return timings[a].total > timings[b].total end)
+	ns.say("time CowCraft used since login or /reload:")
+	for _, label in ipairs(labels) do
+		local e = timings[label]
+		ns.say(("  %s: %d times, average %.1f ms, longest %.1f ms"):format(label, e.n, e.total / e.n, e.max))
+	end
+	ns.say(("  recipe list updates from the game: %d"):format(eventCount.TRADE_SKILL_LIST_UPDATE or 0))
+end
+
+-- Crafting a stack finishes a cast every second or two and each one changes your bags. Replanning
+-- everything after each cast is what stuttered, so heavy work waits until you stop (or 10 seconds
+-- have passed) and then runs once.
+ns.CALM_WAIT = 10
+local casting, castAt = false, nil
+function ns.CraftingNow()
+	if not castAt then return false end
+	if casting and GetTime() - castAt > 60 then casting = false end   -- missed the end of a cast
+	return casting or GetTime() - castAt < 1.5
+end
+local waiting = {}
+function ns.WhenCalm(key, fn)
+	if waiting[key] then waiting[key].fn = fn return end
+	if not ns.CraftingNow() then return fn() end
+	local job = { fn = fn, by = GetTime() + ns.CALM_WAIT }
+	waiting[key] = job
+	local function check()
+		if ns.CraftingNow() and GetTime() < job.by then return C_Timer.After(0.5, check) end
+		waiting[key] = nil
+		job.fn()
+	end
+	C_Timer.After(0.5, check)
 end
 
 -- ---------------------------------------------------------------------------
@@ -551,7 +605,18 @@ local function SetProf(name, skill, max)
 	me.profs[name] = p
 end
 
+local function ProfSignature()
+	local t = {}
+	for name, p in pairs(me.profs) do t[#t + 1] = name .. ":" .. tostring(p.skill) .. "/" .. tostring(p.max) end
+	table.sort(t)
+	t[#t + 1] = tostring(me.lockpick) .. "/" .. tostring(me.comprehension)
+	return table.concat(t, ";")
+end
+
+local RecipesOutdated   -- forward (Recipes below)
+
 function ns.ScanProfessions()
+	local before = ProfSignature()
 	local found = {}
 	if GetProfessions and GetProfessionInfo then
 		local list = { GetProfessions() }
@@ -586,6 +651,9 @@ function ns.ScanProfessions()
 			if not found[pname] then me.profs[pname] = nil end
 		end
 	end
+	-- the game sends skill events far more often than skills change
+	if ProfSignature() == before then return end
+	RecipesOutdated()
 	ns.Changed()
 end
 
@@ -624,7 +692,42 @@ local function SameRecipes(old, skill, list)
 	return count == before
 end
 
-function ns.ScanRecipes()
+-- Reading a recipe is slow in the game, and one profession has hundreds. What a recipe takes and
+-- makes never changes, so that is read once per session. What can change (learned, colour) is kept
+-- until something says it did.
+local schematics, toolsRead, infos = {}, {}, {}
+function ns.TradeSchematic(id)
+	if schematics[id] then return schematics[id] end
+	local ok, sch = pcall(C_TradeSkillUI.GetRecipeSchematic, id, false)
+	if not ok or not sch then return nil end
+	-- no reagents listed: maybe not loaded yet, so ask again next time
+	if sch.reagentSlotSchematics and #sch.reagentSlotSchematics > 0 then schematics[id] = sch end
+	return sch
+end
+function ns.TradeInfo(id)
+	if not infos[id] then infos[id] = C_TradeSkillUI.GetRecipeInfo(id) end
+	return infos[id]
+end
+
+-- tools the recipe asks for ("Requires: Arclight Spanner"), so they're never sold
+local function ReadTools(id, prof)
+	local T = C_TradeSkillUI
+	if toolsRead[id] or not T.GetRecipeRequirements then return end
+	local ok, reqs = pcall(T.GetRecipeRequirements, id)
+	if not ok or type(reqs) ~= "table" then return end
+	toolsRead[id] = true
+	ns.db.toolNames = ns.db.toolNames or {}
+	for _, q in ipairs(reqs) do
+		if q.name and q.name ~= "" and not q.name:find("Anvil") and not q.name:find("Forge") then
+			ns.db.toolNames[q.name] = ns.CanonicalProf(prof) or prof
+		end
+	end
+end
+
+-- cached: use what the background reader (ReadRecipes) just collected. Otherwise (/cc scan) everything
+-- is read again. Returns true / false when the recipes did / didn't change, nil when unreadable.
+function ns.ScanRecipes(cached)
+	if not cached then schematics, toolsRead, infos = {}, {}, {} end
 	local T = C_TradeSkillUI
 	if not T or not T.GetAllRecipeIDs then return end
 	if T.IsTradeSkillReady and not T.IsTradeSkillReady() then return end
@@ -637,12 +740,12 @@ function ns.ScanRecipes()
 	local out = {}
 	local n = 0
 	for _, id in ipairs(T.GetAllRecipeIDs() or {}) do
-		local ri = T.GetRecipeInfo(id)
+		local ri = ns.TradeInfo(id)
 		if ri and ri.name then
 			-- unlearned recipes are kept too (flagged) so spare mats can be held for them
 			local rec = { name = ri.name, diff = ri.relativeDifficulty, ups = ri.numSkillUps, mats = {}, unlearned = not ri.learned or nil }
-			local ok, sch = pcall(T.GetRecipeSchematic, id, false)
-			if ok and sch then
+			local sch = ns.TradeSchematic(id)
+			if sch then
 				rec.out = sch.outputItemID
 				rec.made = ((sch.quantityMin or 1) + (sch.quantityMax or sch.quantityMin or 1)) / 2
 				for _, slot in ipairs(sch.reagentSlotSchematics or {}) do
@@ -656,18 +759,7 @@ function ns.ScanRecipes()
 					end
 				end
 			end
-			-- tools the recipe asks for ("Requires: Arclight Spanner"), so they're never sold
-			if T.GetRecipeRequirements then
-				local okR, reqs = pcall(T.GetRecipeRequirements, id)
-				if okR and type(reqs) == "table" then
-					ns.db.toolNames = ns.db.toolNames or {}
-					for _, q in ipairs(reqs) do
-						if q.name and q.name ~= "" and not q.name:find("Anvil") and not q.name:find("Forge") then
-							ns.db.toolNames[q.name] = ns.CanonicalProf and ns.CanonicalProf(prof) or prof
-						end
-					end
-				end
-			end
+			ReadTools(id, prof)
 			out[id] = rec
 			n = n + 1
 		end
@@ -675,15 +767,96 @@ function ns.ScanRecipes()
 	if n > 0 then
 		local changed = not SameRecipes(me.recipes[prof], skill, out)
 		me.recipes[prof] = { at = skill, when = time(), list = out }
+		-- Nothing new: don't replan or redraw. Doing that anyway can make the game send another
+		-- "recipe list updated", which scanned again, and so on for as long as the window was open.
+		if not changed then return false end
 		ns.Changed()
-		if changed and ns.RouteNeedsChanged then ns.RouteNeedsChanged() end
+		if ns.RouteNeedsChanged then ns.RouteNeedsChanged() end
+		return true
 	elseif me.recipes[prof] and not me.recipes[prof].unavailable then
 		-- A ready window with no readable recipes cannot prove the old snapshot
 		-- still works. Keep its material data as reserve until a successful scan.
 		me.recipes[prof].unavailable = true
 		ns.Changed()
 		if ns.RouteNeedsChanged then ns.RouteNeedsChanged() end
+		return true
 	end
+end
+
+-- Reads the open profession a few milliseconds per frame, then calls done().
+local READ_MS = 4
+local reading
+local function ReadRecipes(done)
+	local T = C_TradeSkillUI
+	local prof = CurrentTradeSkillName()
+	local ids = prof and T.GetAllRecipeIDs and T.GetAllRecipeIDs() or {}
+	local job, fresh, i = {}, {}, 0
+	reading = job
+	local function step()
+		local t0 = Now()
+		while i < #ids do
+			i = i + 1
+			local id = ids[i]
+			fresh[id] = T.GetRecipeInfo(id)
+			ns.TradeSchematic(id)
+			ReadTools(id, prof)
+			if Now() - t0 >= READ_MS then return end
+		end
+	end
+	local function run()
+		if reading ~= job then return end   -- window closed, or a newer read started
+		ns.Timed("reading recipes (per frame)", step)
+		if i < #ids then return C_Timer.After(0, run) end
+		reading, infos = nil, fresh
+		done()
+	end
+	run()
+end
+
+-- "Recipe list updated" says nothing about what changed, and reading recipes can itself cause more of
+-- them. So: one scan at a time, and while scans keep finding nothing new they get rarer (2, 4, 8 ...
+-- 30 seconds). A real change (skill-up, new recipe, other profession) scans right away again.
+local GAP_MIN, GAP_MAX = 2, 30
+local tradeOpen, recipeTimer, readAgain = false, nil, nil
+local gap, lastScan = GAP_MIN, nil
+local QueueRecipes
+local function RunRecipes()
+	recipeTimer = nil
+	ns.WhenCalm("recipes", function()
+		if not tradeOpen then return end
+		ReadRecipes(function()
+			local changed = ns.Timed("recipe scan", ns.ScanRecipes, true)
+			lastScan = GetTime()
+			if changed ~= nil then
+				gap = changed and GAP_MIN or math.min(gap * 2, GAP_MAX)
+				if ns.ScanCooldowns then ns.ScanCooldowns() end
+				if changed and ns.QueueCraftPanel then ns.QueueCraftPanel() end
+			end
+			local again = readAgain
+			readAgain = nil
+			if again then QueueRecipes(again == "now") end
+		end)
+	end)
+end
+QueueRecipes = function(now)
+	if now then gap, lastScan = GAP_MIN, nil end
+	if reading then
+		if now or not readAgain then readAgain = now and "now" or "later" end
+		return
+	end
+	if recipeTimer then
+		if not now then return end
+		recipeTimer:Cancel()
+	end
+	recipeTimer = C_Timer.NewTimer(math.max(0.6, lastScan and lastScan + gap - GetTime() or 0), RunRecipes)
+end
+RecipesOutdated = function()
+	infos = {}
+	if tradeOpen then QueueRecipes(true) end
+end
+local function StopRecipes()
+	tradeOpen, reading, readAgain = false, nil, nil
+	if recipeTimer then recipeTimer:Cancel() recipeTimer = nil end
 end
 
 -- ---------------------------------------------------------------------------
@@ -861,8 +1034,10 @@ function ns.Changed()
 	pending = true
 	C_Timer.After(0.5, function()
 		pending = false
-		if ns.Refresh then ns.Refresh() end
-		if ns.UpdateBankPanel then ns.UpdateBankPanel() end
+		ns.WhenCalm("refresh", function()
+			if ns.Refresh then ns.Timed("main window", ns.Refresh) end
+			if ns.UpdateBankPanel then ns.Timed("bank panel", ns.UpdateBankPanel) end
+		end)
 	end)
 end
 
@@ -870,26 +1045,44 @@ end
 -- Events
 -- ---------------------------------------------------------------------------
 
+local CAST_EVENTS = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_SUCCEEDED = true,
+	UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_FAILED = true }
+
 local bagTimer
 local function QueueBags()
 	if bagTimer then return end
 	bagTimer = C_Timer.NewTimer(1, function()
 		bagTimer = nil
-		ns.ScanBags()
+		ns.Timed("bag scan", ns.ScanBags, true)
 		if bankOpen then ns.ScanBank() end
 	end)
 end
 
-local recipeTimer
-local function QueueRecipes()
-	if recipeTimer then recipeTimer:Cancel() end
-	recipeTimer = C_Timer.NewTimer(0.6, function()
-		recipeTimer = nil
-		ns.ScanRecipes()
-	end)
+local shownProf
+local profTimer
+local function QueueProfessions()
+	if profTimer then return end
+	profTimer = true
+	C_Timer.After(0.5, function() profTimer = nil ns.ScanProfessions() end)
 end
 
-CC:SetScript("OnEvent", function(self, event, arg1)
+-- spellcasts of yours: is it a craft?
+local function OnCast(event, spellID)
+	if event == "UNIT_SPELLCAST_START" then
+		if InCombatLockdown() then return end
+		local trade = UnitCastingInfo and select(6, UnitCastingInfo("player"))
+		if trade or (spellID and schematics[spellID]) then casting, castAt = true, GetTime() end
+	elseif casting then
+		casting, castAt = false, GetTime()
+	end
+end
+
+CC:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
+	if CAST_EVENTS[event] then
+		if arg1 == "player" then OnCast(event, arg3) end
+		return
+	end
+	eventCount[event] = (eventCount[event] or 0) + 1
 	if event == "ADDON_LOADED" then
 		if arg1 == ADDON then
 			Init()
@@ -901,7 +1094,7 @@ CC:SetScript("OnEvent", function(self, event, arg1)
 			ns.ScanBags()
 		end)
 	elseif event == "SKILL_LINES_CHANGED" or event == "TRADE_SKILL_NAME_UPDATE" then
-		C_Timer.After(0.5, ns.ScanProfessions)
+		QueueProfessions()
 	elseif event == "PLAYER_LEVEL_UP" then
 		me.level = arg1
 		me.levelSeen = time()
@@ -918,10 +1111,18 @@ CC:SetScript("OnEvent", function(self, event, arg1)
 		ns.Changed()
 	elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "PLAYERREAGENTBANKSLOTS_CHANGED" then
 		QueueBags()
-	elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+	elseif event == "TRADE_SKILL_SHOW" or event == "NEW_RECIPE_LEARNED" then
+		if event == "TRADE_SKILL_SHOW" then tradeOpen = true end
+		RecipesOutdated()
+	elseif event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+		local prof = CurrentTradeSkillName()
+		if prof ~= shownProf then shownProf = prof RecipesOutdated() else QueueRecipes() end
+	elseif event == "TRADE_SKILL_LIST_UPDATE" then
 		QueueRecipes()
+	elseif event == "TRADE_SKILL_CLOSE" then
+		StopRecipes()
 	elseif event == "CHAT_MSG_SKILL" then
-		C_Timer.After(0.3, ns.ScanProfessions)
+		QueueProfessions()
 	end
 end)
 
@@ -929,10 +1130,12 @@ CC:RegisterEvent("ADDON_LOADED")
 CC:RegisterEvent("PLAYER_LOGIN")
 for _, ev in ipairs({ "SKILL_LINES_CHANGED", "TRADE_SKILL_NAME_UPDATE", "PLAYER_LEVEL_UP", "BAG_UPDATE_DELAYED",
 	"BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "PLAYERREAGENTBANKSLOTS_CHANGED",
-	"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "CHAT_MSG_SKILL",
+	"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_CLOSE",
+	"NEW_RECIPE_LEARNED", "CHAT_MSG_SKILL",
 	"MAIL_CLOSED", "MAIL_SEND_SUCCESS", "AUCTION_HOUSE_CLOSED", "MERCHANT_CLOSED" }) do
 	pcall(CC.RegisterEvent, CC, ev)
 end
+for ev in pairs(CAST_EVENTS) do pcall(CC.RegisterUnitEvent, CC, ev, "player") end
 
 -- ---------------------------------------------------------------------------
 -- Resizable panels: a grip in the bottom-right corner scales the whole panel

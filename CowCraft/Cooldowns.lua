@@ -43,7 +43,7 @@ function ns.ScanCooldowns()
 	if not (T and T.GetAllRecipeIDs and T.GetRecipeCooldown) then return end
 	if T.IsTradeSkillLinked and T.IsTradeSkillLinked() then return end
 	for _, id in ipairs(T.GetAllRecipeIDs() or {}) do
-		local ri = T.GetRecipeInfo(id)
+		local ri = ns.TradeInfo(id)
 		if ri and ri.learned then
 			local cd = T.GetRecipeCooldown(id)
 			if IsTracked(ri.name, cd) then
@@ -205,7 +205,7 @@ ns.CheckCooldowns = Check
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "UNIT_SPELLCAST_SUCCEEDED",
-	"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE" }) do
+	"TRADE_SKILL_SHOW" }) do   -- recipe list updates: Core.lua's recipe scan calls ScanCooldowns
 	pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, event, unit, _, spellID)

@@ -83,6 +83,9 @@ Version 1.0.71 needs `/reload` when updating from 1.0.70: the runtime file set a
 
 `/cc diagnostics` opens a selectable, copyable report for current planning failures. Try `/reload` and repeat the action first. Reports contain addon version and source locations; raw error text, inventories and character names are excluded.
 
+`/cc perf` lists how often CowCraft did its heavy work since login and how long the longest one took.
+
+
 ## Development checks
 
 Run `python -m pip install -r tools/test/requirements.txt`, then `python tools/test/run.py` from the repository root. See [test coverage and live checks](tools/test/README.md). Pull requests run this suite, and the release workflow requires it to pass before building or publishing.

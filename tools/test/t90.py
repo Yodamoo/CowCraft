@@ -58,6 +58,7 @@ local ns=NS;ns.db.settings.hold={[765]=0};ns.db.chars={[ns.charKey]=ns.me};ns.me
 C_Item.GetItemCount=function(id) return id==765 and 20 or 0 end
 C_TradeSkillUI.GetAllRecipeIDs=function() return {3173} end
 C_TradeSkillUI.GetRecipeSchematic=function() return {outputItemID=3385,quantityMin=1,quantityMax=1,reagentSlotSchematics={{reagents={{itemID=765}},quantityRequired=1}}} end
+ns.ScanRecipes() -- a full rescan (/cc scan) drops the recipe data remembered for the session
 local collect=findLocal(ns.RefreshCraftPanel,'Collect');local _,_,skills,gold=collect()
 assert(#gold==1 and gold[1].physical==20 and gold[1].can==0 and gold[1].protection,'held stock not recommended as profit')
 assert(#skills>0 and skills[1].can==20,'manual/skill-up physical crafting remains separate')

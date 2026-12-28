@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.82
+
+- Fix the game freezing about once a second while a profession window is open, crafting or not. Every "recipe list updated" message from the game made CowCraft read every recipe of the profession again (hundreds for Tailoring), work out all its advice again and redraw, even when nothing had changed.
+- What a recipe takes and makes is now read once per session, a few milliseconds per frame. Scans that find nothing new change nothing on screen and get rarer (2 up to 30 seconds). A skill-up, a new recipe or another profession is still picked up right away.
+- While you craft a stack, the crafting panel only recounts what its rows can still make. Order, prices and advice update when you stop, or every 10 seconds during a long run. Reserved "make gold" counts can go down in between, never up.
+- The Guide tab redraws about three times faster (measured outside the game).
+- New `/cc perf`: how often CowCraft did its heavy work since login and how long the longest one took.
+
+Cross-checked: bank, Mail mats, AH post/buy, vendor buttons and tooltips use the same bag and recipe data and rules as before; bag counts are still saved within about a second. The main window and the bank panel also wait until a craft run ends. `/cc scan` still rereads everything. Checked: 33 mocked Lua 5.1 regressions (new t100 covers an idle open window, a 40-craft run, skill-ups, new recipes and closing the window mid-scan), 14 detected mutations, package and version checks. Not in-game testing. /reload is enough from 1.0.81: no files added, TOC load list unchanged.
+
 ## 1.0.81
 
 - Fix first-mail attachment readiness: verify each split/attachment through mail-info/bag events with a bounded retry, instead of immediately treating not-yet-readable item data as a changed attachment. Normalize the documented modern five-return API, with independent item links required for legacy four-return data. Never substitute planned identity/count or force send after timeout.

@@ -511,6 +511,7 @@ local function WhereShort(where)
 	return WhereText(where)
 end
 
+local drawContext   -- who can make what, worked out once per redraw
 local function MatRow(id, want, indent)
 	local have, where = ns.Owned(id)
 	local ok = have >= want
@@ -523,7 +524,8 @@ local function MatRow(id, want, indent)
 		table.insert(tip,("Allocation: %d current, %d selected next, %d future/alternate reserve, %d free here; %d bought in mail."):format(a.now,a.selected,a.reserve,a.free,a.inTransit))
 		local owners={};for name,n in pairs(a.owners) do owners[#owners+1]=name..": "..n end;table.sort(owners);table.insert(tip,table.concat(owners,"; "))
 	end
-	local conversion = not ok and ns.ConversionHint(id, state.char or ns.charKey)
+	if not ok and not drawContext then drawContext = ns.ProductionContext() end
+	local conversion = not ok and ns.ConversionHint(id, state.char or ns.charKey, drawContext)
 	if conversion then table.insert(tip, conversion) end
 	local from = ns.MatSourceText(id, state.char or ns.charKey)
 	if from then table.insert(tip, "Where to get it: " .. from) end
@@ -1277,6 +1279,7 @@ local function Render()
 	if not frame or not frame:IsShown() then return end
 	BuildToolbar()
 	lines = {}
+	drawContext = nil
 	skipping = false
 	local ok, err = pcall(function()
 		if state.tab == "overview" then ViewOverview()
@@ -1650,6 +1653,7 @@ SlashCmdList.COWCRAFT = function(msg)
 	elseif cmd == "sell" or cmd == "ah" then ns.Toggle("sell")
 	elseif cmd == "help" or cmd == "?" then ns.Toggle("help")
 	elseif cmd == "settings" or cmd == "recovery" then ns.ShowSettings()
+	elseif cmd == "perf" then ns.PerfReport()
 	elseif cmd == "farm" or cmd == "sources" then ns.ShowFarm(tonumber(rest:match("item:(%d+)") or rest),state.char or ns.charKey)
 	elseif cmd == "fastscan" then ns.StartPriceScan("mine")
 	elseif cmd == "scan" then

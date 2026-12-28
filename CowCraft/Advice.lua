@@ -115,6 +115,16 @@ local function TSMNum(str, id)
 	local ok, v = pcall(TSM_API.GetCustomPriceValue, str, "i:" .. id)
 	if ok and type(v) == "number" then return v end
 end
+-- listings that vanished between our scans, per day (rough: sold, expired or cancelled); nil under 6h
+function ns.ListingChurn(h)
+	if not h or #h < 2 then return nil end
+	local gone, span = 0, h[#h][1] - h[1][1]
+	for i = 2, #h do
+		local drop = (h[i - 1][2] or 0) - (h[i][2] or 0)
+		if drop > 0 then gone = gone + drop end
+	end
+	if span >= 6 * 3600 then return gone / (span / 86400) end
+end
 function ns.Demand(id)
 	if not id then return nil end
 	local c = demandCache[id]
@@ -144,18 +154,8 @@ function ns.Demand(id)
 	end
 	if not d.perDay and ns.OwnPrice then
 		local _, _, own = TrustedOwn(id)
-		local h = own and own.h
-		if h and #h >= 2 then
-			local gone, span = 0, h[#h][1] - h[1][1]
-			for i = 2, #h do
-				local drop = (h[i - 1][2] or 0) - (h[i][2] or 0)
-				if drop > 0 then gone = gone + drop end
-			end
-			if span >= 6 * 3600 then
-				d.perDay = gone / (span / 86400)
-				d.local_ = true
-			end
-		end
+		d.perDay = own and ns.ListingChurn(own.h)
+		if d.perDay then d.local_ = true end
 		if own and own.q and not d.listed then d.listed = own.n or own.q end
 	end
 	if not d.have then d.have = ns.Owned(id) end
@@ -345,13 +345,19 @@ function ns.KeepDrink(id, key)
 end
 
 ns.AH_CUT = 0.05
-local DEP_EST = { 0.025, 0.10, 0.30 }   -- rough deposit / vendor price for 2h, 8h, 24h until we learn the real one
-function ns.DepositPer(id)
+-- h: "neutral" for the goblin house (15% cut, five times the deposit), otherwise your faction's
+function ns.AHCut(h) return h == "neutral" and 0.15 or ns.AH_CUT end
+-- deposit / vendor price for 2h, 8h, 24h until we learn the item's real one (24h: matches the
+-- deposits recorded in game; 2h and 8h: player-reported)
+local DEP_EST = { 0.05, 0.20, 0.60 }
+function ns.DepositPer(id, h)
 	local dur = (ns.db and ns.db.settings.postDuration) or 3
+	if h == "neutral" then return ns.DepositPer(id) * 5 end
 	local known = ns.db and ns.db.deposit and ns.db.deposit[id]
 	if known and known[dur] then return known[dur] end
 	local A = C_AuctionHouse
-	if A and A.CalculateCommodityDeposit and ns.AHOpen and ns.AHOpen() then
+	-- only learned at your faction's house: the neutral one may quote its own rate
+	if A and A.CalculateCommodityDeposit and ns.AHOpen and ns.AHOpen() and not (ns.AHHouse and ns.AHHouse() == "neutral") then
 		local ok, v = pcall(A.CalculateCommodityDeposit, id, dur, 100)
 		if ok and type(v) == "number" and v > 0 then
 			ns.db.deposit = ns.db.deposit or {}
@@ -364,17 +370,72 @@ function ns.DepositPer(id)
 end
 
 -- chance a posted auction sells: your own rate, else the region's, else a coin flip
-function ns.SellChance(id)
-	local d = ns.Demand(id)
+function ns.SellChance(id, h)
+	local d
+	if h == "neutral" then d = ns.HouseSales(id, h) else d = ns.Demand(id) end
 	local c = d and (d.mine or d.rate)
 	if not c then return 0.5 end
 	return math.min(math.max(c, 0.05), 1)
 end
 
 -- net copper per item from selling at `price` on the AH
-function ns.NetSale(id, price)
+function ns.NetSale(id, price, h)
 	if not price then return nil end
-	return price * (1 - ns.AH_CUT) - ns.DepositPer(id) * (1 - ns.SellChance(id))
+	return price * (1 - ns.AHCut(h)) - ns.DepositPer(id, h) * (1 - ns.SellChance(id, h))
+end
+
+-- How an item sells on one house, from your own mail and that house's scans only:
+-- { sold, expired, mine = share of your auctions that sold (3 or more ended), perDay, listed }
+function ns.HouseSales(id, h)
+	local d = {}
+	local e = ns.SalesStore and ns.SalesStore(h)[id]
+	d.sold, d.expired = e and e.sold or 0, e and e.expired or 0
+	if d.sold + d.expired >= 3 then d.mine = d.sold / (d.sold + d.expired) end
+	local _, _, own = ns.OwnPrice(id, h)
+	d.perDay = own and ns.ListingChurn(own.h)
+	d.listed = own and own.q
+	return d
+end
+
+-- Compare the two houses for one item: what you'd keep per item after each one's cut and deposit
+-- risk. nil unless both have a price. better = "neutral" / "faction" when the gap is worth it.
+function ns.CompareHouses(id)
+	local fp, _, fage = ns.HousePrice(id)
+	local np, _, nage = ns.HousePrice(id, "neutral")
+	if not fp or not np then return nil end
+	local c = { faction = ns.NetSale(id, fp), neutral = ns.NetSale(id, np, "neutral"), fp = fp, np = np, fage = fage, nage = nage }
+	local lo, hi = math.min(c.faction, c.neutral), math.max(c.faction, c.neutral)
+	if hi > 0 and hi - lo >= 10 and hi >= lo * 1.1 then c.better = c.neutral > c.faction and "neutral" or "faction" end
+	return c
+end
+
+-- items you own or can make that would bring more on the neutral house, best first. Prices older
+-- than a week on either side don't count.
+function ns.NeutralFinds()
+	local ids, list, WEEK = {}, {}, 7 * 86400
+	for _, key in ipairs(ns.Chars()) do
+		local c = ns.db.chars[key]
+		for id in pairs(c.bags or {}) do ids[id] = true end
+		for id in pairs(c.bank or {}) do ids[id] = true end
+		for _, r in pairs(c.recipes or {}) do
+			for _, rec in pairs(r.list or {}) do if rec.out and not rec.unlearned then ids[rec.out] = true end end
+		end
+	end
+	for id in pairs(ids) do
+		if type(id) == "number" and ns.HousePrice(id, "neutral") and not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) then
+			local c = ns.CompareHouses(id)
+			if c and c.better == "neutral" and (c.fage or 0) < WEEK and (c.nage or 0) < WEEK then
+				c.id, c.sales = id, ns.HouseSales(id, "neutral")
+				table.insert(list, c)
+			end
+		end
+	end
+	table.sort(list, function(x, y)
+		local dx, dy = x.neutral - x.faction, y.neutral - y.faction
+		if dx ~= dy then return dx > dy end
+		return x.id < y.id
+	end)
+	return list
 end
 
 -- Disposal opportunity is different from the price of buying replacements.

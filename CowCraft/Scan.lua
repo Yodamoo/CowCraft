@@ -22,20 +22,107 @@ local function RealmKey()
 	local toc=GetBuildInfo and select(4,GetBuildInfo()) or "unknown"
 	return ((GetRealmName and GetRealmName()) or "?"):gsub("%s", "").."~"..tostring(toc)
 end
-function ns.PriceScope() return RealmKey().."|"..((UnitFactionGroup and UnitFactionGroup("player")) or "unknown") end
 
-local function Store()
+-- ---------------------------------------------------------------------------
+-- The two auction houses. "faction" = your faction's own house (the cities), "neutral" = the goblin
+-- house both factions use (Booty Bay, Gadgetzan, Everlook). They have separate listings, and the
+-- neutral one keeps 15% of a sale instead of 5% and asks five times the deposit. Everything that
+-- takes no house means "faction": that's the market all of CowCraft's advice is about.
+-- Neutral prices are kept per realm, not per faction: both factions see the same listings.
+-- ---------------------------------------------------------------------------
+
+local NEUTRAL = "neutral"
+-- auctioneers and their house (QuestieDB Forever: name, position and which faction they serve)
+local AH_NPC = {
+	[8661] = NEUTRAL,                                             -- Gadgetzan: Beardo
+	[9857] = NEUTRAL,                                             -- Everlook: Grizzlin
+	[9858] = NEUTRAL, [15677] = NEUTRAL, [15681] = NEUTRAL,       -- Booty Bay: Kresky, Graves, O'reely
+}
+for _, id in ipairs({ 8669, 8670, 8671, 8672, 8673, 8674, 8719, 8720, 8721, 8722, 8723, 8724, 9856, 9859, 15659, 15675,
+	15676, 15678, 15679, 15680, 15682, 15683, 15684, 15686 }) do AH_NPC[id] = "faction" end
+-- Auctioneer Quickcoin (trading camps) serves both factions; which house he opens isn't confirmed.
+-- One player got neutral-house sale mail after using him, so that's the guess when nothing better is known.
+local AH_GUESS = { [258878] = NEUTRAL }
+local NEUTRAL_MAPS = { [1446] = true, [1434] = true, [1452] = true }   -- Tanaris, Stranglethorn Vale, Winterspring
+ns.AH_NPC = AH_NPC
+
+local house, houseNpc, houseSure = "faction", nil, true
+
+local function NpcID()
+	local ok, id = pcall(function()
+		local guid = UnitGUID and (UnitGUID("npc") or UnitGUID("target"))
+		local kind, n = guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+		return kind == "Creature" and tonumber(n) or nil
+	end)
+	return ok and id or nil
+end
+
+-- The deposit gives the house away: 24h costs 60% of the vendor price at a faction house and 300%
+-- at the neutral one. Returns that ratio for something in your bags, or nil.
+local function DepositRatio()
+	local A = C_AuctionHouse
+	if not (A and A.CalculateCommodityDeposit) then return nil end
+	for _, bag in ipairs(ns.BagList()) do
+		for slot = 1, ns.NumSlots(bag) do
+			local id = ns.SlotItem(bag, slot)
+			local vendor = id and ns.IsCommodity(id) and ns.VendorPrice(id)
+			if vendor and vendor >= 5 then
+				local ok, v = pcall(A.CalculateCommodityDeposit, id, 3, 100)
+				if ok and type(v) == "number" and v > 0 then return v / 100 / vendor end
+			end
+		end
+	end
+end
+ns.NEUTRAL_DEPOSIT = 1.2   -- a 24h deposit above this many vendor prices means the neutral house
+
+-- which house did you just open? Your own pick for this auctioneer, the known auctioneers, the
+-- deposit, then the town. Second value: false when it's a guess.
+local function DetectHouse()
+	local npc = NpcID()
+	houseNpc = npc
+	local pick = npc and ns.db.ahNpc and ns.db.ahNpc[npc]
+	if pick then return pick, true end
+	local known = npc and AH_NPC[npc]
+	local ratio = DepositRatio()
+	if known then
+		-- does this client's deposit follow the house? Then a low one is proof for unknown auctioneers too
+		if known == NEUTRAL and ratio then ns.db.ahDepositTells = ratio > ns.NEUTRAL_DEPOSIT end
+		return known, true
+	end
+	if ratio and ratio > ns.NEUTRAL_DEPOSIT then return NEUTRAL, true end
+	if ratio and ns.db.ahDepositTells then return "faction", true end
+	if npc and AH_GUESS[npc] then return AH_GUESS[npc], false end
+	local ok, map = pcall(function() return C_Map.GetBestMapForUnit("player") end)
+	if ok and map and NEUTRAL_MAPS[map] then return NEUTRAL, false end
+	return "faction", npc == nil
+end
+
+-- the house you have open ("faction" when none is), and whether that's certain
+function ns.AHHouse() return house, houseSure end
+function ns.HouseName(h)
+	if h == NEUTRAL then return "Cross-faction AH" end
+	local f = UnitFactionGroup and UnitFactionGroup("player")
+	return (f == "Alliance" or f == "Horde") and (f .. " AH") or "Faction AH"
+end
+
+-- market: "neutral" or nil / "faction"
+function ns.PriceScope(h)
+	if h == NEUTRAL then return RealmKey() .. "|Neutral" end
+	return RealmKey().."|"..((UnitFactionGroup and UnitFactionGroup("player")) or "unknown")
+end
+
+local function Store(h)
 	ns.db.ah = ns.db.ah or {}
-	local k = ns.PriceScope()
+	local k = ns.PriceScope(h)
 	ns.db.ah[k] = ns.db.ah[k] or {}
 	return ns.db.ah[k]
 end
 ns.AHStore = Store
 
 -- market price from our own scans: copper, age in seconds
-function ns.OwnPrice(id)
+function ns.OwnPrice(id, h)
 	if not ns.db or not ns.db.ah then return nil end
-	local p = Store()[id]
+	local p = Store(h)[id]
 	if not p or not p.m then return nil end
 	local observed=p.observedAt
 	if not observed then
@@ -72,6 +159,9 @@ local function AtrScanTime()
 	local done = ns.db and ns.db.atrScan and ns.db.atrScan[RealmKey()]
 	local sv = (Auctionator and Auctionator.SavedState) or AUCTIONATOR_SAVEDVARS
 	local started = sv and math.max(sv.TimeOfLastBrowseScan or 0, sv.TimeOfLastReplicateScan or 0) or 0
+	-- its last scan was of the neutral house: that says nothing about your faction's
+	local neutral = ns.db and ns.db.atrNeutral and ns.db.atrNeutral[RealmKey()]
+	if neutral and started <= neutral and (not done or done < started) then return done end
 	-- a scan that's running now (or was stopped) only counts once it finishes
 	if atr.running or (done and done >= started - 60) then return done end
 	if started > 0 then return math.max(done or 0, started) end
@@ -92,6 +182,10 @@ function ns.AuctionatorPrice(id)
 	local now = time()
 	local today = AtrDay(now)
 	local st = AtrScanTime()
+	-- Auctionator keeps one price list for both houses. After it scanned the neutral one, prices it saw
+	-- that day may be neutral prices: not used until it scans your faction's house again.
+	local neutral = ns.db and ns.db.atrNeutral and ns.db.atrNeutral[RealmKey()]
+	if neutral and today - days == AtrDay(neutral) and not (st and st > neutral) then return nil end
 	if days == 0 and st and AtrDay(st) == today then return p, now - st end
 	-- otherwise: since the start of the day it was seen
 	return p, now - ((today - days) * 86400 + AtrDay0())
@@ -200,7 +294,7 @@ function ns.ScanList(scope)
 		if not (ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id]) then table.insert(list, id) end
 	end
 	-- oldest prices first, so a cancelled scan still refreshed the stalest ones
-	local P = Store()
+	local P = Store(house)
 	table.sort(list, function(x, y)
 		local tx, ty = P[x] and P[x].t or 0, P[y] and P[y].t or 0
 		if tx ~= ty then return tx < ty end
@@ -242,12 +336,12 @@ end
 -- total: all listed (commodities); count: all listed when rows are only the loaded page (gear),
 -- kept for demand tracking but not used to pick the market price
 local function Record(id, rows, total, count)
-	local P = Store()
+	local P = Store(house)
 	local p = {}
 	for k,v in pairs(P[id] or {}) do p[k]=v end
 	local history={};for i,h in ipairs(p.h or {}) do history[i]=h end;p.h=history
 	local now=time()
-	if not p.observedAt then local _,age=ns.OwnPrice(id);if age then p.observedAt=now-age end end
+	if not p.observedAt then local _,age=ns.OwnPrice(id,house);if age then p.observedAt=now-age end end
 	p.searchAt=now
 	if #rows == 0 then
 		p.q, p.min, p.n = 0, nil, 0
@@ -281,8 +375,8 @@ end
 function ns.RecordSnapshotPrice(id,rows,observedAt)
 	if type(id)~="number" or id<=0 or #rows==0 then return end
 	Record(id,rows)
-	Store()[id].scope=ns.PriceScope()
-	if observedAt then local p=Store()[id];p.t,p.observedAt=observedAt,observedAt;p.h[#p.h][1]=observedAt end
+	Store(house)[id].scope=ns.PriceScope(house)
+	if observedAt then local p=Store(house)[id];p.t,p.observedAt=observedAt,observedAt;p.h[#p.h][1]=observedAt end
 end
 
 local Next
@@ -369,7 +463,12 @@ end
 -- minutes after which a stored price is due for a rescan (/cc scanage)
 local function MaxAge() return (ns.db.settings.scanAge or 60) * 60 end
 
-local function PriceFrom(id) return ns.PriceFrom(id) end
+-- where the price of an item on the house you have open came from, and its age
+local function PriceFrom(id)
+	if house ~= NEUTRAL then return ns.PriceFrom(id) end
+	local _, from, age, who = ns.HousePrice(id, house)
+	return from, age, who
+end
 
 -- Split a scan list into items due for a rescan and items with a fresh price: priced (by you, a
 -- guildmate or Auctionator) within the rescan age, or scanned by you with nothing listed. After
@@ -377,9 +476,9 @@ local function PriceFrom(id) return ns.PriceFrom(id) end
 -- didn't see isn't listed.
 local function Due(list)
 	local due, fresh = {}, 0
-	local now, P, max = time(), Store(), MaxAge()
+	local now, P, max = time(), Store(house), MaxAge()
 	local done = ns.db.atrScan and ns.db.atrScan[RealmKey()]
-	local whole = AtrAPI() and not atr.running and done and now - done < max
+	local whole = house ~= NEUTRAL and AtrAPI() and not atr.running and done and now - done < max
 	for _, id in ipairs(list) do
 		local from, age = PriceFrom(id)
 		local p = P[id]
@@ -503,6 +602,21 @@ local function BuildPanel()
 	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	title:SetPoint("TOPLEFT", 10, -8)
 	title:SetText("CowCraft prices")
+	-- the house these prices are for; click when it's wrong
+	panel.house = CreateFrame("Button", nil, panel)
+	panel.house:SetPoint("LEFT", title, "RIGHT", 8, 0)
+	panel.house:SetSize(160, 16)
+	panel.house.text = panel.house:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	panel.house.text:SetPoint("LEFT")
+	panel.house:SetScript("OnClick", function() ns.SetHouse(house == NEUTRAL and "faction" or NEUTRAL) end)
+	panel.house:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(ns.HouseName(house))
+		GameTooltip:AddLine("Scans here are saved as this auction house's prices. " .. (houseSure and "" or "I'm not sure which house this auctioneer opens. ")
+			.. "Click if it's the other one: I'll remember it for this auctioneer.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	panel.house:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	panel.context=panel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 	panel.context:SetPoint("TOPLEFT",10,-26);panel.context:SetWidth(280);panel.context:SetJustifyH("LEFT")
 
@@ -579,6 +693,9 @@ function ns.EnsureAHPanel() if not panel then BuildPanel() end return panel end
 
 UpdatePanel = function()
 	if not panel or not panel:IsShown() then return end
+	if panel.house then
+		panel.house.text:SetText((house == NEUTRAL and HEAD or GOOD) .. ns.HouseName(house) .. "|r" .. (houseSure and "" or (BAD .. " ?|r")))
+	end
 	if panel.context and ns.CompactActionContext then panel.context:SetText(ns.CompactActionContext()) end
 	local bulk,pct,bulkText
 	if ns.BulkScanStatus then bulk,pct,bulkText=ns.BulkScanStatus() end
@@ -632,6 +749,7 @@ UpdatePanel = function()
 		local atrTxt = not AtrAPI() and "Native prices; integrations optional"
 			or st and ("Auctionator scan " .. Age(time() - st))
 			or (BAD .. "no Auctionator scan yet|r")
+		if house == NEUTRAL then atrTxt = "keeps 15%, 5x deposit" end
 		local have, by = Freshness(mine)
 		local txt
 		if #mine == 0 then
@@ -664,6 +782,21 @@ local function NeedsAutoScan()
 	return #due > 0
 end
 
+-- /cc house [faction|neutral]: say which house the auctioneer in front of you opens
+function ns.SetHouse(h)
+	if not ahOpen then return ns.say("open the auction house first.") end
+	if h ~= NEUTRAL and h ~= "faction" then return ns.say("this is the " .. ns.HouseName(house) .. (houseSure and "." or " (a guess).") .. " Wrong? /cc house faction or /cc house neutral.") end
+	if ns.ScanRunning() then return ns.say("wait for the scan to finish (or cancel it) first.") end
+	house, houseSure = h, true
+	if houseNpc then
+		ns.db.ahNpc = ns.db.ahNpc or {}
+		ns.db.ahNpc[houseNpc] = h
+	end
+	ns.say("prices here are saved as " .. ns.HouseName(h) .. " prices.")
+	UpdatePanel()
+	if ns.UpdatePost then ns.UpdatePost() end
+end
+
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED" }) do
 	pcall(ev.RegisterEvent, ev, e)
@@ -671,6 +804,7 @@ end
 local function OnEvent(_, event, arg)
 	if event == "AUCTION_HOUSE_SHOW" then
 		ahOpen = true
+		house, houseSure = DetectHouse()
 		HookAuctionator()
 		if not panel then BuildPanel() end
 		ns.AttachTo(panel, AuctionHouseFrame)
@@ -683,6 +817,7 @@ local function OnEvent(_, event, arg)
 		ahOpen = false
 		if scan then Finish("auction house closed:") end
 		if panel then panel:Hide() end
+		house, houseSure, houseNpc = "faction", true, nil
 	elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
 		OnCommodity(arg)
 	elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
@@ -707,6 +842,16 @@ function atrListener:ReceiveEvent(event, data)
 	elseif kind == "done" then
 		local was = atr.running
 		atr.running, atr.pct = false, 1
+		if house == NEUTRAL then
+			ns.db.atrNeutral = ns.db.atrNeutral or {}
+			ns.db.atrNeutral[RealmKey()] = time()
+			ns.ClearPrices()
+			ns.cache = nil
+			if ns.Changed then ns.Changed() end
+			if was then ns.say("Auctionator scanned the cross-faction AH, but it mixes both houses in one price list. Use CowCraft's scan button here to keep them apart.") end
+			if UpdatePanel then UpdatePanel() end
+			return
+		end
 		ns.db.atrScan = ns.db.atrScan or {}
 		ns.db.atrScan[RealmKey()] = time()
 		ns.ClearPrices()
@@ -751,41 +896,53 @@ ns._AtrEvent = function(event, data) atrListener:ReceiveEvent(event, data) end
 local SPREFIX = "CowCraftAH"
 local SHARE_FRESH = 48 * 3600     -- shared prices older than this are ignored
 local MAX_SEND, MAX_KEEP = 400, 3000
-local sh = { offered = {}, asked = {}, served = {}, incoming = {} }
+-- Neutral prices travel as a market of their own: the faction field says "Neutral" and the data
+-- messages have their own letters, so older versions (which know one market) ignore them. They're
+-- kept for a week, because few people pass by a goblin town every day.
+local NEUTRAL_FRESH, NEUTRAL_SEND = 7 * 86400, 1200
+local KINDS = { faction = { "S", "D", "E" }, neutral = { "T", "N", "F" } }
+local function ShareFresh(h) return h == NEUTRAL and NEUTRAL_FRESH or SHARE_FRESH end
+local function MaxSend(h) return h == NEUTRAL and NEUTRAL_SEND or MAX_SEND end
+-- each split per house
+local sh = { offered = { faction = {}, neutral = {} }, served = { faction = {}, neutral = {} }, incoming = { faction = {}, neutral = {} }, asked = {} }
 
 local function ShareOn() return not (ns.db and ns.db.settings and ns.db.settings.sharePrices == false) end
 local function Faction() return (UnitFactionGroup and UnitFactionGroup("player")) or "?" end
-local function SharedStore()
+local function Market(h) return h == NEUTRAL and "Neutral" or Faction() end
+local function SharedStore(h)
 	ns.db.shared = ns.db.shared or {}
-	local k = RealmKey() .. "-" .. Faction()
+	local k = RealmKey() .. "-" .. Market(h)
 	ns.db.shared[k] = ns.db.shared[k] or {}
 	return ns.db.shared[k]
 end
 ns.SharedStore=SharedStore
 -- who we swapped prices with, kept between sessions so /cc share can show it's working
-local function ShareLog(who)
+local function ShareLog(who, h)
 	ns.db.shareLog = ns.db.shareLog or {}
 	ns.db.shareLog[who] = ns.db.shareLog[who] or {}
-	return ns.db.shareLog[who]
+	local lg = ns.db.shareLog[who]
+	if h == NEUTRAL then lg.neutral = lg.neutral or {} return lg.neutral end
+	return lg
 end
 local function B36(n) n = math.floor(n) local s, d = "", "0123456789abcdefghijklmnopqrstuvwxyz" repeat local r = n % 36 s = d:sub(r + 1, r + 1) .. s n = (n - r) / 36 until n == 0 return s end
 local function N36(s) return s and tonumber(s, 36) end
 
 -- newest own scan, in minutes ago (nil = none)
-local function NewestAge()
+local function NewestAge(h)
 	local newest
-	for id in pairs(Store()) do local m,age=ns.OwnPrice(id);local t=m and time()-age;if t and (not newest or t>newest) then newest=t end end
-	local st = AtrScanTime()
+	for id in pairs(Store(h)) do local m,age=ns.OwnPrice(id,h);local t=m and time()-age;if t and (not newest or t>newest) then newest=t end end
+	local st = h ~= NEUTRAL and AtrScanTime()
 	if st and (not newest or st > newest) then newest = st end
 	return newest and math.floor((time() - newest) / 60)
 end
 
 -- your own newest price for an item: your scan or your Auctionator's, whichever is newer. Never a
 -- price someone shared with you (those aren't passed on). price, seconds ago, qty
-local function MinePrice(id)
-	local m, age, p = ns.OwnPrice(id)
+local function MinePrice(id, h)
+	local m, age, p = ns.OwnPrice(id, h)
 	if m and m <= 0 then m = nil end
-	local ap, aage = ns.AuctionatorPrice(id)
+	local ap, aage
+	if h ~= NEUTRAL then ap, aage = ns.AuctionatorPrice(id) end
 	if ap and (not m or aage < age) then return ap, aage, 0 end
 	if m then return m, age, p and p.q or 0 end
 end
@@ -795,24 +952,32 @@ local function Queue(msg, channel, target)
 	return ns.CommQueue(SPREFIX, msg, channel, target)
 end
 ns.CommOnReset(function(key)
-	if ns.CommName(sh.lastAskPeer) == key then sh.lastAsk, sh.lastAskPeer = nil, nil end
-	for name in pairs(sh.served) do if ns.CommName(name) == key then sh.served[name] = nil end end
-	for name in pairs(sh.offered) do
-		if name:sub(1,7) == "WHISPER" and ns.CommName(name:sub(8)) == key then sh.offered[name] = nil end
+	for h, ask in pairs(sh.asked) do if ns.CommName(ask.peer) == key then sh.asked[h] = nil end end
+	for _, served in pairs(sh.served) do
+		for name in pairs(served) do if ns.CommName(name) == key then served[name] = nil end end
+	end
+	for _, offered in pairs(sh.offered) do
+		for name in pairs(offered) do
+			if name:sub(1,7) == "WHISPER" and ns.CommName(name:sub(8)) == key then offered[name] = nil end
+		end
 	end
 end)
 
 -- tell others how fresh your prices are: "O:<realm>:<faction>:<minutes ago>:<count>"
+local function OfferHouse(h, channel, target)
+	local age = NewestAge(h)
+	if not age or age * 60 > ShareFresh(h) then return end
+	local key, offered = channel .. (target or ""), sh.offered[h]
+	if offered[key] and GetTime() - offered[key] < 600 then return end
+	offered[key] = GetTime()
+	local n = 0
+	for _ in pairs(Store(h)) do n = n + 1 end
+	Queue(("O:%s:%s:%d:%d"):format(RealmKey(), Market(h), age, n), channel, target)
+end
 local function Offer(channel, target)
 	if not ShareOn() then return end
-	local age = NewestAge()
-	if not age or age * 60 > SHARE_FRESH then return end
-	local key = channel .. (target or "")
-	if sh.offered[key] and GetTime() - sh.offered[key] < 600 then return end
-	sh.offered[key] = GetTime()
-	local n = 0
-	for _ in pairs(Store()) do n = n + 1 end
-	Queue(("O:%s:%s:%d:%d"):format(RealmKey(), Faction(), age, n), channel, target)
+	OfferHouse("faction", channel, target)
+	OfferHouse(NEUTRAL, channel, target)
 end
 ns.OfferPrices = Offer
 
@@ -823,49 +988,58 @@ end
 
 -- send prices newer than <since> minutes ago (the asker's newest), newest first:
 -- "S:<count>", then "D:" + "id,price,qty,minutes ago;" entries, then "E"
-local function Serve(sender, sinceMin)
-	if sh.served[sender] and GetTime() - sh.served[sender] < 600 then return end
-	sh.served[sender] = GetTime()
+local function Serve(sender, sinceMin, h)
+	local served, kinds = sh.served[h], KINDS[h]
+	if served[sender] and GetTime() - served[sender] < 600 then return end
+	served[sender] = GetTime()
 	local list, ids = {}, {}
-	for id in pairs(Store()) do ids[id] = true end
-	-- Auctionator's prices for everything any of your characters' professions use
-	if AtrAPI() then
-		local ok, all = pcall(ns.ScanList, "all")
-		for _, id in ipairs(ok and all or {}) do ids[id] = true end
+	for id in pairs(Store(h)) do ids[id] = true end
+	-- what your characters' professions use goes first when there's more than fits (and Auctionator's
+	-- prices for it are included)
+	local used = {}
+	local ok, all = pcall(ns.ScanList, "all")
+	for _, id in ipairs(ok and all or {}) do
+		used[id] = true
+		if h ~= NEUTRAL and AtrAPI() then ids[id] = true end
 	end
 	for id in pairs(ids) do
-		local m, age, q = MinePrice(id)
-		if m and age < SHARE_FRESH and (not sinceMin or age < sinceMin * 60) then
+		local m, age, q = MinePrice(id, h)
+		if m and age < ShareFresh(h) and (not sinceMin or age < sinceMin * 60) then
 			table.insert(list, { id = id, m = m, q = q or 0, age = math.floor(age / 60) })
 		end
 	end
-	table.sort(list, function(x, y) return x.age < y.age end)
-	while #list > MAX_SEND do table.remove(list) end
+	table.sort(list, function(x, y)
+		if x.age ~= y.age then return x.age < y.age end
+		if used[x.id] ~= used[y.id] then return used[x.id] or false end
+		return x.id < y.id
+	end)
+	while #list > MaxSend(h) do table.remove(list) end
 	if #list == 0 then return end
-	local lg = ShareLog(Ambiguate and Ambiguate(sender, "none") or sender)
+	local lg = ShareLog(Ambiguate and Ambiguate(sender, "none") or sender, h)
 	lg.sentT, lg.sentN = time(), #list
-	Queue("S:" .. #list, "WHISPER", sender)
-	local buf = "D:"
+	Queue(kinds[1] .. ":" .. #list, "WHISPER", sender)
+	local head = kinds[2] .. ":"
+	local buf = head
 	for _, e in ipairs(list) do
 		local part = B36(e.id) .. "," .. B36(e.m) .. "," .. B36(math.min(e.q, 99999)) .. "," .. B36(e.age) .. ";"
-		if #buf + #part > 245 then Queue(buf, "WHISPER", sender) buf = "D:" end
+		if #buf + #part > 245 then Queue(buf, "WHISPER", sender) buf = head end
 		buf = buf .. part
 	end
 	if #buf > 2 then Queue(buf, "WHISPER", sender) end
-	Queue("E", "WHISPER", sender)
+	Queue(kinds[3], "WHISPER", sender)
 end
 
 -- a received price is kept only if it's believable: positive, not from the future, and within
 -- 5x of your own price for it (when you have one)
-local function Accept(from, id, m, q, ageMin)
-	if not (id and m and ageMin) or m <= 0 or m >= math.huge or m ~= m or ageMin < 0 or ageMin * 60 > SHARE_FRESH then return false end
-	local own = Store()[id]
+local function Accept(from, id, m, q, ageMin, h)
+	if not (id and m and ageMin) or m <= 0 or m >= math.huge or m ~= m or ageMin < 0 or ageMin * 60 > ShareFresh(h) then return false end
+	local own = Store(h)[id]
 	if own and own.m and own.m > 0 and (m > own.m * 5 or m < own.m / 5) then return false end
-	local S = SharedStore()
+	local S = SharedStore(h)
 	local t = time() - ageMin * 60
 	local cur = S[id]
 	if cur and cur.t and cur.t >= t then return false end
-	local _,ownAge=ns.OwnPrice(id)
+	local _,ownAge=ns.OwnPrice(id,h)
 	if ownAge and time()-ownAge>=t then return false end
 	if not cur then
 		local n = 0
@@ -882,62 +1056,81 @@ local function OnShare(text, channel, sender)
 	if who == UnitName("player") then return end
 	local kind, rest = text:match("^(%u):?(.*)$")
 	if kind == "O" then
-		local realm, faction, age = rest:match("^([^:]+):([^:]+):(%d+)")
+		local realm, market, age = rest:match("^([^:]+):([^:]+):(%d+)")
 		age = tonumber(age)
-		if realm ~= RealmKey() or faction ~= Faction() or not age then return end
+		if realm ~= RealmKey() or not age then return end
+		local h = market == "Neutral" and NEUTRAL or market == Faction() and "faction"
+		if not h then return end
 		ns.CommPeerSeen(sender)
-		local lg = ShareLog(who)
+		local lg = ShareLog(who, h)
 		lg.offerT, lg.offerAge, lg.offerN = time(), age, tonumber(rest:match("^[^:]+:[^:]+:%d+:(%d+)"))
-		local mine = NewestAge()
-		-- ask only when theirs is at least 30 minutes newer than yours, once per 10 minutes overall
+		local mine = NewestAge(h)
+		-- ask only when theirs is at least 30 minutes newer than yours, once per 10 minutes per house
 		if mine and mine - age < 30 then return end
-		if sh.lastAsk and GetTime() - sh.lastAsk < 600 then return end
-		sh.lastAsk = GetTime()
-		sh.lastAskPeer = sender
-		sh.incoming[who] = { got = 0, kept = 0, scope=ns.PriceScope() }
-		Queue("R:" .. RealmKey()..":"..Faction()..":"..(mine or 0), "WHISPER", sender)
+		local ask = sh.asked[h]
+		if ask and GetTime() - ask.at < 600 then return end
+		sh.asked[h] = { at = GetTime(), peer = sender }
+		sh.incoming[h][who] = { got = 0, kept = 0, scope=ns.PriceScope(h) }
+		Queue("R:" .. RealmKey()..":"..market..":"..(mine or 0), "WHISPER", sender)
 	elseif kind == "R" then
-		local realm,faction,sinceText=rest:match("^([^:]+):([^:]+):(%d+)$")
-		if realm~=RealmKey() or faction~=Faction() then return end
+		local realm,market,sinceText=rest:match("^([^:]+):([^:]+):(%d+)$")
+		local h = market == "Neutral" and NEUTRAL or market == Faction() and "faction"
+		if realm~=RealmKey() or not h then return end
 		ns.CommPeerSeen(sender)
 		local since = tonumber(sinceText)
-		Serve(sender, since and since > 0 and since or nil)
-	elseif kind == "S" then
-		if sh.incoming[who] then sh.incoming[who].expect = math.min(tonumber(rest) or 0, MAX_SEND) end
-	elseif kind == "D" then
-		local inc = sh.incoming[who]
-		if not inc or inc.scope~=ns.PriceScope() then sh.incoming[who]=nil;return end   -- only the scope we requested
-		for a, b, c, d in rest:gmatch("(%w+),(%w+),(%w+),(%w+);") do
-			inc.got = inc.got + 1
-			if inc.got > MAX_SEND then break end
-			if Accept(who, N36(a), N36(b), N36(c), N36(d)) then inc.kept = inc.kept + 1 end
-		end
-	elseif kind == "E" then
-		local inc = sh.incoming[who]
-		sh.incoming[who] = nil
-		if inc then
-			local lg = ShareLog(who)
-			lg.gotT, lg.got, lg.kept = time(), inc.got, inc.kept
-		end
-		if inc and inc.kept > 0 then
-			ns.ClearPrices() ns.cache = nil
-			if ns.Changed then ns.Changed() end
-			ns.say(("got %d newer price%s from %s's scan."):format(inc.kept, inc.kept == 1 and "" or "s", who))
+		Serve(sender, since and since > 0 and since or nil, h)
+	else
+		for h, kinds in pairs(KINDS) do
+			local incoming = sh.incoming[h]
+			local inc = incoming[who]
+			if inc and inc.scope ~= ns.PriceScope(h) then incoming[who] = nil inc = nil end   -- only the scope we requested
+			if inc and kind == kinds[1] then
+				inc.expect = math.min(tonumber(rest) or 0, MaxSend(h))
+			elseif inc and kind == kinds[2] then
+				for a, b, c, d in rest:gmatch("(%w+),(%w+),(%w+),(%w+);") do
+					inc.got = inc.got + 1
+					if inc.got > MaxSend(h) then break end
+					if Accept(who, N36(a), N36(b), N36(c), N36(d), h) then inc.kept = inc.kept + 1 end
+				end
+			elseif inc and kind == kinds[3] then
+				incoming[who] = nil
+				local lg = ShareLog(who, h)
+				lg.gotT, lg.got, lg.kept = time(), inc.got, inc.kept
+				if inc.kept > 0 then
+					ns.ClearPrices() ns.cache = nil
+					if ns.Changed then ns.Changed() end
+					ns.say(("got %d newer price%s from %s's scan%s."):format(inc.kept, inc.kept == 1 and "" or "s", who, h == NEUTRAL and " of the cross-faction AH" or ""))
+				end
+			end
 		end
 	end
 end
 
 -- a shared price for an item, when it's recent and newer than your own: price, from, seconds ago
-function ns.SharedPrice(id)
+function ns.SharedPrice(id, h)
 	if not ShareOn() or not ns.db or not ns.db.shared then return nil end
-	local p = SharedStore()[id]
+	local p = SharedStore(h)[id]
 	if not p or not p.m then return nil end
 	local age = time() - (p.t or 0)
-	if age >= SHARE_FRESH then return nil end
-	local own = Store()[id]
-	local _,ownAge=ns.OwnPrice(id)
+	if age >= ShareFresh(h) then return nil end
+	local _,ownAge=ns.OwnPrice(id,h)
 	if ownAge and time()-ownAge>=p.t then return nil end
 	return p.m, p.from, age
+end
+
+-- the price of an item on one of the two houses: copper, source ("own", "shared", ...), seconds ago,
+-- who shared it. The neutral house has no fallback: only your own scans and shared ones, at any age,
+-- because Auctionator and TSM don't keep the two apart.
+function ns.HousePrice(id, h)
+	if h ~= NEUTRAL then
+		local v = ns.Price(id)
+		if v then return v, ns.PriceFrom(id) end
+		return nil
+	end
+	local sp, who, sage = ns.SharedPrice(id, h)
+	if sp then return sp, "shared", sage, who end   -- only returned when newer than your own
+	local own, age = ns.OwnPrice(id, h)
+	if own and own > 0 then return own, "own", age end
 end
 
 function ns.AgeText(sec)
@@ -956,10 +1149,10 @@ function ns.ShareCommand(arg)
 	elseif arg ~= "" then
 		if not ShareOn() then return ns.say("price sharing is off (/cc share on).") end
 		local age = NewestAge()
-		if not age then return ns.say("scan the auction house first, then share.") end
-		sh.offered["WHISPER" .. arg] = nil
+		if not age and not NewestAge(NEUTRAL) then return ns.say("scan the auction house first, then share.") end
+		sh.offered.faction["WHISPER" .. arg], sh.offered.neutral["WHISPER" .. arg] = nil, nil
 		Offer("WHISPER", arg)
-		ns.say("offered your prices to " .. arg .. " (they need CowCraft, same realm and faction).")
+		ns.say("offered your prices to " .. arg .. " (they need CowCraft and the same realm; faction AH prices only go to your own faction).")
 	else
 		local n, newest = 0, nil
 		local per = {}   -- from -> { n, used, newest }
@@ -975,6 +1168,12 @@ function ns.ShareCommand(arg)
 		ns.say("price sharing is " .. (ShareOn() and "on" or "off") .. ". " .. n .. " shared prices kept"
 			.. (newest and (", newest from " .. newest.from .. " " .. ns.AgeText(time() - newest.t)) or "")
 			.. ". Your own newest scan: " .. (NewestAge() and (NewestAge() .. " min ago") or "none") .. ".")
+		local nn = 0
+		for id in pairs(ns.db.shared and SharedStore(NEUTRAL) or {}) do
+			if ns.SharedPrice(id, NEUTRAL) then nn = nn + 1 end
+		end
+		local nold = NewestAge(NEUTRAL)
+		ns.say("cross-faction AH: " .. nn .. " shared prices in use. Your own newest scan there: " .. (nold and ns.AgeText(nold * 60) or "none") .. ".")
 		-- per person: what we hold from them, and the last swap each way
 		local names = {}
 		for who in pairs(per) do names[who] = true end
@@ -990,6 +1189,10 @@ function ns.ShareCommand(arg)
 			if lg.offerT then table.insert(bits, "last offer " .. ns.AgeText(now - lg.offerT) .. (lg.offerN and (" (" .. lg.offerN .. " prices, scanned " .. (lg.offerAge or "?") .. " min before)") or "")) end
 			if lg.gotT then table.insert(bits, "last received " .. ns.AgeText(now - lg.gotT) .. ": " .. (lg.got or 0) .. " sent, " .. (lg.kept or 0) .. " newer kept") end
 			if lg.sentT then table.insert(bits, "you sent them " .. (lg.sentN or 0) .. " " .. ns.AgeText(now - lg.sentT)) end
+			local ng = lg.neutral
+			if ng and ng.gotT then table.insert(bits, "cross-faction prices received " .. ns.AgeText(now - ng.gotT) .. ": " .. (ng.kept or 0) .. " newer kept") end
+			if ng and ng.sentT then table.insert(bits, "you sent them " .. (ng.sentN or 0) .. " cross-faction prices " .. ns.AgeText(now - ng.sentT)) end
+			if #bits == 0 then table.insert(bits, "cross-faction scan offered") end
 			ns.say("  " .. who .. ": " .. table.concat(bits, "; ") .. ".")
 		end
 		if #sorted == 0 then ns.say("  no price swaps yet. They happen when a guild or group member with CowCraft has a scan at least 30 minutes newer than yours.") end

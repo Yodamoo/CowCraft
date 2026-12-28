@@ -903,6 +903,19 @@ local function ViewSell()
 		end
 	end
 	skipping = false
+	local finds = ns.NeutralFinds()
+	if #finds > 0 and Section("neutral", "May pay more on the cross-faction AH", #finds, true, "Things you own or can make, by what you'd keep after that house's 15% cut and five times higher deposit. These are asking prices: check how it sells before moving a lot.") then
+		for i = 1, math.min(#finds, 25) do
+			local f = finds[i]
+			local d = f.sales
+			local sold = (d.sold + d.expired) > 0 and ("  you sold %d, %d expired there"):format(d.sold, d.expired) or ""
+			Row({ icon = ItemIcon(f.id), item = f.id, tag = "sell", text = ns.ItemLink(f.id),
+				sub = ("keep ~%s there, ~%s on your AH%s"):format(ns.Money(math.floor(f.neutral)), ns.Money(math.max(0, math.floor(f.faction))), DIM .. sold .. "|r"),
+				tip = { ("Cross-faction AH: listed at %s, scanned %s. %s: listed at %s."):format(ns.Money(f.np), ns.AgeText(f.nage or 0), ns.HouseName(), ns.Money(f.fp)),
+					"Sell advice, Mail mats and the bank still go by your own faction's auction house." } })
+		end
+	end
+	skipping = false
 	if #B.hold > 0 and Section("hold", "Hold for a recipe", #B.hold, false, "Worth more once one of your characters learns a recipe that uses it.") then
 		for _, s in ipairs(B.hold) do
 			local u = s.future.use
@@ -994,7 +1007,8 @@ local function ViewHelp()
 		L("Conversions use learned recipes scanned on the character that can craft them. Open that profession and /cc scan; train missing conversions. Unverified conversion materials stay reserved, without ready withdrawals or make-it-yourself shopping. Bank movements still take whole stacks.")
 		L("Material donations cover both available routes (overlapping quantities use the larger requirement). Alternative-route materials stay protected as reserve stock; guide shopping and current-step withdrawals follow the selected route.")
 		L("/cc selling  optional selling / bank character setup. Also on Sell / AH and mailbox Recipients. Choose an own known character, enable auction and/or vendor surplus independently. Off by default; Mail mats previews every selling mail. Clear disables both.")
-		L("/cc share  guildmates with CowCraft share their latest AH scans (on by default).  /cc share off  stop.  /cc share Name  send yours to a friend.")
+		L("/cc share  guildmates with CowCraft share their latest AH scans (on by default).  /cc share off  stop.  /cc share Name  send yours to a friend. The cross-faction AH (Booty Bay, Gadgetzan, Everlook) is shared separately.")
+		L("/cc house  which auction house you have open.  /cc house faction|neutral  correct it for this auctioneer.")
 		L("/cc transmute  transmute cooldown alarm.  /cc scan  rescan.  /cc tooltip  item tooltip lines on/off.")
 	end
 end
@@ -1565,13 +1579,45 @@ function CowCraft_OnCompartmentClick() ns.Toggle() end
 -- Tooltip
 -- ---------------------------------------------------------------------------
 
+-- "Alliance AH 1s 20c  (your scan, 2h ago)" for each of the two auction houses, and how the item sells there
+local function PriceLine(tt, id, h)
+	local price, from, age, who = ns.HousePrice(id, h)
+	if not price then
+		tt:AddLine("  " .. ns.HouseName(h) .. "  |cffa0a0a0no price yet|r", 1, 1, 1)
+		return
+	end
+	local src = from == "shared" and ((who or "?") .. "'s scan") or from == "auctionator" and "Auctionator" or from == "own" and "your scan" or from == "tsm" and "TSM" or ""
+	tt:AddLine("  " .. ns.HouseName(h) .. "  " .. ns.Money(price) .. "  |cffa0a0a0" .. src .. (age and (", " .. ns.AgeText(age)) or "") .. "|r", 1, 1, 1)
+	local d, bits = ns.HouseSales(id, h), {}
+	if d.sold + d.expired > 0 then table.insert(bits, ("you sold %d, %d expired"):format(d.sold, d.expired)) end
+	if d.perDay and d.perDay >= 0.1 then table.insert(bits, ("~%s/day gone from the listings"):format(d.perDay >= 10 and math.floor(d.perDay + 0.5) or math.floor(d.perDay * 10 + 0.5) / 10)) end
+	if #bits > 0 then tt:AddLine("    |cffa0a0a0" .. table.concat(bits, ", ") .. "|r", 1, 1, 1) end
+end
+local function AddPrices(tt, id)
+	if not ns.HousePrice(id) and not ns.HousePrice(id, "neutral") then return end
+	PriceLine(tt, id)
+	PriceLine(tt, id, "neutral")
+	local c = ns.CompareHouses(id)
+	if c and c.better == "neutral" then
+		tt:AddLine(("  Cross-faction may pay more: keep ~%s instead of ~%s"):format(ns.Money(math.floor(c.neutral)), ns.Money(math.max(0, math.floor(c.faction)))), 0.25, 1, 0.25, true)
+	end
+end
+
 local function AddTooltip(tt, id)
 	if not id or not ns.db or not ns.db.settings.tooltip then return end
 	local ok, a = pcall(ns.Analyze)
 	if not ok then return end
 	local have, where = ns.Owned(id)
 	local need = a.need[id]
-	if have == 0 and not need then return end
+	if have == 0 and not need then
+		-- nothing to do with it, but its prices are still worth seeing
+		if ns.HousePrice(id) or ns.HousePrice(id, "neutral") then
+			tt:AddLine(" ")
+			tt:AddLine("|cff66ccffCowCraft:|r", 1, 1, 1)
+			AddPrices(tt, id)
+		end
+		return
+	end
 	tt:AddLine(" ")
 	if have > 0 then tt:AddLine("|cff66ccffCowCraft:|r you have " .. have .. "  |cffa0a0a0" .. WhereText(where) .. "|r", 1, 1, 1, true) end
 	local de = ns.DisenchantVerdict and ns.DisenchantVerdict(id)
@@ -1581,12 +1627,7 @@ local function AddTooltip(tt, id)
 			if heldID==id then tt:AddLine("  Unticked gear copies stay protected; review them at the mailbox.",1,.82,0,true) break end
 		end
 	end
-	local price = ns.Price(id)
-	if price then
-		local from, age, who = ns.PriceFrom(id)
-		local src = from == "shared" and ("from " .. who .. "'s scan") or from == "auctionator" and "Auctionator" or from == "own" and "your scan" or from == "tsm" and "TSM" or ""
-		tt:AddLine("  Price " .. ns.Money(price) .. "  |cffa0a0a0" .. src .. (age and (", " .. ns.AgeText(age)) or "") .. "|r", 1, 1, 1)
-	end
+	AddPrices(tt, id)
 	if need then
 		local per = {}
 		for _, u in ipairs(need.uses) do
@@ -1614,6 +1655,8 @@ local function AddTooltip(tt, id)
 		end
 	end
 end
+
+ns._Tooltip = AddTooltip   -- for the test harness
 
 local hooked = false
 local function HookTooltips()
@@ -1823,6 +1866,8 @@ SlashCmdList.COWCRAFT = function(msg)
 		if ns.DockReport then ns.DockReport() end
 	elseif cmd == "share" then
 		if ns.ShareCommand then ns.ShareCommand(rest) end
+	elseif cmd == "house" then
+		ns.SetHouse(rest:lower())
 	elseif cmd == "versioncheck" then
 		if ns.ToggleVersionCheck then ns.ToggleVersionCheck() end
 	elseif cmd == "scanage" then

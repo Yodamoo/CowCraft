@@ -22,19 +22,23 @@ local function S() return ns.db.settings end
 
 -- ---------------------------------------------------------------------------
 -- Sales memory, per realm: db.sales[realm][id] = { posted, sold, expired, value, ev = {{t, kind, qty, unit}} }
+-- The neutral house has its own: db.sales[realm.."|neutral"].
 -- ---------------------------------------------------------------------------
 
-local function Sales()
+local function House() return ns.AHHouse and ns.AHHouse() or "faction" end
+
+local function Sales(h)
 	ns.db.sales = ns.db.sales or {}
 	local k = ((GetRealmName and GetRealmName()) or "?"):gsub("%s", "")
+	if h == "neutral" then k = k .. "|neutral" end
 	ns.db.sales[k] = ns.db.sales[k] or {}
 	return ns.db.sales[k]
 end
 ns.SalesStore = Sales
 
-local function Note(id, kind, qty, unit)
+local function Note(id, kind, qty, unit, h)
 	if not id then return end
-	local s = Sales()
+	local s = Sales(h)
 	local e = s[id] or { posted = 0, sold = 0, expired = 0, value = 0, ev = {} }
 	s[id] = e
 	e[kind] = (e[kind] or 0) + (qty or 1)
@@ -158,12 +162,15 @@ local Update
 
 -- floor: a share of the usual price, and never so low that after the AH cut and the deposit you'd
 -- get less than a vendor pays
+-- On the neutral house the usual price is still your faction's when there is one (don't sell there
+-- for less than at home), with that house's own cut and deposit.
 local function Floor(id)
-	local usual = ns.Price(id)
+	local h = House()
+	local usual = ns.Price(id) or ns.HousePrice(id, h)
 	local vendor = ns.VendorPrice and ns.VendorPrice(id) or 0
-	local dep = ns.DepositPer and ns.DepositPer(id) or 0
-	local chance = ns.SellChance and ns.SellChance(id) or 0.5
-	local vendorFloor = math.ceil(((vendor or 0) + dep * (1 - chance)) / (1 - (ns.AH_CUT or 0.05)))
+	local dep = ns.DepositPer and ns.DepositPer(id, h) or 0
+	local chance = ns.SellChance and ns.SellChance(id, h) or 0.5
+	local vendorFloor = math.ceil(((vendor or 0) + dep * (1 - chance)) / (1 - ns.AHCut(h)))
 	local f = math.max(vendorFloor, usual and math.floor(usual * (S().floorPct or 70) / 100) or 0)
 	return f > 0 and f or nil, usual
 end
@@ -214,6 +221,7 @@ local function Price()
 	if p.low then
 		p.price = math.max(1, p.low - 1)
 	elseif usual then
+		if House() == "neutral" then usual = math.max(usual, ns.HousePrice(it.id, "neutral") or 0) end
 		p.price = math.floor(usual * 1.25)    -- nobody else selling: a bit over the usual price
 	else
 		p.price = nil
@@ -309,7 +317,7 @@ end
 local function OnCreated()
 	if not p or p.state ~= "posting" then return end
 	local it = Cur()
-	Note(it.id, "posted", p.postQty, p.price)
+	Note(it.id, "posted", p.postQty, p.price, House())
 	p.posted = p.posted + 1
 	p.value = p.value + p.price * p.postQty
 	it.qty = it.qty - p.postQty
@@ -411,12 +419,28 @@ local function IdForName(name)
 		for id in pairs(c.bags or {}) do if try(id) then return id end end
 		for id in pairs(c.bank or {}) do if try(id) then return id end end
 	end
-	for id in pairs(Sales()) do if try(id) then return id end end
-	for id in pairs(ns.AHStore and ns.AHStore() or {}) do if try(id) then return id end end
+	for _, h in ipairs({ "faction", "neutral" }) do
+		for id in pairs(Sales(h)) do if try(id) then return id end end
+		for id in pairs(ns.AHStore and ns.AHStore(h) or {}) do if try(id) then return id end end
+	end
 	local _, l = ns.GetItemInfo(name)
 	local id = l and tonumber(l:match("item:(%d+)"))
 	if id then nameToId[name] = id end
 	return id
+end
+
+-- Which house an auction mail is from. A sale's invoice shows the cut: 15% at the neutral house, 5%
+-- at the others. An expired auction has no invoice, so it goes by who sent it: "Blackwater" in
+-- English clients, or a sender already seen on a neutral sale. Otherwise your faction's house.
+local function MailHouse(sender, sold, cut)
+	ns.db.ahSender = ns.db.ahSender or {}
+	if sold and sold >= 100 and type(cut) == "number" and cut > 0 then
+		local h = cut / sold > 0.10 and "neutral" or "faction"
+		if sender then ns.db.ahSender[sender] = h end
+		return h
+	end
+	if sender and ns.db.ahSender[sender] then return ns.db.ahSender[sender] end
+	return sender and sender:find("Blackwater", 1, true) and "neutral" or "faction"
 end
 
 local function ReadMail()
@@ -434,13 +458,14 @@ local function ReadMail()
 		local _, _, sender, subject, money, _, daysLeft = GetInboxHeaderInfo(i)
 		if subject and daysLeft then
 			local exp = now + math.floor(daysLeft * 86400)
-				local invoiceType, itemName, _, bid, buyout, _, _, _, _, _, count = GetInboxInvoiceInfo(i)
-				local id,n,kind,unit
+				local invoiceType, itemName, _, bid, buyout, _, cut, _, _, _, count = GetInboxInvoiceInfo(i)
+				local id,n,kind,unit,house
 				if invoiceType == "seller" then
 					id = IdForName(itemName)
 					n = count or 1
 					local total = (buyout and buyout > 0) and buyout or (bid or 0)
 					kind,unit="sold",math.floor(total/math.max(n,1))
+					house=MailHouse(sender,(bid and bid>0) and bid or total,cut)
 				elseif expiredPrefix and subject:find("^" .. expiredPrefix) then
 					if GetInboxItem then
 						local _, iid, _, cnt = GetInboxItem(i, 1)
@@ -448,13 +473,15 @@ local function ReadMail()
 					end
 					id = id or IdForName(subject:gsub("^" .. expiredPrefix, ""))
 					kind,n="expired",n or 1
+					house=MailHouse(sender)
 				end
 				if id and kind then
 					local key=table.concat({ns.charKey,kind,id,n,unit or 0,subject,money or 0},"|")
+					if house=="neutral" then key=key.."|neutral" end
 					groups[key]=groups[key] or {}
 					local group
 					for _,g in ipairs(groups[key]) do if math.abs(g.expires-exp)<=180 then group=g break end end
-					if not group then group={expires=exp,count=0,id=id,n=n,kind=kind,unit=unit,subject=subject,money=money or 0};groups[key][#groups[key]+1]=group end
+					if not group then group={expires=exp,count=0,id=id,n=n,kind=kind,unit=unit,subject=subject,money=money or 0,house=house};groups[key][#groups[key]+1]=group end
 					group.count=group.count+1
 				end
 		end
@@ -469,9 +496,13 @@ local function ReadMail()
 				for hour=math.floor(g.expires/3600)-1,math.floor(g.expires/3600)+1 do
 					if (ns.db.mailSeen or {})[ns.charKey.."|"..g.subject.."|"..g.money.."|"..hour] then legacy=1 end
 				end
-				old={expires=g.expires,count=legacy};seen[key][#seen[key]+1]=old
+				-- counted by a version that kept one house: don't count that mail again
+				if g.house=="neutral" then for _,r in ipairs(seen[key:gsub("|neutral$","")] or {}) do
+					if not r.split and math.abs(r.expires-g.expires)<=180 then legacy=math.max(legacy,r.count) end
+				end end
+				old={expires=g.expires,count=legacy,split=true};seen[key][#seen[key]+1]=old
 			end
-			for i=old.count+1,g.count do Note(g.id,g.kind,g.n,g.unit) end
+			for i=old.count+1,g.count do Note(g.id,g.kind,g.n,g.unit,g.house) end
 			old.count=math.max(old.count,g.count)
 		end
 	end
@@ -569,9 +600,9 @@ Update = function()
 		txt, label, enabled = DIM .. "checking the competition...|r", "Looking...", false
 	elseif s == "ready" then
 		txt = p.low and ("Cheapest other seller: " .. ns.Money(p.low) .. ". You undercut by 1c.") or (DIM .. "Nobody else is selling it: a bit over the usual price.|r")
-		local dep = ns.DepositPer and ns.DepositPer(it.id)
+		local dep = ns.DepositPer and ns.DepositPer(it.id, House())
 		if dep and p.price then
-			txt = txt .. "\n" .. DIM .. ("Deposit ~%s, you'd get ~%s after the 5%% cut."):format(ns.Money(math.floor(dep * it.qty + 0.5)), ns.Money(math.floor(p.price * it.qty * 0.95))) .. "|r"
+			txt = txt .. "\n" .. DIM .. ("Deposit ~%s, you'd get ~%s after the %d%% cut."):format(ns.Money(math.floor(dep * it.qty + 0.5)), ns.Money(math.floor(p.price * it.qty * (1 - ns.AHCut(House())))), ns.AHCut(House()) * 100) .. "|r"
 		end
 		label = ("Post %d at %s"):format(it.qty, each)
 	elseif s == "low" then

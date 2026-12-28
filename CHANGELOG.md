@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.85
+
+- Item tooltips now show two auction prices: your faction's auction house and the cross-faction one (Booty Bay, Gadgetzan, Everlook), each with whose scan it is and how old. This works for every item with a known price, not only things you own or need. When the cross-faction house would leave you clearly more after its costs, the tooltip says so.
+- Scans are saved per auction house. The CowCraft panel at the auction house shows which one you have open. The game does not say so itself, so CowCraft goes by the auctioneer, then the deposit. For an auctioneer it doesn't know (like Quickcoin in the trading camps) it may guess and shows a "?": click the name, or use `/cc house faction` / `/cc house neutral`, and it remembers.
+- Price sharing covers both houses separately, so one person can scan each. Cross-faction prices are kept for a week (faction prices 2 days, as before) and go to either faction. Everyone needs 1.0.85 to swap cross-faction prices.
+- Sales are tracked per auction house from your mail: a sale's invoice shows the 15% or 5% cut. Tooltips show how many you sold and how many expired on each, and how fast listings disappear between scans. New Sell tab section "May pay more on the cross-faction AH".
+- Posting at a cross-faction auctioneer uses its 15% cut and five times higher deposit for the floor price and the "you'd get" line.
+- Fix: scanning at a goblin auctioneer used to overwrite your faction's prices. If you did that before, rescan your faction's auction house once.
+- Fix: the estimated deposit, used until the real one is known, was half of what Forever charges.
+
+Cross-checked: Sell advice, Make gold, Mail mats, bank Deposit/Withdraw/Clear out, the buy list and vendor buttons still go by your faction's auction house only, and an auction that expired on the cross-faction house doesn't count towards "vendor it". Auctionator keeps both houses in one price list, so after it scans a cross-faction house its prices from that day are not used until it scans your faction's again. TSM can't be separated either. Checked: mocked Lua 5.1 regressions including new t103, mutation, package and version checks. Not in-game testing. /reload is enough from 1.0.84: no files added, TOC load list unchanged.
+
 ## 1.0.84
 
 - Fix greyed-out "Make gold" buttons saying "Not enough mats in your bags" when the mats were right there. Vials, thread and other vendor reagents were counted as saved for your characters' leveling, so with 59 Empty Vials wanted across your characters and 54 in your bags, none were free and Elixir of Minor Agility could not be crafted from the panel. Vendor reagents no longer limit a craft (you can always buy more), unless you put them on hold.

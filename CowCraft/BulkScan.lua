@@ -32,7 +32,7 @@ function ns.CancelBulkScan() if active then stop("native snapshot canceled; prev
 function ns.ScanRunning() return active~=nil or targetRunning() end
 function ns.CancelScan() ns.CancelBulkScan();targetCancel() end
 local function valid(s)
-	return active==s and ns.AHOpen() and ns.PriceScope()==s.scope and not external()
+	return active==s and ns.AHOpen() and ns.PriceScope(ns.AHHouse())==s.scope and not external()
 end
 local function commit(s)
 	if not valid(s) then if active==s then stop("native snapshot interrupted; previous prices restored.") end;return end
@@ -71,7 +71,7 @@ local function process(s)
 	if s.index<s.total then return C_Timer.After(0.01,function() process(s) end) end
 	-- No zero-listing inference: missing/invalid rows must never refresh old prices.
 	s.keys={};for id in pairs(s.prices) do s.keys[#s.keys+1]=id end;table.sort(s.keys)
-	s.store=ns.AHStore()
+	s.store=ns.AHStore(ns.AHHouse())
 	s.originals,s.committed,s.state={},0,"committing";commit(s)
 end
 function ns.StartBulkScan()
@@ -82,10 +82,11 @@ function ns.StartBulkScan()
 	local left=ns.BulkScanCooldown();if left>0 then return false,"Native snapshot cooldown: "..math.ceil(left/60).." minutes. Targeted prices remain available." end
 	if A.IsThrottledMessageSystemReady and not A.IsThrottledMessageSystemReady() then return false,"Auction API busy; targeted scan will wait for the server." end
 	serial=serial+1
-	local s={scope=ns.PriceScope(),state="waiting",index=0,prices={},skipped=0,token=serial};active=s
+	local s={scope=ns.PriceScope(ns.AHHouse()),state="waiting",index=0,prices={},skipped=0,token=serial};active=s
 	-- Record attempts conservatively: neither cancel nor an absent reply bypasses
 	-- the server's fifteen-minute replication interval.
-	cooldowns()[s.scope]=time()
+	-- One cooldown for both houses: the interval is per account, not per house.
+	cooldowns()[ns.PriceScope()]=time()
 	local ok,answer=pcall(A.ReplicateItems)
 	if not ok or answer==false then stop("native snapshot request rejected; wait for cooldown or use targeted prices.");return false,"Native snapshot unavailable; targeted fallback." end
 	C_Timer.After(TIMEOUT,function() if active==s then stop("native snapshot timed out; previous prices retained. Use targeted prices or retry after cooldown.") end end)

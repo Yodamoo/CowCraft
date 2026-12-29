@@ -95,6 +95,7 @@ for label, filename, before, after in [('isolated baseline',None,None,None)]+mut
                     'unchanged recipe scan redraws': 't100.py',
                     'vials for others block make gold': 't102.py',
                     'skipped recipes hold stock forever': 't104.py',
-                    'maxed guide offers recipes nobody sells yet': 't105.py'}[label]
+                    'maxed guide offers recipes nobody sells yet': 't105.py',
+                'greens missing from the client snapshot stay home': 't106.py'}[label]
         assert 'FAIL ' + expected in result.stdout, result.stdout + result.stderr
         print(f'DETECTED {label} ({expected}; runner exited nonzero)')

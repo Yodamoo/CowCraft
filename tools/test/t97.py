@@ -68,12 +68,13 @@ local function wait()assert(ns.DisenchantVerdict(id,0,1).action=='wait' and #ns.
 ns.db.settings.hold[id]=0;wait();ns.db.settings.hold={}
 ns.GearVeto(id,0,1,true);wait();ns.GearVeto(id,0,1,false)
 ns.db.settings.mailSkip[ns.CharMailName(low):lower()]=true;wait();ns.db.settings.mailSkip={}
-bound=true;wait();bound=false;locked=true;wait();locked=false;missing=true;wait();missing=false;changed=true;wait();changed=false
-local data=ns.DE_ITEMS[id];ns.DE_ITEMS[id]=nil;wait();assert(ns.DisenchantVerdict(id).why:find('not a price check'));ns.DE_ITEMS[id]=data
+bound=true;wait();bound=false;locked=true;wait();locked=false;missing=true;wait();missing=false;changed=true;assert(ns.DisenchantVerdict(id,0,1).action=='mail');changed=false
+local data=ns.DE_ITEMS[id];ns.DE_ITEMS[id]=nil;assert(ns.DisenchantVerdict(id).key==low);ns.DE_ITEMS[id]=data
 local tool=ns.ToolKeep;ns.ToolKeep=function(i)return i==id and 1 or tool(i)end;wait();ns.ToolKeep=tool
 -- Friend strict trusted-output gate is unchanged, even with missing prices and
 -- a huge current wish list. Own unknown outputs never enable friend shipments.
-local save=ns.db.chars;ns.db.chars={[ns.charKey]=mine};wait();ns.db.chars=save
+local save=ns.db.chars;ns.db.chars={[ns.charKey]=mine};local gi=ns.GetItemInfo
+ns.GetItemInfo=function(i)local t={gi(i)};if i==id then t[3]=3 end;return unpack(t,1,14)end;wait();ns.GetItemInfo=gi;ns.db.chars=save
 -- Actual preview/attachment/final SendPrepared, not just displayed verdicts.
 MailFrame=CreateFrame('Frame');MailFrame:Show();ns.UpdateMailPanel=function()end
 GetMoney=function()return 1000000 end;local dialog,sent,attached,hook=nil,0,{},nil

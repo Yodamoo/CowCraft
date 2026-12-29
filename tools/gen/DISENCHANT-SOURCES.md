@@ -1,5 +1,13 @@
 # Conservative BoE routing: sources and coverage
 
+## 1.0.88 change (29 December 2026, Bob's direction)
+
+No green had ever been mailed. Cause: eligibility required presence in the snapshot below, but in build 1.60.1.71309 `Item.csv` has 11,159 weapon/armor records (any quality) with no `ItemSparse` row; the client gets those from the server. They include most random-enchant drops (Barbed Club 15222, Savage Axe 15233). Such gear is now judged from live item details: class weapon/armor, quality 2-4, item level inside the client brackets (5-99, epic 40-99), unbound/BoE copy, not a shirt, tabard, fishing pole or misc weapon, not in `ns.DE_NO` and no "Cannot be disenchanted" tooltip line. `DE_NO` holds the 43 unbound/BoE items flagged NO_DISENCHANT or special loot (same CSV hashes). A live item level that differs from the snapshot no longer blocks.
+
+Skill: every client bracket has SkillRequired 0; WoW-Professions' Forever guide says skill 1 disenchants everything. Wowhead's Forever Enchanting overview says Uncommon or above can be disenchanted.
+
+Greens without an own enchanter go to a sharing friend with Enchanting (leveling first, then highest skill). Blues and epics keep the strict friend rule. Yields are still never guessed; the user is told to check the value. Sections below describe the earlier policy where they differ.
+
 ## Approved behavior
 
 The final user direction replaces the unpublished price prototype. All confirmed eligible unbound/BoE gear goes to the own capable enchanter preview regardless of price, possible materials or auction expirations. A capable current character keeps it here for human review: choose equipment, manual sale or disenchant later. CowCraft never disenchants gear. An own enchanter who is not capable retains priority; gear waits rather than going to a friend. Held, bound/locked, profession-protected and unknown eligibility items remain safe.

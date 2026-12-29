@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.88
+
+- Fix: greens are now mailed to your enchanter. Until now CowCraft only accepted gear it found in a list of 1,140 items from the game's data files. Most green drops, everything "of the Bear" and the like, aren't in those files, so they were kept back as "unverified". CowCraft now goes by the item itself: any tradable green, blue or epic weapon or armor that can be disenchanted.
+- They go to your own enchanter first, preferring one who is still leveling. **Check the value first**: the mail preview always opens and shows the auction price CowCraft knows (or that it knows none) and the vendor price. Skip copy keeps a piece.
+- No enchanter of your own? Greens go to a friend who shares with CowCraft and has Enchanting, still-leveling friends first. The preview says that this gives the item away. Blues and epics are never sent to a friend this way. "Friends too" turns it off.
+- Shorter, clearer reasons for gear in the preview, tooltips and Sell tab.
+
+Cross-checked: bank Deposit all, Withdraw and Clear out hand the same gear over for mailing; the AH post list, the vendor button, the selling character and the Sell tab leave it alone. Soulbound, held, skipped and undisenchantable items, shirts, tabards and fishing poles stay with you. Checked: mocked Lua 5.1 regressions including new t106, mutation, package and version checks. Not in-game testing. /reload is enough from 1.0.87: no files added, TOC load list unchanged.
+
 ## 1.0.87
 
 - New: an end-game guide for maxed professions. At 300 the Guide tab stops being a leveling guide and shows what the profession is good for now:

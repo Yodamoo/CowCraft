@@ -14,7 +14,7 @@ def refresh(directory):
         return list(csv.DictReader((directory / (table + '.csv')).open(encoding='utf-8-sig')))
     classes = {int(row['ID']): row for row in records('Item')}
     ranges = records('ItemDisenchantLoot')
-    items, counts = {}, {}
+    items, counts, excluded = {}, {}, []
     for row in records('ItemSparse'):
         item = int(row['ID'])
         cls = classes.get(item)
@@ -36,12 +36,15 @@ def refresh(directory):
             if not bands:
                 reason = 'no client bracket'
         counts[reason] = counts.get(reason, 0) + 1
+        if reason in ('no disenchant flag', 'special loot') and int(row['Bonding']) in (0, 2):
+            excluded.append(item)
         if reason == 'eligible':
             items[str(item)] = [int(cls['ClassID']), quality, level, max(1, int(bands[0]['SkillRequired']))]
     snapshot = {'build': '1.60.1.71309', 'sources': {
         table: {'url': f'https://wago.tools/db2/{table}/csv?build=1.60.1.71309',
                 'sha256': hashlib.sha256((directory / (table + '.csv')).read_bytes()).hexdigest()}
-        for table in ('Item', 'ItemSparse', 'ItemDisenchantLoot')}, 'counts': counts, 'items': items}
+        for table in ('Item', 'ItemSparse', 'ItemDisenchantLoot')}, 'counts': counts, 'items': items,
+        'excluded': sorted(excluded)}
     (ROOT / 'tools/gen/disenchant_items.json').write_text(json.dumps(snapshot, sort_keys=True, indent=2) + '\n')
 
 def render():
@@ -50,6 +53,8 @@ def render():
             'local _, ns = ...', 'ns.DE_ITEMS = {']
     for item, fields in sorted(data['items'].items(), key=lambda x: int(x[0])):
         rows.append('\t[%s] = {%s},' % (item, ', '.join(map(str, fields))))
+    rows += ['}', '-- Tradable gear the client flags as not (normally) disenchantable.', 'ns.DE_NO = {']
+    rows += ['\t[%d] = true,' % item for item in data['excluded']]
     rows += ['}', '-- Verified per-item possible outputs and conservative maximum quantities.', 'ns.DE_OUTPUTS = {']
     outputs = json.loads((ROOT / 'tools/gen/disenchant_outputs.json').read_text())
     for item, record in sorted(outputs['items'].items(), key=lambda x: int(x[0])):

@@ -1,4 +1,4 @@
--- Shared conservative BoE disposition. Price and auction history never decide this path.
+-- Shared BoE disposition. Price and auction history never decide this path; the preview tells you to check the value.
 local _, ns = ...
 ns.DE_NEED_AGE = 2 * 86400
 ns.DE_TRANSIT_AGE = 7 * 86400
@@ -8,6 +8,35 @@ local function Skill(c)
 			return type(v) == "table" and v.skill or tonumber(v), type(v) == "table" and v.max or nil
 		end
 	end
+end
+-- Can this weapon/armor be disenchanted? The client data file lists only part of the gear (random-enchant
+-- drops such as Savage Axe arrive from the server), so an item missing from it is judged by what the
+-- game says about it: weapon/armor, green to epic, in a client disenchant bracket, not flagged.
+-- Returns true, or false and the reason.
+local BODY = { INVTYPE_BODY=true, INVTYPE_TABARD=true, INVTYPE_NON_EQUIP=true, INVTYPE_NON_EQUIP_IGNORE=true }
+local tipNo = {}
+local function TipSaysNo(id, bag, slot)
+	if tipNo[id] ~= nil then return tipNo[id] end
+	local text = _G.ITEM_DISENCHANT_NOT_DISENCHANTABLE
+	if bag == nil or not text or not ns.TipLines then return false end
+	local lines = ns.TipLines(bag, slot)
+	if type(lines) ~= "table" or #lines == 0 then return false end
+	local no = false
+	for _, t in ipairs(lines) do if type(t)=="string" and t:find(text, 1, true) then no = true break end end
+	tipNo[id] = no
+	return no
+end
+function ns.GearEligible(id, bag, slot)
+	local _, _, q, lv, _, _, _, _, loc, _, _, class, sub = ns.GetItemInfo(id)
+	if not q or not lv then return false, "item metadata not loaded: keep safe" end
+	if ns.DE_NO[id] or TipSaysNo(id, bag, slot) then return false, "this item can't be disenchanted: wear it or sell it yourself" end
+	if (class ~= 2 and class ~= 4) or q < 2 or q > 4 or lv < (q == 4 and 40 or 5) or lv > 99 then
+		return false, "no disenchant result known for this kind of item: keep safe"
+	end
+	if not ns.DE_ITEMS[id] and (loc == nil or loc == "" or BODY[loc] or (class == 2 and (sub == 14 or sub == 20))) then
+		return false, "shirts, tabards and tools aren't disenchanted: keep safe"
+	end
+	return true
 end
 function ns.OwnEnchanter(id)
 	local need = ns.DE_ITEMS[id] and ns.DE_ITEMS[id][4] or 1
@@ -34,8 +63,8 @@ function ns.OwnEnchanter(id)
 				if not bestSk or fit>bestFit or (fit==bestFit and sk>bestSk) then
 					best,bestSk,bestFit=k,sk,fit
 					bestReason=matches and "possible materials match current learned Enchanting leveling needs"
-						or (fit==1 and "current Enchanting leveling needs; outputs unknown, holding for review")
-						or "your own capable enchanter holds eligible gear for review"
+						or (fit==1 and "still leveling Enchanting (outputs unknown until disenchanted)")
+						or "your own capable enchanter"
 				end
 			end
 		end
@@ -65,10 +94,10 @@ function ns.DisenchantOutputs(id)
 end
 function ns.DisenchantMaterialText(id)
 	local rows = ns.DisenchantOutputs(id)
-	if not rows then return "materials unknown; no output promises" end
+	if not rows then return "" end
 	local names = {}
 	for _, row in ipairs(rows) do names[#names+1] = ns.ItemName(row[1]) end
-	return "possible materials: " .. table.concat(names, ", ") .. " (random, not guaranteed)"
+	return "; possible materials: " .. table.concat(names, ", ") .. " (random, not guaranteed)"
 end
 -- Current known skill-up recipes only. No future guide/whole-route wishes or price-dependent crafts.
 -- At most three crafts' worth per material, net of account stock and outbound reservations.
@@ -124,35 +153,35 @@ function ns.DisenchantVerdict(id, bag, slot, ctx, count)
     end
     if bound or (bind~=0 and bind~=2) then
         local d=ns.DE_ITEMS[id];local sk=Skill(ns.db.chars[ns.charKey])
-        if bound and d and d[1]==class and d[2]==q and d[3]==lv and sk and sk>=d[4] then
+        if bound and bind==2 and sk and sk>=(d and d[4] or 1) and ns.GearEligible(id,bag,slot) then
             return {action="here",key=ns.charKey,why="bound copy: keep here on your enchanter for review; choose equipment, manual sale or disenchant later, never mail"}
         end
         return keep("bound or non-mailable gear: not profession banking stock here; keep for equipment or review manually at a vendor")
     end
 	local d = ns.DE_ITEMS[id]
-	if not d then return keep("disenchant eligibility unverified in the Forever snapshot (not a price check): keep safe") end
-	if d[1] ~= class or d[2] ~= q or d[3] ~= lv then return keep("item changed since the eligibility snapshot: keep safe") end
-	bankable=true -- only verified mailable waiting gear is eligible for profession banking
+	local ok, no = ns.GearEligible(id, bag, slot)
+	if not ok then return keep(no) end
+	local skillNeed = d and d[4] or 1 -- Forever: Enchanting 1 disenchants everything (SkillRequired is 0 in every client bracket)
+	bankable=true -- only eligible mailable waiting gear is eligible for profession banking
 	local key, hasOwn, ownReason = ns.OwnEnchanter(id)
 	local materials = ns.DisenchantMaterialText(id)
 	if key then
-		if key == ns.charKey then return {action="here",key=key,why="keep here on your own enchanter for review; choose manual sale or disenchant later; "..materials} end
+		if key == ns.charKey then return {action="here",key=key,why="check its value first; keep it here on your own enchanter for manual sale or disenchanting"..materials} end
 		local to = ns.CharMailName(key)
-		if not to or ns.MailSkipped(to) then return keep("your own enchanter is unticked or has no mail name: keep for your own; "..materials) end
-		return {action="mail",key=key,to=to,why="hold on your own "..to.." for review; "..ownReason.."; choose manual sale or disenchant later; "..materials}
+		if not to or ns.MailSkipped(to) then return keep("your own enchanter is unticked or has no mail name: keep for your own"..materials) end
+		return {action="mail",key=key,to=to,why="check its value first; goes to your own "..to.." for manual sale or disenchanting: "..ownReason..materials}
 	end
 	if hasOwn then return keep("your own enchanter cannot disenchant this yet: keep for your own") end
 	if ns.db.settings.mailFriends == false or ns.db.settings.shareNeeds == false then return keep("no own enchanter; friend sharing is off") end
 	local rows = ns.DisenchantOutputs(id)
-	if not rows or #rows == 0 then return keep("no own enchanter; friend material tier unverified: keep safe; "..materials) end
 	local names = {}
 	for name in pairs(ns.db.friends or {}) do names[#names+1] = name end
 	table.sort(names)
-	for _, name in ipairs(names) do
+	for _, name in ipairs(rows and names or {}) do
 		local f = ns.db.friends[name]
 		local e = f.deNeed
 		local now = ns.ServerNow and ns.ServerNow() or time()
-		if ns.FriendMailable(name,f) and ns.FriendGetsProf(name,"Enchanting") and e and e.skill >= d[4]
+		if ns.FriendMailable(name,f) and ns.FriendGetsProf(name,"Enchanting") and e and e.skill >= skillNeed
 			and e.skill == tonumber(f.profs and f.profs.Enchanting) and e.t <= now and now-e.t < ns.DE_NEED_AGE then
 			local allowed = true
 			for _, row in ipairs(rows) do
@@ -168,11 +197,31 @@ function ns.DisenchantVerdict(id, bag, slot, ctx, count)
 				for _, row in ipairs(rows) do reserve[row[1]]=row[2]*(count or 1) end
 				local _,full=ns.FriendMailable(name,f)
 				return {action="mail",to=full or name,friend=name,reserve=reserve,
-					why="for "..name.."'s current Enchanting "..e.skill.." skill-up material needs; "..materials}
+					why="for "..name.."'s current Enchanting "..e.skill.." skill-up material needs"..materials}
 			end
 		end
 	end
-	return keep("no fresh capable friend needs all possible materials for current Enchanting skill-ups; keep safe")
+	-- Greens (not blues or epics) still go to an enchanter when nobody's exact needs are known:
+	-- a friend still leveling Enchanting first, then the highest skill.
+	if q == 2 then
+		local best, bestTo, bestLevel, bestSk
+		for _, name in ipairs(names) do
+			local f = ns.db.friends[name]
+			local sk = tonumber(f.profs and f.profs.Enchanting)
+			local can, full = ns.FriendMailable(name, f)
+			if can and sk and sk >= skillNeed and ns.FriendGetsProf(name, "Enchanting") then
+				local leveling = sk < 300
+				if not best or (leveling and not bestLevel) or (leveling == bestLevel and sk > bestSk) then
+					best, bestTo, bestLevel, bestSk = name, full or name, leveling, sk
+				end
+			end
+		end
+		if best then
+			return {action="mail",to=bestTo,friend=best,
+				why="check its value first: this gives it away; you have no enchanter, "..best.." has Enchanting "..bestSk..materials}
+		end
+	end
+	return keep("no own enchanter and no friend to send it to: keep safe")
 end
 function ns.DisenchantGear(id) return ns.DisenchantVerdict(id) ~= nil end
 -- Keep each physical copy separate: vetoing one copy never silently selects another one.
@@ -194,7 +243,7 @@ function ns.PlanDisenchantMail(stacks, existing)
 			m.items[#m.items+1]={id=st.id,count=st.count,bag=st.bag,slot=st.slot,why=v.why,gear=true,copyKey=ns.GearCopyKey(st.id,st.bag,st.slot),deReserve=v.reserve}
 			if v.friend then
 				ctx[v.friend]=ctx[v.friend] or {}
-				for id,n in pairs(v.reserve) do ctx[v.friend][id]=(ctx[v.friend][id] or 0)+n end
+				for id,n in pairs(v.reserve or {}) do ctx[v.friend][id]=(ctx[v.friend][id] or 0)+n end
 			end
 		elseif v then
 			local old = ns.mailKept[st.id]

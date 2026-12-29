@@ -44,6 +44,8 @@ mutations += [('farming ignores combat level', 'CowCraft/Farm.lua',
                'elseif danger>level+2 then block(', 'elseif false then block(')]
 mutations += [('own enchanter ignores current leveling', 'CowCraft/Disenchant.lua',
                'local fit=matches and 2 or (active and not outputs and 1 or 0)', 'local fit=0')]
+mutations += [('greens missing from the client snapshot stay home', 'CowCraft/Disenchant.lua',
+               'local ok, no = ns.GearEligible(id, bag, slot)', 'local ok, no = d and true, "unlisted"')]
 mutations += [('empty bank focus becomes all shopping', 'CowCraft/Advice.lua',
                '\treturn f\nend\n\nfunction ns.BuyProfLabel()', '\treturn f and next(f) and f or nil\nend\n\nfunction ns.BuyProfLabel()')]
 mutations += [('mail pending data treated as changed', 'CowCraft/Mail.lua',

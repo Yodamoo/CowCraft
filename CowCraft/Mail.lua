@@ -1371,6 +1371,14 @@ local function Start(mails)
 	if ns.UpdateMailPanel then ns.UpdateMailPanel() end
 end
 
+-- what a piece of gear might bring, so you can judge it before it is mailed off
+local function GearValue(id)
+	local ah = ns.Price(id)
+	local vendor = select(11, ns.GetItemInfo(id))
+	return (ah and ah > 0 and ("AH about " .. ns.Coins(ah) .. " (its random enchant can change that)") or "no AH price known")
+		.. (vendor and vendor > 0 and (", vendor " .. ns.Coins(vendor)) or "")
+end
+
 local function Rows(mails, again)
 	local rows, per, order = {}, {}, {}
 	for _, m in ipairs(mails) do
@@ -1424,8 +1432,10 @@ local function Rows(mails, again)
 		local info=C_Container.GetContainerItemInfo(st.bag,st.slot)
 		if v and info and not info.isBound then
 			local off=(Settings().gearVeto or {})[ns.GearCopyKey(st.id,st.bag,st.slot)]
-			local eligible=ns.DE_ITEMS[st.id]~=nil
-			rows[#rows+1]={id=st.id,tip=v.why,cells={ns.ItemCell(st.id),"x"..st.count,v.to or (v.action=="here" and "here" or "kept"),v.why},
+			local eligible=ns.GearEligible(st.id,st.bag,st.slot)
+			local why=v.why
+			if v.action=="mail" then why="Check value: "..GearValue(st.id)..". "..why end
+			rows[#rows+1]={id=st.id,tip=why,cells={ns.ItemCell(st.id),"x"..st.count,v.to or (v.action=="here" and "here" or "kept"),why},
 				action=eligible and {text=off and "Restore copy" or "Skip copy",tip=off and "Tick this gear copy again" or "Untick this gear copy; it stays protected from mail and automatic selling",
 				fn=function() ns.GearVeto(st.id,st.bag,st.slot,not off) ns.DoMail() end} or nil}
 		end
@@ -1465,7 +1475,7 @@ function ns.DoMail()
 		cols = { { "Item", 170 }, { "Amount", 55, "RIGHT" }, { "To", 100 }, { "Why", 170 } },
 		rows = Rows(mails, ns.DoMail),
 		info = #mails == 0 or nil,
-		note = "Eligible own BoEs go to your enchanter to hold/review regardless of gold value; choose manual sale or disenchant later. Nothing is disenchanted here. Gear always previews: Skip copy keeps that copy; other exclusions name their scope. Own needs/protections come first. Hover for the full reason.",
+		note = "Check the value of the gear before you send it: CowCraft can't tell if it's worth more on the AH than disenchanted. Skip copy keeps that piece. Nothing is disenchanted here. Hover a line for the full reason.",
 		accept = #mails > 0 and "Send all" or "OK",
 		onAccept = function() if #mails > 0 then Clicked(function() Start(mails) end) end end,
 	})

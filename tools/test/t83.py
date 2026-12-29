@@ -33,7 +33,7 @@ local prices,strikes=ns.Price,ns.Strikes
 ns.Price=function() error("DE disposition must not read price") end
 ns.Strikes=function() error("DE disposition must not read auction failures") end
 local function v() return ns.DisenchantVerdict(id) end
-assert(v().action=="mail" and v().key==alt and v().why:find("unknown"))
+assert(v().action=="mail" and v().key==alt and v().why:find("check its value first"))
 mine.profs.Enchanting={skill=1,max=75} assert(v().action=="here")
 mine.profs.Enchanting=nil
 ns.db.chars[alt].profs.Enchanting.skill=0 assert(v().action=="wait" and v().why:find("own"))
@@ -43,8 +43,9 @@ ns.db.settings.mailSkip={}
 ns.db.settings.hold[id]=0 assert(v().action=="wait") ns.db.settings.hold[id]=nil
 ns.DE_ITEMS[id][4]=50 assert(v().action=="wait") ns.DE_ITEMS[id][4]=1
 bind=1 assert(v().action=="wait") bind=2
-local data=ns.DE_ITEMS[id] ns.DE_ITEMS[id]=nil assert(v().action=="wait") ns.DE_ITEMS[id]=data
-level=23 assert(v().action=="wait") level=22
+local data=ns.DE_ITEMS[id] ns.DE_ITEMS[id]=nil assert(v().action=="mail","gear missing from the snapshot still mails") ns.DE_ITEMS[id]=data
+ns.DE_NO[id]=true assert(v().action=="wait") ns.DE_NO[id]=nil
+level=23 assert(v().action=="mail") level=4 assert(v().action=="wait") level=22
 local tool=ns.ToolKeep ns.ToolKeep=function(i) return i==id and 1 or nil end assert(v().action=="wait") ns.ToolKeep=tool
 -- Every generated positive record reaches the same own-recipient policy, including rare/epic tiers.
 local testInfo=ns.GetItemInfo
@@ -108,7 +109,9 @@ ns.db.chars[alt].profs.Enchanting=nil
 ns.db.settings.mailTo={}
 local friend="Enchant Friend"
 ns.db.friends={[friend]={t=time(),profs={Enchanting=30},want={Enchanting={[10940]=9999}}}}
-assert(v().action=="wait" and #ns.PlanMail()==0 and #ns.PostList()==0 and #ns.VendorSellList()==0)
+assert(v().action=="mail" and v().friend==friend and v().why:find("check its value") and #ns.PostList()==0 and #ns.VendorSellList()==0)
+quality=3 -- blues stay strict without an own enchanter; the green fallback is t106
+assert(v().action=="wait" and #ns.PlanMail()==0)
 -- Explicit synthetic COMPLETE possible-output set exercises future verified-data path, never shipped.
 ns.DE_OUTPUTS[id]={{10940,6},{10998,3},{10978,1}}
 local f=ns.db.friends[friend]
@@ -131,6 +134,7 @@ ns.db.settings.mailSkip[friend:lower()]=true assert(v().action=="wait") ns.db.se
 ns.db.chars[alt].profs.Enchanting={skill=0,max=75} assert(v().action=="wait")
 ns.db.chars[alt].profs.Enchanting.skill=1 assert(v().key==alt) -- own before capable friend
 ns.db.chars[alt].profs.Enchanting=nil
+quality=2
 -- Demand comes only from fresh, known recipes that can currently give skill, net of owned stock.
 mine.profs.Enchanting={skill=30,max=75}
 mine.recipes.Enchanting={at=30,when=time(),list={
@@ -186,6 +190,7 @@ assert(sent==before and #attached==0)
 ns.CloseMailWindows()
 assert(#ns.PostList()==0 and #ns.VendorSellList()==0)
 
+quality=3
 -- Actual friend delivery records possible material reservations, never guaranteed loot.
 ns.db.chars[alt].profs.Enchanting=nil ns.db.settings.gearVeto={}
 BAGS[0]={{id,1}}

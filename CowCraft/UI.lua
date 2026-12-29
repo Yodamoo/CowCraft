@@ -960,7 +960,7 @@ local function ViewSell()
 	end
 	table.sort(gear, function(x,y) return x.id < y.id end)
 	if #gear > 0 and Section("disenchant", "Gear for disenchanting", #gear, true,
-		"Your own capable enchanter comes first. Friends need verified current skill-up materials. Untick individual gear in the mailbox preview. Unknown items stay safe.") then
+		"Mail mats sends these to your own enchanter first; without one, greens go to a friend who enchants. Check the value first: untick single pieces in the mailbox preview.") then
 		for _, e in ipairs(gear) do
 			Row({icon=ItemIcon(e.id), item=e.id, tag="keep",
 				text=ns.ItemLink(e.id), sub=e.verdict.why, tip={e.verdict.why}})

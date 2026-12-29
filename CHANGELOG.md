@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.91
+
+- Fix: lag while collecting mail at the mailbox. For every inbox update CowCraft did far too much work:
+  - To record your auction sales it matches the item name in each mail to an item. For a name it couldn't match it searched its whole price list (thousands of items), for each such mail, on every update. Now all names are looked up once per visit or so and remembered.
+  - After each read it forgot all prices, so every following plan priced everything again. Now it only does that when there is a new sale.
+  - Once you had opened the auction house, its closed "Buy missing mats" panel kept working out two shopping lists on every update. A closed panel does nothing now; it refreshes when you open the auction house.
+  - The mail panel planned all your mail again after each item you took. It now waits until your bags are quiet for a moment, or 10 seconds at most. Mail mats and Details still plan from your bags as they are at the click.
+- An auction sale whose item name the game was still loading is now counted as soon as the name arrives.
+- `/cc perf` also lists the time spent on auction mail and the mail panel.
+
+Cross-checked: sales and expired counts (both auction houses), purchases waiting in the mailbox, the buy list when the auction house opens, bank profession picks, Mail mats, sending and Details. Checked: mocked Lua 5.1 regressions including new t109, mutation, package and version checks, and timing with real saved data outside the game. Not in-game testing. /reload is enough from 1.0.90 down to 1.0.87: no files added, TOC load list unchanged.
+
 ## 1.0.90
 
 - New rule for materials that vendors sell (drinks, thread, spices, coal, vials...). They used to be kept forever as soon as any recipe of a profession used them, learned or not: 13 Sweet Nectar stayed in the bank of a character with Cooking 17, for two recipes that need Cooking 180. Now one stays only if:

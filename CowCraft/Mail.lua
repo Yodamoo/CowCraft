@@ -1909,6 +1909,26 @@ local function UpdatePanel()
 end
 ns.UpdateMailPanel = UpdatePanel
 
+-- Collecting mail changes your bags again and again. Planning all mail after each piece is what
+-- stuttered, so the panel waits until the bags are quiet (or ns.CALM_WAIT seconds have passed).
+-- Clicking Mail mats or Details always plans anew, so nothing is ever sent from an old list.
+local SETTLE = 0.7
+local settleAt, settleBy
+local function SettlePanel()
+	if run or not panel or not panel:IsShown() then return end
+	local now = GetTime()
+	settleAt = now + SETTLE
+	if settleBy then return end
+	settleBy = now + ns.CALM_WAIT
+	local function check()
+		local left = math.min(settleAt, settleBy) - GetTime()
+		if left > 0 then return C_Timer.After(math.max(left, 0.05), check) end
+		settleBy = nil
+		if not run then ns.Timed("mail panel", UpdatePanel) end
+	end
+	C_Timer.After(SETTLE, check)
+end
+
 -- ---------------------------------------------------------------------------
 -- Events
 -- ---------------------------------------------------------------------------
@@ -1996,7 +2016,7 @@ local function OnEvent(_, event, a1, a2, a3, a4)
 		elseif ns.UpdateMailPanel then ns.UpdateMailPanel() end
 	elseif event == "BAG_UPDATE_DELAYED" then
 		if run and run.wait then run.wait.wake() end
-		if panel and panel:IsShown() and not run then UpdatePanel() end
+		SettlePanel()
 		if ns.RequestsChanged then ns.RequestsChanged() end
 	end
 end

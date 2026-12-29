@@ -409,23 +409,39 @@ end
 -- Mail: auction sold / expired
 -- ---------------------------------------------------------------------------
 
-local nameToId = {}
+-- Name -> item id, for auction mails (they carry only a name). The price list alone has thousands of
+-- items, so all names are looked up in one walk and remembered. Walking the list again for every mail
+-- it couldn't match, on every inbox update, is what made collecting mail stutter (1.0.90).
+ns.NAME_REWALK = 15   -- seconds before an unknown name is worth another walk
+local nameToId, nameless, missed = {}, {}, {}
+local walkedAt
+local function WalkNames()
+	walkedAt = GetTime()
+	local function add(id)
+		local name = ns.GetItemInfo(id)
+		if not name then nameless[id] = true name = ns.ITEM_NAMES[id] end   -- the game loads it now
+		if name and not nameToId[name] then nameToId[name] = id end
+	end
+	for _, key in ipairs(ns.Chars()) do
+		local c = ns.db.chars[key]
+		for id in pairs(c.bags or {}) do add(id) end
+		for id in pairs(c.bank or {}) do add(id) end
+	end
+	for _, h in ipairs({ "faction", "neutral" }) do
+		for id in pairs(Sales(h)) do add(id) end
+		for id in pairs(ns.AHStore and ns.AHStore(h) or {}) do add(id) end
+	end
+end
 local function IdForName(name)
 	if not name then return nil end
 	if nameToId[name] then return nameToId[name] end
-	local function try(id) if ns.ItemName(id) == name then nameToId[name] = id return true end end
-	for _, key in ipairs(ns.Chars()) do
-		local c = ns.db.chars[key]
-		for id in pairs(c.bags or {}) do if try(id) then return id end end
-		for id in pairs(c.bank or {}) do if try(id) then return id end end
-	end
-	for _, h in ipairs({ "faction", "neutral" }) do
-		for id in pairs(Sales(h)) do if try(id) then return id end end
-		for id in pairs(ns.AHStore and ns.AHStore(h) or {}) do if try(id) then return id end end
+	if not walkedAt or GetTime() - walkedAt >= ns.NAME_REWALK then
+		WalkNames()
+		if nameToId[name] then return nameToId[name] end
 	end
 	local _, l = ns.GetItemInfo(name)
 	local id = l and tonumber(l:match("item:(%d+)"))
-	if id then nameToId[name] = id end
+	if id then nameToId[name] = id else missed[name] = true end
 	return id
 end
 
@@ -486,6 +502,7 @@ local function ReadMail()
 				end
 		end
 	end
+	local noted=false
 	for key,groupsForKey in pairs(groups) do
 		seen[key]=seen[key] or {}
 		for _,g in ipairs(groupsForKey) do
@@ -502,13 +519,32 @@ local function ReadMail()
 				end end
 				old={expires=g.expires,count=legacy,split=true};seen[key][#seen[key]+1]=old
 			end
-			for i=old.count+1,g.count do Note(g.id,g.kind,g.n,g.unit,g.house) end
+			for i=old.count+1,g.count do Note(g.id,g.kind,g.n,g.unit,g.house) noted=true end
 			old.count=math.max(old.count,g.count)
 		end
 	end
-	if ns.ClearPrices then ns.ClearPrices() end
+	-- only a new sale changes what prices are based on; forgetting them all on every read made every plan slow
+	if noted and ns.ClearPrices then ns.ClearPrices() end
 end
 ns.ReadAuctionMail = ReadMail
+
+-- one read half a second after an inbox update, however many updates come in that half second
+local readQueued
+local function QueueRead()
+	if readQueued then return end
+	readQueued = true
+	C_Timer.After(0.5, function() readQueued = false ns.Timed("auction mail", ReadMail) end)
+end
+
+-- the game finished loading an item name: read the inbox again if a mail was waiting for it
+local function OnItemName(id)
+	if not id or not nameless[id] then return end
+	local name = ns.GetItemInfo(id)
+	if not name then return end
+	nameless[id] = nil
+	if not nameToId[name] then nameToId[name] = id end
+	if missed[name] then missed[name] = nil QueueRead() end
+end
 
 -- ---------------------------------------------------------------------------
 -- The "Post" part of the auction house panel
@@ -626,7 +662,7 @@ table.insert(ns.OnAHPanelBuilt, function(panel) Build(panel) Update() end)
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "AUCTION_HOUSE_AUCTION_CREATED",
-	"AUCTION_MULTISELL_UPDATE", "AUCTION_MULTISELL_FAILURE", "AUCTION_HOUSE_CLOSED", "AUCTION_HOUSE_SHOW", "MAIL_INBOX_UPDATE" }) do
+	"AUCTION_MULTISELL_UPDATE", "AUCTION_MULTISELL_FAILURE", "AUCTION_HOUSE_CLOSED", "AUCTION_HOUSE_SHOW", "MAIL_INBOX_UPDATE", "GET_ITEM_INFO_RECEIVED" }) do
 	pcall(ev.RegisterEvent, ev, e)
 end
 local function OnEvent(_, event, a1, a2)
@@ -640,7 +676,8 @@ local function OnEvent(_, event, a1, a2)
 		if p then ns.say(("auction house closed: posting stopped after %d auction%s."):format(p.posted, p.posted == 1 and "" or "s")) end
 		p = nil
 	elseif event == "MAIL_INBOX_UPDATE" then
-		C_Timer.After(0.5, ReadMail)
+		QueueRead()
+	elseif event == "GET_ITEM_INFO_RECEIVED" then OnItemName(a1)
 	end
 end
 ev:SetScript("OnEvent", OnEvent)

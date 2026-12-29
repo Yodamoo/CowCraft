@@ -508,6 +508,7 @@ end
 -- the mailbox is open and its inbox loaded: purchases are only as many as the inbox really holds
 local RECENT = 30   -- a purchase this fresh may not have arrived yet: leave it alone
 local function Reconcile()
+	if #Pending() == 0 then return end
 	local n, total = 0, 0
 	if GetInboxNumItems then n, total = GetInboxNumItems() end
 	n, total = n or 0, total or n or 0
@@ -547,8 +548,7 @@ mailEv:SetScript("OnEvent", function(_, event)
 		RememberPurchase()
 		if Update then Update() end
 	elseif event == "MAIL_INBOX_UPDATE" then
-		Reconcile()
-		if Update then Update() end
+		Reconcile()   -- the auction house panel redraws when it opens
 	elseif event == "BAG_UPDATE_DELAYED" then
 		if #Pending() > 0 then Prune() end
 	end
@@ -802,7 +802,8 @@ local function Build(panel)
 end
 
 Update = function()
-	if not ui then return end
+	-- closed: two whole buy lists for nobody to see (opening the auction house redraws it)
+	if not ui or (ns.AHPanel and not ns.AHPanel:IsShown()) then return end
 	ui.cap:SetText(DIM .. "Max price: " .. (ns.db.settings.capPct or 150) .. "% of the usual price (/cc cap 150).|r")
 	local focus = ns.BuyFocus()
 	ui.prof:SetText("For: " .. ((focus and not next(focus)) and "none" or ns.BuyProfLabel()))

@@ -60,6 +60,12 @@ mutations += [('mats of big gold crafts advised for sale', 'CowCraft/Advice.lua'
                'if goldMats and goldMats[id] and', 'if false and')]
 mutations += [('unlearned recipes keep vendor mats', 'CowCraft/Advice.lua',
                'if not u.rec.unlearned then claim(', 'if true then claim(')]
+mutations += [('unmatched auction mail walks every name again', 'CowCraft/Post.lua',
+               'if not walkedAt or GetTime() - walkedAt >= ns.NAME_REWALK then', 'if true then')]
+mutations += [('closed auction house redraws on mail', 'CowCraft/Buy.lua',
+               'Reconcile()   -- the auction house panel redraws when it opens', 'Reconcile() ns.AHBuyList(false)')]
+mutations += [('mail panel plans per looted item', 'CowCraft/Mail.lua',
+               'if settleBy then return end', 'if true then return UpdatePanel() end')]
 for label, filename, before, after in [('isolated baseline',None,None,None)]+mutations:
     with tempfile.TemporaryDirectory(prefix='cowcraft-regression-') as folder:
         root = Path(folder).resolve()
@@ -102,6 +108,9 @@ for label, filename, before, after in [('isolated baseline',None,None,None)]+mut
                     'maxed guide offers recipes nobody sells yet': 't105.py',
                 'greens missing from the client snapshot stay home': 't106.py',
                     'mats of big gold crafts advised for sale': 't107.py',
-                    'unlearned recipes keep vendor mats': 't108.py'}[label]
+                    'unlearned recipes keep vendor mats': 't108.py',
+                    'unmatched auction mail walks every name again': 't109.py',
+                    'closed auction house redraws on mail': 't109.py',
+                    'mail panel plans per looted item': 't109.py'}[label]
         assert 'FAIL ' + expected in result.stdout, result.stdout + result.stderr
         print(f'DETECTED {label} ({expected}; runner exited nonzero)')

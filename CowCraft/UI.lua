@@ -1108,6 +1108,8 @@ local function ViewSell()
 		for _, s in ipairs(B.other) do
 			if s.kind == "keep" then
 				Base(s, "keep", DIM .. "Vendor-bought reagent: keep a few for crafting, or sell it back|r", {})
+			elseif s.kind == "vendor" and ns.VENDOR_REAGENTS[s.id] then
+				Base(s, "vendor", (ns.AccountUser(s.id) and "Vendor the extra: more than your characters keep on hand" or "Vendor it: none of your characters has a recipe or guide step for it") .. " (" .. ns.Money(s.vendor) .. " each)", {})
 			elseif s.kind == "vendor" then
 				Base(s, "vendor", ("Vendor it: AH price %s is below vendor %s"):format(ns.Money(s.raw), ns.Money(s.vendor)), {})
 			elseif s.kind == "vendor_or_ah" then

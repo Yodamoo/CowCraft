@@ -526,6 +526,14 @@ function ns.VendorSellList(extra, raw, mailState)
 	for id in pairs(ns.SalesStore and ns.SalesStore() or {}) do
 		if type(id) == "number" and ns.DisenchantGear(id) then struck(id) end
 	end
+	-- extra vendor reagents: never the ones this character is about to craft with (the vendor button
+	-- just bought them for that)
+	do
+		local craft, skill, gold = CraftNeed(a), SkillNeed(), GoldNeed(a)
+		for id, n in pairs(spare) do
+			if ns.VENDOR_REAGENTS[id] and a.relevant(id) then spare[id] = math.max(0, n - (skill[id] or 0) - math.max(craft[id] or 0, gold[id] or 0)) end
+		end
+	end
 	local list, used = {}, {}
 	local all = Stacks(ns.BagList())
 	for _, st in ipairs(extra or {}) do table.insert(all, st) end
@@ -761,7 +769,10 @@ function ns.PlanClearOut()
 				if ns.GoldMat(c.id) then why = ns.GoldMatWhy(c.id)
 				elseif sp and sp.kind == "craft" then why = "worth more crafted (Sell tab)"
 				elseif n and a.relevant(c.id) then why = "your characters still need it for leveling"
-				elseif ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[c.id] and ns.AccountUser(c.id) then why = "vendor mat " .. (ns.CharMailName(ns.AccountUser(c.id)) or "an alt") .. " uses (never auto-mailed)"
+				elseif ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[c.id] and ns.AccountUser(c.id) then 
+					local key, _, what = ns.AccountUser(c.id)
+					if key == me then why = "you use it for " .. tostring(what) .. " (up to " .. ns.VENDOR_STACKS_KEPT .. " stacks stay)"
+					else why = (ns.CharMailName(key) or "an alt") .. " uses it for " .. tostring(what) .. " (vendor mats aren't mailed)" end
 				elseif not (ns.Price(c.id) or (ns.VendorPrice(c.id) or 0) > 0) then why = "no AH or vendor price known yet"
 				else why = "nothing would mail or sell it" end
 				ns.clearStays[c.id] = why

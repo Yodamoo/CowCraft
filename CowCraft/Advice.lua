@@ -1199,6 +1199,58 @@ ns.VENDOR_REAGENTS = {
 
 ns.VENDOR_STACKS_KEPT = 2   -- stacks of each vendor reagent your professions use kept on hand
 
+-- Which of your characters really uses each vendor reagent (Bob 2026-12-29): one whose leveling guide
+-- asks for it or who has learned a recipe with it. A recipe nobody learned is no reason to keep
+-- something any vendor sells. uses[id] = { key, prof, what }, the current character first.
+local function BuildVendorUse(need, recipeUses)
+	local out = {}
+	local function claim(id, key, prof, what)
+		if not out[id] or (key == ns.charKey and out[id].key ~= key) then
+			out[id] = { key = key, prof = ns.CanonicalProf and ns.CanonicalProf(prof) or prof, what = what }
+		end
+	end
+	for id in pairs(ns.VENDOR_REAGENTS) do
+		for _, u in ipairs(need[id] and need[id].uses or {}) do claim(id, u.key, u.prof, "leveling") end
+		for _, u in ipairs(recipeUses[id] or {}) do
+			if not u.rec.unlearned then claim(id, u.key, u.prof, u.rec.name) end
+		end
+		if ns.FISHING_LURES[id] then
+			for _, key in ipairs(ns.Chars()) do if ns.KeepLure(id, key) then claim(id, key, "Fishing", "fishing") end end
+		end
+	end
+	-- a profession whose window CowCraft never saw: any recipe within the character's skill may be learned
+	for _, key in ipairs(ns.Chars()) do
+		local c, seen = ns.db.chars[key], {}
+		for p in pairs(c.recipes or {}) do seen[ns.CanonicalProf(p) or p] = true end
+		for p, pr in pairs(c.profs or {}) do
+			local cp = ns.CanonicalProf(p) or p
+			if not seen[cp] then
+				for rid, r in pairs(ns.ALL_RECIPES or {}) do
+					local src = ns.RSRC and ns.RSRC[rid]
+					if r[1] == cp and (not src or (src[1] or 0) <= (pr.skill or 0)) then
+						for _, m in ipairs(r[4] or {}) do
+							if ns.VENDOR_REAGENTS[m[1]] then claim(m[1], key, cp, "a recipe you may know (open " .. p .. " once)") end
+						end
+					end
+				end
+			end
+		end
+	end
+	return out
+end
+-- how many of a vendor reagent stay on hand on top of what leveling needs: none when nobody uses it
+local function VendorKeep(id, use)
+	if not use[id] then return 0 end
+	local stack = select(8, ns.GetItemInfo(id))
+	return ns.VENDOR_STACKS_KEPT * ((type(stack) == "number" and stack > 1) and stack or 20)
+end
+-- how many of a vendor reagent your account can sell
+function ns.VendorSpare(id)
+	local a = ns.Analyze()
+	local n = a.need[id]
+	return math.max(0, (ns.Owned(id) or 0) - (n and n.total or 0) - VendorKeep(id, a.vendorUse))
+end
+
 -- Which unlearned recipes are worth keeping mats for (a "Hold for a recipe"), Bob 2026-12-28.
 -- /cc holdfor soon (default):
 --   * recipes you'd train on the way: still a skill-up for the character (not grey) and at most
@@ -1425,8 +1477,10 @@ local function SellAdvice(id, count, recipeUses, ctx, goldMats)
 	local disposal=math.max(raw or 0,vendor or 0)
 	if slowBest and slowBest.perUnit > (best and best.perUnit or 0) and slowBest.perUnit > disposal * 1.15 then a.slowCraft = slowBest end
 	if ns.VENDOR_REAGENTS[id] then
-		a.kind = "keep"
+		-- never posted or held for a recipe: any vendor sells it again
+		a.kind = (vendor or 0) > 0 and "vendor" or "keep"
 		a.value = (vendor or 0) * count
+		return a
 	elseif best and best.crafts > 0 and best.perUnit > disposal * 1.15 and best.perUnit > 0 then
 		a.kind = "craft"
 		a.craft = best
@@ -1480,6 +1534,7 @@ function ns.Analyze()
 	local need = ns.BuildStockDemand()
 	local recipeUses = BuildRecipeUses()
 	local goldMats = BuildGoldMats()
+	local vendorUse = BuildVendorUse(need, recipeUses)
 
 	-- filter: only this character's professions (you mail other mats to the right alts)
 	local my = ns.MyProfs()
@@ -1541,11 +1596,10 @@ function ns.Analyze()
 			local keep = hold and (hold == 0 and math.huge or hold) or 0
 			keep = math.max(keep, ns.ToolKeep(id) or 0)
 			-- vendor-bought reagents your professions use (vials, thread, dyes, flux, ...): a couple of
-			-- stacks stay on hand for crafting; only the rest is spare (Bob 2026-12-08)
+			-- stacks stay on hand for crafting; only the rest is spare (Bob 2026-12-08). One nobody uses is
+			-- all spare (Bob 2026-12-29)
 			if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] then
-				local stack = select(8, ns.GetItemInfo(id))
-				stack = (type(stack) == "number" and stack > 1) and stack or 20
-				keep = math.max(keep, ns.VENDOR_STACKS_KEPT * stack)
+				keep = math.max(keep, VendorKeep(id, vendorUse))
 			end
 			if ns.KeepDrink(id) then keep = math.huge end
 			if n then table.insert(useful, { id = id, have = have, where = where, need = n }) end
@@ -1571,7 +1625,7 @@ function ns.Analyze()
 		if (a.value or 0) ~= (b.value or 0) then return (a.value or 0) > (b.value or 0) end
 		return ns.ItemName(a.id) < ns.ItemName(b.id)
 	end)
-	ns.cache = { need = need, useful = useful, surplus = surplus, recipeUses = recipeUses, recipeMats = recipeMats, relevant = Relevant, goldMats = goldMats }
+	ns.cache = { need = need, useful = useful, surplus = surplus, recipeUses = recipeUses, recipeMats = recipeMats, relevant = Relevant, goldMats = goldMats, vendorUse = vendorUse }
 	return ns.cache
 end
 
@@ -2127,7 +2181,8 @@ function ns.MageFit(key, kind, req)
 end
 
 
--- which of your characters has a profession that uses an item (recipe reagent), or nil
+-- which of your characters uses an item: key, profession (and for a vendor reagent what for), or nil.
+-- Vendor reagents only count with a real use (BuildVendorUse); other mats with any recipe of the profession.
 local reagentOf = {}   -- prof -> { [item] = true }, vendor reagents included
 local function ProfReagents(prof)
 	if reagentOf[prof] then return reagentOf[prof] end
@@ -2139,6 +2194,11 @@ local function ProfReagents(prof)
 	return t
 end
 function ns.AccountUser(id)
+	if ns.VENDOR_REAGENTS[id] then
+		local u = ns.Analyze().vendorUse[id]
+		if u then return u.key, u.prof, u.what end
+		return nil
+	end
 	for _, key in ipairs(ns.Chars()) do
 		for p in pairs(ns.db.chars[key].profs or {}) do
 			local cp = ns.CanonicalProf and ns.CanonicalProf(p) or p

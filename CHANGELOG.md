@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.90
+
+- New rule for materials that vendors sell (drinks, thread, spices, coal, vials...). They used to be kept forever as soon as any recipe of a profession used them, learned or not: 13 Sweet Nectar stayed in the bank of a character with Cooking 17, for two recipes that need Cooking 180. Now one stays only if:
+  - one of your characters has learned a recipe with it,
+  - a leveling guide still asks for it, or
+  - it's the drink you use at your level (or a lure, for a character who fishes).
+- Everything else goes to the vendor: Clear out takes it from the bank and the vendor's "sell spare" button sells it.
+- Fix: past two spare stacks of a vendor material, the extra was meant to be sold but never was. Now it is. What you're about to craft with is not counted as extra.
+- What another character of yours needs still stays, and still isn't mailed. The bank's reasons now say who uses it and for what.
+- If CowCraft never saw a profession's window, it counts every recipe within that character's skill as possibly learned. Open the window once to clear that up.
+
+Cross-checked: Clear out, Withdraw, Deposit, the vendor button, AH post list, Mail mats, 30-day stale stock, holds, Make gold batches and the Sell tab agree. Checked: mocked Lua 5.1 regressions including new t108, mutation, package and version checks, and the two Sweet Nectar recipes on Wowhead Forever. Not in-game testing. /reload is enough from 1.0.89, 1.0.88 or 1.0.87: no files added, TOC load list unchanged.
+
 ## 1.0.89
 
 - New rule: mats of your professions' **big gold crafts are never sold**. The vendor's "sell spare" button offered a leatherworker's Deeprock Salt, because refining it is done with a Salt Shaker and never shows up in the profession window. Now it stays, and so does everything like it:

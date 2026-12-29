@@ -273,7 +273,7 @@ function ns.SellPlan(extra, raw, mailState)
 		local id = st.id
 		local info = st.bag and C_Container.GetContainerItemInfo(st.bag, st.slot)
 		if not hold[id] and not (info and info.isBound) and not out[id] then
-			local v, why
+			local v, why, limit
 			local de = ns.DisenchantVerdict(id, st.bag, st.slot)
 			if de then v, why = de.action, de.why
 			elseif ns.StaleSell and ns.StaleSell()[id] and ns.IsMaterialItem(id) and not (an.need and an.need[id]) and not (sent[id] and sent[id] > 0) then
@@ -285,13 +285,15 @@ function ns.SellPlan(extra, raw, mailState)
 			elseif ns.IsMaterialItem(id) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not an.relevant(id) and not ns.GoldMat(id) then
 				-- a mat none of this character's professions use, that Mail mats isn't sending anywhere
 				local k = kept[id]
-				if not (k and k.why and k.why:find("^none of your")) and not (k and k.why and k.why:find("^vendor mat none")) then v = nil
+				local over = ns.VENDOR_REAGENTS[id] and ns.AccountUser(id) and ns.VendorSpare(id) or 0
+				if over > 0 then v, why, limit = "sell", "more than your characters keep on hand of something vendors sell", over
+				elseif not (k and k.why and k.why:find("^none of your")) and not (k and k.why and k.why:find("^vendor mat none")) then v = nil
 				else v, why = "sell", k.why end
 			end
 			if v == "sell" then
 				local n = 0
 				for _, s2 in ipairs(stacks) do if s2.id == id then n = n + s2.count end end
-				out[id] = { n = n - (sent[id] or 0), why = why }
+				out[id] = { n = math.min(n - (sent[id] or 0), limit or math.huge), why = why }
 				if out[id].n <= 0 then out[id] = nil end
 			end
 		end

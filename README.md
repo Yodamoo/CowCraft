@@ -62,7 +62,7 @@ Current/next needs and future or alternate-route reserves stay distinct. **Free 
 - **Sell / AH**: spare mats, sorted into craft-into-something-worth-more, sell, hold for a recipe, or vendor.
 - **Crafting panel** next to the profession window: one-click crafts for skill-ups and gold.
 - **Bank panel**: deposit spare mats, withdraw what you need now.
-- **Vendor button**: buys vials, spices, thread and so on, never more than your other mats can use.
+- **Vendor button**: buys vials, spices, thread and so on, never more than your other mats can use. "Sell spare" also sells vendor-bought materials none of your characters has a learned recipe or guide step for, and anything past two spare stacks of the rest.
 - **Auction house panel**: price scan for your professions only, buy missing mats, post your sell list (one click per buy or post, as Blizzard requires). Learns what actually sells for you from your auction mail.
 - Works on its own. **TradeSkillMaster** and **Auctionator** are used as extra price sources if you have them.
 

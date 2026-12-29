@@ -282,7 +282,7 @@ function ns.SellPlan(extra, raw, mailState)
 			elseif ns.MageScroll(id, st.bag, st.slot) then v, _, _, why = ns.ScrollVerdict(id, st.bag, st.slot)
 			elseif ns.LockboxSkill(id, st.bag, st.slot) then v, _, _, why = ns.LockboxVerdict(id, st.bag, st.slot)
 			elseif ns.RecipeInfo(id) then v, _, _, why = ns.RecipeVerdict(id, st.bag, st.slot)
-			elseif ns.IsMaterialItem(id) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not an.relevant(id) then
+			elseif ns.IsMaterialItem(id) and not ns.ToolKeep(id) and not ns.KeepDrink(id) and not an.relevant(id) and not ns.GoldMat(id) then
 				-- a mat none of this character's professions use, that Mail mats isn't sending anywhere
 				local k = kept[id]
 				if not (k and k.why and k.why:find("^none of your")) and not (k and k.why and k.why:find("^vendor mat none")) then v = nil
@@ -332,7 +332,7 @@ function ns.SellingMailable(st)
 	local info = st.prepared and {} or (st.bag and C_Container.GetContainerItemInfo(st.bag, st.slot))
 	local name, _, _, _, _, _, _, _, _, _, _, _, _, bind = ns.GetItemInfo(id)
 	return name and (bind == 0 or bind == 2) and info and (st.prepared or info.itemID == id) and not info.isBound and not info.isLocked
-		and not (Settings().hold or {})[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id)
+		and not (Settings().hold or {})[id] and not ns.GoldMat(id) and not ns.ToolKeep(id) and not ns.KeepDrink(id)
 		and not (ns.VENDOR_REAGENTS or {})[id] and not ns.DisenchantVerdict(id, st.bag, st.slot)
 end
 

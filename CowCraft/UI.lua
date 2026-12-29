@@ -967,7 +967,7 @@ local function ViewSell()
 		end
 	end
 	local src = ns.PriceSourceName()
-	local B = { craft = {}, ah = {}, hold = {}, other = {} }
+	local B = { craft = {}, ah = {}, hold = {}, goldmat = {}, other = {} }
 	local total, ahTotal = 0, 0
 	for _, s in ipairs(a.surplus) do
 		if reserved[s.id] then
@@ -977,9 +977,9 @@ local function ViewSell()
 			s=copy
 		end
 		if s.count > 0 then
-			local key = (s.kind == "craft" or s.kind == "ah" or s.kind == "hold") and s.kind or "other"
+			local key = (s.kind == "craft" or s.kind == "ah" or s.kind == "hold" or s.kind == "goldmat") and s.kind or "other"
 			table.insert(B[key], s)
-			total = total + (s.value or 0)
+			if key ~= "goldmat" then total = total + (s.value or 0) end
 			if s.kind == "ah" then ahTotal = ahTotal + (s.value or 0) end
 		end
 	end
@@ -1008,6 +1008,7 @@ local function ViewSell()
 		return x.id < y.id
 	end)
 	if #B.hold > 0 then table.insert(todo, NOTE .. "Hold:|r " .. Plural(#B.hold, "item") .. " will be worth more once you learn a recipe.") end
+	if #B.goldmat > 0 then table.insert(todo, NOTE .. "Kept for big gold crafts:|r " .. Plural(#B.goldmat, "material") .. ". Nothing sells these.") end
 	if #B.other > 0 then table.insert(todo, DIM .. Plural(#B.other, "other item") .. ": vendor, keep, or wait for a price scan.|r") end
 	if #a.surplus == 0 then table.insert(todo, "Nothing spare to sell right now.") end
 	if not src then table.insert(todo, BAD .. "No prices yet,|r so I can only show vendor prices. Open the auction house and click 'Scan my professions'.") end
@@ -1092,6 +1093,17 @@ local function ViewSell()
 		end
 	end
 	skipping = false
+	if #B.goldmat > 0 and Section("goldmat", "Kept for big gold crafts", #B.goldmat, false, "Mats of your professions' money makers: never vendored, posted or given away. /cc goldmats <item> lets one be sold after all.") then
+		for _, s in ipairs(B.goldmat) do
+			local tip = {}
+			for _, u in ipairs(ns.GoldMat(s.id) or {}) do
+				table.insert(tip, ("%s: %s (%s)%s"):format(ns.ItemName(u.out), ns.db.chars[u.key].name or "?", u.prof, u.ready and "" or ", not learned yet or skill too low"))
+			end
+			local why = ns.GoldMatWhy(s.id)
+			Base(s, "keep", why:sub(1, 1):upper() .. why:sub(2), tip)
+		end
+	end
+	skipping = false
 	if #B.other > 0 and Section("other", "Vendor, keep, or no price yet", #B.other, false) then
 		for _, s in ipairs(B.other) do
 			if s.kind == "keep" then
@@ -1165,6 +1177,7 @@ local function ViewHelp()
 		L("/cc  opens this window.  /cc guide, /cc mats, /cc sell, /cc help open a tab.")
 		L("/cc filter on|off  only this character's professions, or everything.")
 		L("/cc hold [item] 40  keep 40 (or all) of an item off the sell list.  /cc unhold [item]")
+		L("/cc goldmats on|off, or /cc goldmats <item>  never sell the mats of your professions' big gold crafts (Arcane Crystal, Felcloth, Deeprock Salt...); an item switches that one off or on again")
 		L("/cc holdfor soon|all|none  which recipes you have not learned keep their mats: ones that still give skill-ups or make real money (soon), all, or none")
 		L("/cc cap 150  most you'll pay when buying, in % of the usual price.  /cc floor 70  least you'll post for.  /cc duration 24  auction length.  /cc scanage 60  skip prices scanned in the last 60 min.")
 		L("/cc mailto  who gets each profession's mats (/cc mailto leatherworking Bertha, or clear).  /cc mailconfirm  list before mailing on/off.  /cc mailfriends  friends included automatically on/off.  /cc needs  friends' needs (off|on to stop sharing yours).")
@@ -1807,10 +1820,12 @@ local function AddTooltip(tt, id)
 		local from = ns.MatSourceText(id)
 		if from then tt:AddLine("  Get it: " .. from, 0.62, 0.84, 1, true) end
 	end
+	local goldWhy = have > 0 and ns.GoldMatWhy(id)
+	if goldWhy then tt:AddLine("  " .. goldWhy:sub(1, 1):upper() .. goldWhy:sub(2), 1, 0.82, 0, true) end
 	local selling = ns.SellingReserve()[id]
 	if selling then tt:AddLine("  Mail mats: " .. selling.n .. " surplus for " .. selling.to .. " (" .. selling.category .. "); reserved from local sales", 1, 0.82, 0) end
 	for _, s in ipairs(a.surplus) do
-		if s.id == id then
+		if s.id == id and s.kind ~= "goldmat" then
 			local txt
 			if selling then txt = "After selling-character mail: " .. math.max(0,s.count-selling.n) .. " other surplus copies follow normal sale advice"
 			elseif s.kind == "hold" then txt = "Hold: worth more as " .. ns.ItemName(s.future.use.rec.out) .. " once " .. s.future.use.name .. " learns it (bank it till then)"
@@ -1906,6 +1921,22 @@ SlashCmdList.COWCRAFT = function(msg)
 			ns.say(ns.ItemLink(id) .. " is no longer on hold.")
 		end
 		ns.Changed()
+	elseif cmd == "goldmats" then
+		local s, id = ns.db.settings, tonumber(rest:match("item:(%d+)") or rest)
+		if not id and rest ~= "" and rest ~= "on" and rest ~= "off" then
+			local _, l = ns.GetItemInfo(rest)
+			id = l and tonumber(l:match("item:(%d+)"))
+			if not id then ns.say("I don't know that item: shift-click it into the command, /cc goldmats [Item].") return end
+		end
+		if id then
+			s.goldMatOff = s.goldMatOff or {}
+			s.goldMatOff[id] = not s.goldMatOff[id] or nil
+			ns.say(ns.ItemLink(id) .. (s.goldMatOff[id] and " may be sold again, even when a big gold craft uses it." or " is kept again when one of your professions' big gold crafts uses it."))
+			ns.Changed()
+			return
+		end
+		if rest == "on" or rest == "off" then s.goldMats = rest == "on" ns.Changed() end
+		ns.say("mats of your professions' big gold crafts are " .. (s.goldMats == false and "sold like any other (/cc goldmats on keeps them)." or "never sold (/cc goldmats off, or /cc goldmats [Item] for one item)."))
 	elseif cmd == "holdfor" then
 		local modes = { soon = "recipes that still give skill-ups (up to " .. ns.HOLD_REACH .. " points ahead) or make real money", all = "every recipe you haven't learned", none = "no unlearned recipe" }
 		if modes[rest] then

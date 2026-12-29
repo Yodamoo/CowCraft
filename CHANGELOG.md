@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.89
+
+- New rule: mats of your professions' **big gold crafts are never sold**. The vendor's "sell spare" button offered a leatherworker's Deeprock Salt, because refining it is done with a Salt Shaker and never shows up in the profession window. Now it stays, and so does everything like it:
+  - The crafts with a cooldown of days, always, whatever your skill or today's prices: Arcanite (Thorium Bar, Arcane Crystal), Legionite (Heavy Thorium Bar, Fel Crystal), Refined Deeprock Salt (Deeprock Salt) and Mooncloth (Felcloth). A miner of yours keeps the Thorium Ore for it too.
+  - In every profession, any recipe you know that earns 50 silver or more per craft and really sells (about 10 a day in the region, or proof from your own scans or sales), at a price that isn't doubtful. A list of steady sellers (essence transmutes, two flasks, Elemental Sharpening Stone, Field Repair Bot, Swiftstrike Shot, two armor kits, Cenarion Herb Bag, Twice-Spiced Raptor Slice) counts even without price data.
+- What the craft makes (Arcanite Bars, Mooncloth...) still sells as usual.
+- If a character without the profession has these mats, Mail mats sends all of them to your character who does.
+- The item tooltip, the bank's reasons and a new part of the Sell tab, "Kept for big gold crafts", say what each one is kept for.
+- `/cc goldmats [item]` lets one item be sold after all, `/cc goldmats off` turns the rule off.
+- With a Salt Shaker in your bags, the bank buttons keep or take out some Deeprock Salt.
+
+Cross-checked: vendor button, AH post list, selling character, 30-day stale stock, bank Deposit, Withdraw and Clear out, friends' leveling needs and "Who has it?" all leave these mats alone. Mats a friend asks for by name for a recipe can still go to them, as before, and names you typed under Recipients still win. Vendor-bought reagents are unchanged. Checked: mocked Lua 5.1 regressions including new t107, mutation, package and version checks, and the crafts against Wowhead Forever and auction prices of 29 December. Not in-game testing. /reload is enough from 1.0.88 or 1.0.87: no files added, TOC load list unchanged.
+
 ## 1.0.88
 
 - Fix: greens are now mailed to your enchanter. Until now CowCraft only accepted gear it found in a list of 1,140 items from the game's data files. Most green drops, everything "of the Bear" and the like, aren't in those files, so they were kept back as "unverified". CowCraft now goes by the item itself: any tradable green, blue or epic weapon or armor that can be disenchanted.

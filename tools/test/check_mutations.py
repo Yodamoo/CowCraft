@@ -56,6 +56,8 @@ mutations += [('vials for others block make gold', 'CowCraft/Disposition.lua',
                'if h~=nil or not ns.VENDOR_REAGENTS[m[1]] then', 'if true then')]
 mutations += [('skipped recipes hold stock forever', 'CowCraft/Advice.lua',
                'if skill >= 300 or rec.diff == 3 then return false end', '')]
+mutations += [('mats of big gold crafts advised for sale', 'CowCraft/Advice.lua',
+               'if goldMats and goldMats[id] and', 'if false and')]
 for label, filename, before, after in [('isolated baseline',None,None,None)]+mutations:
     with tempfile.TemporaryDirectory(prefix='cowcraft-regression-') as folder:
         root = Path(folder).resolve()
@@ -96,6 +98,7 @@ for label, filename, before, after in [('isolated baseline',None,None,None)]+mut
                     'vials for others block make gold': 't102.py',
                     'skipped recipes hold stock forever': 't104.py',
                     'maxed guide offers recipes nobody sells yet': 't105.py',
-                'greens missing from the client snapshot stay home': 't106.py'}[label]
+                'greens missing from the client snapshot stay home': 't106.py',
+                    'mats of big gold crafts advised for sale': 't107.py'}[label]
         assert 'FAIL ' + expected in result.stdout, result.stdout + result.stderr
         print(f'DETECTED {label} ({expected}; runner exited nonzero)')

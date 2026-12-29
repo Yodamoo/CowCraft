@@ -895,6 +895,30 @@ local function BasePlanMail(extra)
 			end
 		end
 	end
+	-- 2c. mats of a big gold craft (ns.GoldMat): they stay here when this character has the profession,
+	-- else all of them go to the one of yours who does. Nobody else gets them, and nothing sells them.
+	local goldMats = ns.GoldMats()
+	local goldIds = {}
+	for id, n in pairs(avail) do if n > 0 and goldMats[id] and not special[id] then table.insert(goldIds, id) end end
+	table.sort(goldIds)
+	for _, id in ipairs(goldIds) do
+		local mine = false
+		for _, u in ipairs(goldMats[id]) do if u.key == me then mine = true end end
+		if not mine then
+			for _, u in ipairs(goldMats[id]) do
+				local _, toKey = ns.MailRecipient(u.prof)
+				local name = ns.CharMailName(u.key)
+				-- a typed recipient for that profession wins over the alt
+				if name and (not typedFor[u.prof] or toKey == u.key) then
+					give(name, u.key, id, avail[id], "for " .. ns.ItemName(u.out) .. ", a big gold craft")
+				end
+			end
+		end
+		if avail[id] > 0 then
+			ns.mailKept[id] = ns.mailKept[id] or { n = avail[id], why = ns.GoldMatWhy(id) }
+			avail[id] = 0
+		end
+	end
 	-- 3. your alts' profitable crafts (your own characters always come before friends), when this character has no profitable use for it itself
 	local myGold = {}
 	for _, g in ipairs(ns.GoldCrafts(me)) do for _, m in ipairs(g.rec.mats) do myGold[m[1]] = true end end
@@ -2408,6 +2432,7 @@ local myAsk         -- { id = ask id, items = {[id] = q}, t }
 function ns.SpareForFriends(id)
 	if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] then return 0 end
 	if ns.ToolKeep and ns.ToolKeep(id) then return 0 end
+	if ns.GoldMat(id) then return 0 end
 	local hold = (Settings().hold or {})[id]
 	if hold == 0 then return 0 end
 	local total, where = ns.Owned(id)
@@ -2574,6 +2599,7 @@ end
 function ns.FriendNeed(id)
 	if not SyncOn() then return 0 end
 	if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] then return 0 end
+	if ns.GoldMat(id) then return 0 end   -- your own big gold craft comes first
 	local now, total = time(), 0
 	local typedFor = {}
 	for p, n in pairs(MailTo()) do if n ~= "" then typedFor[p] = n end end
@@ -2606,7 +2632,7 @@ function ns.IsStale(id)
 	local t = c and c.bankTouched and c.bankTouched[id]
 	if not t or time() - t < ns.STALE_DAYS * 86400 then return false end
 	local hold = Settings().hold or {}
-	if hold[id] or ns.ToolKeep(id) or ns.KeepDrink(id) then return false end
+	if hold[id] or ns.ToolKeep(id) or ns.KeepDrink(id) or ns.GoldMat(id) then return false end
 	if ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[id] and ns.AccountUser(id) then return false end
 	local an = ns.Analyze()
 	if an.need and an.need[id] then return false end

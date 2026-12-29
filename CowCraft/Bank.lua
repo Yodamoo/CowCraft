@@ -156,6 +156,8 @@ local function GoldNeed(a, only)
 	for _, s in ipairs(a.surplus or {}) do if s.kind == "hold" then held[s.id] = true end end
 	for id, n in pairs(ns.db.settings.hold or {}) do held[id] = true end
 	local used = {}
+	-- the Salt Shaker isn't in the profession window: keep a few Deeprock Salt with it
+	if Is(only, "Leatherworking") and (c.bags[ns.SALT_SHAKER] or 0) > 0 and ns.GoldMat(8150) and not held[8150] then need[8150] = 5 end
 	for _, g in ipairs(ns.GoldCrafts(ns.charKey)) do
 		local ok, crafts = Is(only, g.prof), g.cap or 20
 		-- only recipes with a mat you own (not vendor-only ones like a Basic Campfire Kit from Simple
@@ -438,6 +440,7 @@ function ns.BagReasons()
 		elseif not a.relevant(id) then
 			local sp = ns.SellPlan and ns.SellPlan()[id]
 			if sp then why, tag = "nobody gets it by mail: " .. (ns.SellWhere(id) == "vendor" and "the vendor's 'sell spare' button sells it" or "Post my sell list (AH) sells it") .. " (" .. (sp.why or "") .. ")", "sell"
+			elseif ns.GoldMat(id) then why, tag = ns.GoldMatWhy(id) .. ". Mail mats sends it there", "mail"
 			else why, tag = "not for this character's professions: Mail mats sends it to the character or friend who needs it", "mail" end
 		elseif now[id] then
 			local via
@@ -454,6 +457,7 @@ function ns.BagReasons()
 			local reason
 			for _, u in ipairs(a.need[id].uses) do if u.reason then reason = u.reason break end end
 			why, tag = reason and ("conversion reserve: " .. reason) or "reserve for later guide steps or an alternative route", "keep"
+		elseif ns.GoldMat(id) then why, tag = ns.GoldMatWhy(id), "keep"
 		elseif friend[id] and kind[id] and SELL_KINDS[kind[id].kind] then why, tag = "spare: a friend needs " .. friend[id] .. " for leveling, Mail mats sends it", "mail"
 		elseif soldBy[id] == "vendor" then why, tag = "spare: the vendor's 'sell spare' button sells it (the AH pays less)", "vendor"
 		elseif soldBy[id] == "ah" then why, tag = "spare: Post my sell list (AH) posts it", "sell"
@@ -535,7 +539,7 @@ function ns.VendorSellList(extra, raw, mailState)
 	for _, st in ipairs(all) do
 		local id = st.id
 		local n = math.min(st.count, (spare[id] or 0) - (used[id] or 0))
-		if n > 0 and (raw or n == st.count) and not ns.DisenchantVerdict(id, st.bag, st.slot) and not hold[id] and not ns.ToolKeep(id) and not ns.KeepDrink(id) then
+		if n > 0 and (raw or n == st.count) and not ns.DisenchantVerdict(id, st.bag, st.slot) and not hold[id] and not ns.GoldMat(id) and not ns.ToolKeep(id) and not ns.KeepDrink(id) then
 			used[id] = (used[id] or 0) + n
 			table.insert(list, {id=id, bag=st.bag, slot=st.slot, count=n})
 		end
@@ -754,7 +758,8 @@ function ns.PlanClearOut()
 				local n = a.need and a.need[c.id]
 				local sp = kinds[c.id]
 				local why
-				if sp and sp.kind == "craft" then why = "worth more crafted (Sell tab)"
+				if ns.GoldMat(c.id) then why = ns.GoldMatWhy(c.id)
+				elseif sp and sp.kind == "craft" then why = "worth more crafted (Sell tab)"
 				elseif n and a.relevant(c.id) then why = "your characters still need it for leveling"
 				elseif ns.VENDOR_REAGENTS and ns.VENDOR_REAGENTS[c.id] and ns.AccountUser(c.id) then why = "vendor mat " .. (ns.CharMailName(ns.AccountUser(c.id)) or "an alt") .. " uses (never auto-mailed)"
 				elseif not (ns.Price(c.id) or (ns.VendorPrice(c.id) or 0) > 0) then why = "no AH or vendor price known yet"

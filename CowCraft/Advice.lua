@@ -1251,11 +1251,120 @@ function ns.WorthHolding(u)
 	return src ~= nil and (src[1] or 0) > 0 and src[1] <= skill + ns.HOLD_REACH
 end
 
+-- ---------------------------------------------------------------------------
+-- Big gold crafts (Bob 2026-12-29): the mats of a profession's money makers are never sold, posted or
+-- given to friends' leveling while one of your characters has that profession. They stay with that
+-- character, or Mail mats sends them there. Item and spell facts checked on Wowhead Forever 2026-12-29.
+-- ---------------------------------------------------------------------------
+-- The crafts with a cooldown of days, whatever today's prices or the character's skill say:
+-- { profession, product, { mats }, spell }
+ns.SIGNATURE_CRAFTS = {
+	{ "Alchemy", 12360, { 12359, 12363 }, 17187 },          -- Arcanite Bar: Thorium Bar, Arcane Crystal
+	{ "Alchemy", 251290, { 251291, 248819 }, 1317279 },     -- Legionite Bar: Heavy Thorium Bar, Fel Crystal
+	{ "Leatherworking", 15409, { 8150 }, 19566 },           -- Refined Deeprock Salt: a Salt Shaker, no recipe
+	{ "Tailoring", 14342, { 14256 }, 18560 },               -- Mooncloth: Felcloth
+}
+-- Consumables and tools that sell steadily across the region (TSM, 2026-12-29: 50s+ per craft, 10+ sold
+-- a day). Once learned their mats are kept without proof of sales, unless known prices say it loses money.
+ns.STEADY_CRAFTS = {
+	[17559] = true, [17561] = true, [17563] = true, [17566] = true,   -- essence transmutes (23 h cooldown)
+	[1293559] = true, [1293560] = true,                               -- Flasks of Natural Accuracy / Aggression
+	[22757] = true,                                                   -- Elemental Sharpening Stone
+	[22704] = true, [1293850] = true,                                 -- Field Repair Bot 74A, Swiftstrike Shot
+	[1306532] = true, [1254966] = true,                               -- Wild Leather / Mystic Rugged Armor Kit
+	[27724] = true,                                                   -- Cenarion Herb Bag
+	[1250154] = true,                                                 -- Twice-Spiced Raptor Slice
+}
+ns.SALT_SHAKER = 15846
+
+-- a learned recipe that earns real money: 50 silver or more per craft, at a price that isn't one
+-- seller's dream, for a product that sells steadily. How many you still have to sell doesn't matter.
+-- Without the steady sales a maxed smith would never sell an Iron Bar again (some plan always pays).
+local function BigGold(rid, rec)
+	if not rec.out or IsBoP(rec.out) then return false end
+	local made = rec.made and rec.made > 0 and rec.made or 1
+	local cost, value = ns.RecipeMatCost(rec.mats), ns.NetSale(rec.out, ns.Price(rec.out))
+	local profit = cost and value and value * made - cost
+	if ns.STEADY_CRAFTS[rid] then return not profit or profit > 0 end
+	if not profit or profit < ns.MONEY_PROFIT or not ns.GoodProfit(profit, cost) then return false end
+	local d = ns.Demand(rec.out)
+	if not d or d.slow or ns.PriceRisk(rec.out, cost / made) then return false end
+	-- really sells: often in the region, regularly on your realm between your scans, or for you
+	return ((d.perDay or 0) >= (d.local_ and 2 or 10) and (d.rate or 1) >= 0.3) or (d.mine or 0) >= 0.5
+end
+
+-- mats[id] = who keeps it: { {key, prof, skill, out, ready, sig, via}, ... }, best user first
+local function BuildGoldMats()
+	local mats, products = {}, {}
+	local s = ns.db.settings
+	if s.goldMats == false then return mats end
+	local function add(id, key, prof, out, ready, sig, via)
+		if ns.VENDOR_REAGENTS[id] or (s.goldMatOff and s.goldMatOff[id]) then return end
+		mats[id] = mats[id] or {}
+		table.insert(mats[id], { key = key, prof = prof, skill = UseSkill({ key = key, prof = prof }), out = out, ready = ready, sig = sig, via = via })
+	end
+	local ctx
+	for _, key in ipairs(ns.Chars()) do
+		local c = ns.db.chars[key]
+		local has, known = {}, {}
+		for p in pairs(c.profs or {}) do has[ns.CanonicalProf(p) or p] = true end
+		for p, r in pairs(c.recipes or {}) do
+			local prof = ns.CanonicalProf(p) or p
+			for rid, rec in pairs(r.list or {}) do
+				if rec.mats and #rec.mats > 0 and ns.RecipeReady(key, p, rid, rec, r) then
+					known[rid] = true
+					if BigGold(rid, rec) then
+						products[rec.out] = true
+						for _, m in ipairs(rec.mats) do add(m[1], key, prof, rec.out, true) end
+					end
+				end
+			end
+		end
+		for _, g in ipairs(ns.SIGNATURE_CRAFTS) do
+			if has[g[1]] then
+				local ready = known[g[4]] or (g[2] == 15409 and UseSkill({ key = key, prof = g[1] }) >= 250)
+				products[g[2]] = true
+				for _, id in ipairs(g[3]) do
+					add(id, key, g[1], g[2], ready, true)
+					-- what one of yours makes that mat from (Thorium Ore for a miner) is kept as well
+					ctx = ctx or ns.ProductionContext()
+					local pr = ns.ProducerFor(id, key, ctx, false)
+					for _, m in ipairs(pr and pr.mats or {}) do add(m[1], pr.key, pr.prof, g[2], true, true, id) end
+				end
+			end
+		end
+	end
+	-- what a money craft makes is there to be sold, even when another one uses it (Arcanite Bars)
+	for id in pairs(products) do mats[id] = nil end
+	for _, list in pairs(mats) do
+		table.sort(list, function(a, b)
+			if (a.sig or false) ~= (b.sig or false) then return a.sig == true end
+			if (a.ready or false) ~= (b.ready or false) then return a.ready == true end
+			if a.skill ~= b.skill then return a.skill > b.skill end
+			if a.key ~= b.key then return a.key < b.key end
+			return a.out < b.out
+		end)
+	end
+	return mats
+end
+-- who keeps this mat for a big gold craft (list, best user first), or nil when it may be sold
+function ns.GoldMats() return ns.Analyze().goldMats or {} end
+function ns.GoldMat(id) return ns.GoldMats()[id] end
+-- "kept for Arcanite Bar, a big gold craft (Pinky, Alchemy)"
+function ns.GoldMatWhy(id)
+	local list = ns.GoldMat(id)
+	if not list then return nil end
+	local u = list[1]
+	for _, x in ipairs(list) do if x.key == ns.charKey then u = x break end end
+	return ("kept for %s%s, a big gold craft (%s, %s): never sold"):format(ns.ItemName(u.out), u.via and (" (makes " .. ns.ItemName(u.via) .. ")") or "",
+		ns.db.chars[u.key].name or "?", u.prof)
+end
+
 -- Best way to turn surplus of `id` into gold. Returns an advice table.
 -- ctx (second pass) = { spare = {id -> spare count}, value = {id -> what one is worth to you} }:
 -- the other mats of a recipe then cost what they're worth to you (or more if they're held for
 -- something better), and you can only craft as many as your spare other mats allow.
-local function SellAdvice(id, count, recipeUses, ctx)
+local function SellAdvice(id, count, recipeUses, ctx, goldMats)
 	local gross = ns.Price(id)
 	local raw = gross and ns.NetSale(id, gross)   -- after the AH cut and deposit risk
 	local vendor = ns.VendorPrice(id)
@@ -1342,6 +1451,10 @@ local function SellAdvice(id, count, recipeUses, ctx)
 	elseif a.kind ~= "keep" and later and later.perUnit > 0 and later.perUnit > floor * 1.15 then
 		a.learn = later   -- only a tip on the Sell tab: nothing waits for it
 	end
+	-- a mat of a big gold craft: may be crafted, never sold
+	if goldMats and goldMats[id] and a.kind ~= "keep" and a.kind ~= "craft" and a.kind ~= "hold" then
+		a.sellKind, a.kind = a.kind, "goldmat"
+	end
 	return a
 end
 
@@ -1366,6 +1479,7 @@ function ns.Analyze()
 	ns.ClearPrices()
 	local need = ns.BuildStockDemand()
 	local recipeUses = BuildRecipeUses()
+	local goldMats = BuildGoldMats()
 
 	-- filter: only this character's professions (you mail other mats to the right alts)
 	local my = ns.MyProfs()
@@ -1395,6 +1509,9 @@ function ns.Analyze()
 			for _, u in ipairs(n.uses) do
 				addProf(id, u.prof)
 			end
+		end
+		for id, list in pairs(goldMats) do
+			for _, u in ipairs(list) do addProf(id, u.prof) end
 		end
 	end
 	-- an item counts if one of my professions uses it; then only count it on alts that share that profession
@@ -1445,7 +1562,7 @@ function ns.Analyze()
 	end
 	-- pass 2: advice, with each recipe's other mats costed and limited by what you can spare
 	for _, it in ipairs(items) do
-		local adv = SellAdvice(it.id, it.extra, recipeUses, ctx)
+		local adv = SellAdvice(it.id, it.extra, recipeUses, ctx, goldMats)
 		adv.where, adv.partial = it.where, it.partial
 		table.insert(surplus, adv)
 	end
@@ -1454,7 +1571,7 @@ function ns.Analyze()
 		if (a.value or 0) ~= (b.value or 0) then return (a.value or 0) > (b.value or 0) end
 		return ns.ItemName(a.id) < ns.ItemName(b.id)
 	end)
-	ns.cache = { need = need, useful = useful, surplus = surplus, recipeUses = recipeUses, recipeMats = recipeMats, relevant = Relevant }
+	ns.cache = { need = need, useful = useful, surplus = surplus, recipeUses = recipeUses, recipeMats = recipeMats, relevant = Relevant, goldMats = goldMats }
 	return ns.cache
 end
 

@@ -89,7 +89,7 @@ function ns.PostList(extra, raw, mailState)
 	local hold = S().hold or {}
 	local list, seen = {}, {}
 	local function add(id, want, why)
-		if seen[id] or not bags[id] or Bound(id) or ns.KeepDrink(id) then return end
+		if seen[id] or not bags[id] or Bound(id) or ns.KeepDrink(id) or ns.GoldMat(id) then return end
 		local de = ns.DisenchantVerdict(id)
 		if de then return end
 		if hold[id] then
